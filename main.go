@@ -193,7 +193,7 @@ func windowOptions(w *widget) mygo.WindowOptions {
 		Transparent:   true,
 		DisableResize: true,
 		SkipTaskbar:   true,
-		StateKey:      "main",
+		StateKey:      "main-v2",
 		Content:       ui.View(w.view),
 	}
 }
