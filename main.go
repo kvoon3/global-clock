@@ -47,7 +47,10 @@ func (w *widget) stepZoom(delta int) {
 	}
 	w.zoom = idx
 	if w.resize != nil {
-		w.resize(zoomSizes[idx])
+		target := zoomSizes[idx]
+		// A window change issued inside the press's build pass does not
+		// take on the real window; hop to the next main-loop turn.
+		go w.resize(target)
 	}
 }
 
@@ -85,12 +88,13 @@ func (w *widget) view(c *ui.Context) {
 			ui.Button(c, pinLabel(w.pinned)).Width(28).Padding(6, 2).OnClick(func() {
 				w.pinned = !w.pinned
 				if w.pin != nil {
-					w.pin(w.pinned)
+					v := w.pinned
+					go w.pin(v)
 				}
 			})
 			ui.Button(c, "✕").Width(28).Padding(6, 2).OnClick(func() {
 				if w.closeWin != nil {
-					w.closeWin()
+					go w.closeWin()
 				}
 			})
 		})
