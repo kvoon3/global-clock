@@ -1,0 +1,187 @@
+package main
+
+import (
+	"bytes"
+	"image"
+	"image/color"
+	"math"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"global-clock/clock"
+)
+
+const testSize = 320
+
+func deg(d float64) float64 { return d * math.Pi / 180 }
+
+func isDark(c color.RGBA) bool {
+	return c.A > 0 && c.R < 100 && c.G < 100 && c.B < 100
+}
+
+func isRed(c color.RGBA) bool {
+	return c.A > 0 && c.R > 150 && int(c.G) < 120 && int(c.B) < 120
+}
+
+func isCream(c color.RGBA) bool {
+	return c.A > 0 && c.R > 200 && c.G > 195 && c.B > 185
+}
+
+func pixelAt(img image.Image, x, y int) color.RGBA {
+	return color.RGBAModel.Convert(img.At(x, y)).(color.RGBA)
+}
+
+func sampleRay(img image.Image, scale, angle, radius float64, half int, pred func(color.RGBA) bool) int {
+	c := testSize / 2 * scale
+	x := int(math.Round(c + math.Sin(angle)*radius*scale))
+	y := int(math.Round(c - math.Cos(angle)*radius*scale))
+	b := img.Bounds()
+	n := 0
+	for dy := -half; dy <= half; dy++ {
+		for dx := -half; dx <= half; dx++ {
+			px, py := x+dx, y+dy
+			if px < b.Min.X || py < b.Min.Y || px >= b.Max.X || py >= b.Max.Y {
+				continue
+			}
+			if pred(pixelAt(img, px, py)) {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func assertRay(t *testing.T, img image.Image, name string, scale, angle, radius float64, half, want int, pred func(color.RGBA) bool) {
+	t.Helper()
+	if got := sampleRay(img, scale, angle, radius, half, pred); got < want {
+		t.Errorf("%s: %d matching pixels at %.2f°, radius %.0f, want at least %d", name, got, angle*180/math.Pi, radius, want)
+	}
+}
+
+func TestViewDrawsDeterministicPixels(t *testing.T) {
+	w := &widget{}
+	now := time.Date(2026, 6, 15, 10, 8, 42, 0, clock.Belgrade)
+	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
+	tt.Frame()
+	img := tt.Image()
+
+	if c := pixelAt(img, testSize/2, testSize/2); !isDark(c) {
+		t.Errorf("center pixel = %v, want the dark hub", c)
+	}
+
+	hour := deg((10 + 8.0/60 + 42.0/3600) * 30)
+	minute := deg((8 + 42.0/60) * 6)
+	second := deg(42 * 6)
+	assertRay(t, img, "hour hand", 1, hour, 71, 2, 8, isDark)
+	assertRay(t, img, "minute hand", 1, minute, 85, 2, 6, isDark)
+	assertRay(t, img, "second hand", 1, second, 111, 3, 3, isRed)
+
+	if n := sampleRay(img, 1, deg(180), 60, 2, isCream); n < 20 {
+		t.Errorf("bare face sample has %d cream pixels of 25", n)
+	}
+}
+
+func TestViewTicksEverySecond(t *testing.T) {
+	w := &widget{}
+	start := time.Date(2026, 6, 15, 10, 8, 42, 0, clock.Belgrade)
+	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: start})
+	tt.Frame()
+	assertRay(t, tt.Image(), "second at :42", 1, deg(252), 111, 3, 3, isRed)
+
+	tt.Advance(time.Second)
+	img := tt.Image()
+	assertRay(t, img, "second at :43", 1, deg(258), 111, 3, 3, isRed)
+	if n := sampleRay(img, 1, deg(252), 111, 3, isRed); n != 0 {
+		t.Errorf("second hand still red at :42's position (%d pixels) after a second", n)
+	}
+}
+
+func TestViewMinuteRollover(t *testing.T) {
+	w := &widget{}
+	start := time.Date(2026, 6, 15, 10, 59, 0, 0, clock.Belgrade)
+	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: start})
+	tt.Frame()
+	assertRay(t, tt.Image(), "minute before rollover", 1, deg(354), 85, 2, 6, isDark)
+
+	tt.Advance(time.Minute)
+	img := tt.Image()
+	assertRay(t, img, "minute at 11:00", 1, 0, 85, 2, 6, isDark)
+	if n := sampleRay(img, 1, deg(354), 85, 2, isDark); n != 0 {
+		t.Errorf("minute hand still at :59's position (%d pixels) at 11:00", n)
+	}
+	assertRay(t, img, "hour at 11:00", 1, deg(330), 71, 2, 8, isDark)
+}
+
+func TestViewHourHandFollowsMinutes(t *testing.T) {
+	render := func(now time.Time) *image.RGBA {
+		w := &widget{}
+		tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
+		tt.Frame()
+		return tt.Image()
+	}
+	ten := render(time.Date(2026, 6, 15, 10, 0, 0, 0, clock.Belgrade))
+	twelve := render(time.Date(2026, 6, 15, 10, 12, 0, 0, clock.Belgrade))
+	assertRay(t, ten, "hour at 10:00", 1, deg(300), 71, 2, 8, isDark)
+	assertRay(t, twelve, "hour at 10:12", 1, deg(306), 71, 2, 8, isDark)
+	if n := sampleRay(twelve, 1, deg(300), 71, 3, isDark); n != 0 {
+		t.Errorf("hour hand still at 10:00's position at 10:12 (%d pixels)", n)
+	}
+}
+
+func TestArmsNextSecondOnRebuild(t *testing.T) {
+	w := &widget{}
+	start := time.Date(2026, 6, 15, 10, 8, 42, 0, clock.Belgrade)
+	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: start})
+	tt.Frame()
+
+	// A rebuild between boundaries must keep the timer armed. MyGo's
+	// armTimer clears the host timer on any build that schedules none,
+	// so skipping the re-arm would freeze the clock at :42.
+	tt.Advance(500 * time.Millisecond)
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("the view asks for a frame after settling at :42.5")
+	}
+	tt.Advance(500 * time.Millisecond)
+	if got, want := tt.Now(), start.Add(time.Second); !got.Equal(want) {
+		t.Fatalf("tester is at %v, want %v", got, want)
+	}
+	assertRay(t, tt.Image(), "second reached :43", 1, deg(258), 111, 3, 3, isRed)
+	if n := sampleRay(tt.Image(), 1, deg(252), 111, 3, isRed); n != 0 {
+		t.Errorf("second hand did not reach :43 (%d red pixels left at :42)", n)
+	}
+
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("the view asks for a frame it was not advanced to")
+	}
+	tt.Advance(400 * time.Millisecond)
+	if got, want := tt.Now(), start.Add(1400*time.Millisecond); !got.Equal(want) {
+		t.Fatalf("tester is at %v, want %v", got, want)
+	}
+	assertRay(t, tt.Image(), "second stays at :43", 1, deg(258), 111, 3, 3, isRed)
+}
+
+func TestShotModeRendersFixedTime(t *testing.T) {
+	fixed := time.Date(2026, 6, 15, 15, 4, 45, 0, clock.Belgrade)
+	w := &widget{now: func(time.Time) time.Time { return fixed }}
+	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{
+		Now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+	})
+	tt.Frame()
+	img := tt.Image()
+	assertRay(t, img, "fixed second at 9 o'clock", 1, deg(270), 111, 3, 3, isRed)
+	if n := sampleRay(img, 1, 0, 111, 3, isRed); n != 0 {
+		t.Errorf("second hand follows the tester clock (%d red pixels at 12)", n)
+	}
+
+	before := append([]byte(nil), img.Pix...)
+	tt.Advance(5 * time.Second)
+	if tt.FramePending() {
+		t.Fatal("shot mode asks for a frame")
+	}
+	if !bytes.Equal(before, tt.Image().Pix) {
+		t.Error("shot mode repainted after the clock advanced")
+	}
+}
