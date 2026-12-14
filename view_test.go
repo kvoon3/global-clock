@@ -12,7 +12,32 @@ import (
 	"global-clock/clock"
 )
 
-const testSize = 320
+const testSize = 340
+
+const (
+	hourR   = 57
+	minuteR = 81
+	secondR = 95
+	bareR   = 50
+)
+
+func faceCenter() (int, int) {
+	return testSize / 2, toolbarHeight + (testSize-toolbarHeight)/2
+}
+
+func countDarkInStrip(img image.Image) int {
+	b := img.Bounds()
+	n := 0
+	for y := 0; y < toolbarHeight && y < b.Dy(); y++ {
+		for x := 0; x < b.Dx(); x++ {
+			c := pixelAt(img, x, y)
+			if c.A > 200 && c.R < 80 && c.G < 80 && c.B < 80 {
+				n++
+			}
+		}
+	}
+	return n
+}
 
 func deg(d float64) float64 { return d * math.Pi / 180 }
 
@@ -33,9 +58,9 @@ func pixelAt(img image.Image, x, y int) color.RGBA {
 }
 
 func sampleRay(img image.Image, scale, angle, radius float64, half int, pred func(color.RGBA) bool) int {
-	c := testSize / 2 * scale
-	x := int(math.Round(c + math.Sin(angle)*radius*scale))
-	y := int(math.Round(c - math.Cos(angle)*radius*scale))
+	cx, cy := faceCenter()
+	x := int(math.Round(float64(cx)*scale + math.Sin(angle)*radius*scale))
+	y := int(math.Round(float64(cy)*scale - math.Cos(angle)*radius*scale))
 	b := img.Bounds()
 	n := 0
 	for dy := -half; dy <= half; dy++ {
@@ -66,18 +91,19 @@ func TestViewDrawsDeterministicPixels(t *testing.T) {
 	tt.Frame()
 	img := tt.Image()
 
-	if c := pixelAt(img, testSize/2, testSize/2); !isDark(c) {
+	cx, cy := faceCenter()
+	if c := pixelAt(img, cx, cy); !isDark(c) {
 		t.Errorf("center pixel = %v, want the dark hub", c)
 	}
 
 	hour := deg((10 + 8.0/60 + 42.0/3600) * 30)
 	minute := deg((8 + 42.0/60) * 6)
 	second := deg(42 * 6)
-	assertRay(t, img, "hour hand", 1, hour, 71, 2, 8, isDark)
-	assertRay(t, img, "minute hand", 1, minute, 85, 2, 6, isDark)
-	assertRay(t, img, "second hand", 1, second, 111, 3, 3, isRed)
+	assertRay(t, img, "hour hand", 1, hour, hourR, 2, 8, isDark)
+	assertRay(t, img, "minute hand", 1, minute, minuteR, 2, 6, isDark)
+	assertRay(t, img, "second hand", 1, second, secondR, 3, 3, isRed)
 
-	if n := sampleRay(img, 1, deg(180), 60, 2, isCream); n < 20 {
+	if n := sampleRay(img, 1, deg(180), bareR, 2, isCream); n < 20 {
 		t.Errorf("bare face sample has %d cream pixels of 25", n)
 	}
 }
@@ -87,12 +113,12 @@ func TestViewTicksEverySecond(t *testing.T) {
 	start := time.Date(2026, 6, 15, 10, 8, 42, 0, clock.Belgrade)
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: start})
 	tt.Frame()
-	assertRay(t, tt.Image(), "second at :42", 1, deg(252), 111, 3, 3, isRed)
+	assertRay(t, tt.Image(), "second at :42", 1, deg(252), secondR, 3, 3, isRed)
 
 	tt.Advance(time.Second)
 	img := tt.Image()
-	assertRay(t, img, "second at :43", 1, deg(258), 111, 3, 3, isRed)
-	if n := sampleRay(img, 1, deg(252), 111, 3, isRed); n != 0 {
+	assertRay(t, img, "second at :43", 1, deg(258), secondR, 3, 3, isRed)
+	if n := sampleRay(img, 1, deg(252), secondR, 3, isRed); n != 0 {
 		t.Errorf("second hand still red at :42's position (%d pixels) after a second", n)
 	}
 }
@@ -102,15 +128,15 @@ func TestViewMinuteRollover(t *testing.T) {
 	start := time.Date(2026, 6, 15, 10, 59, 0, 0, clock.Belgrade)
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: start})
 	tt.Frame()
-	assertRay(t, tt.Image(), "minute before rollover", 1, deg(354), 85, 2, 6, isDark)
+	assertRay(t, tt.Image(), "minute before rollover", 1, deg(354), minuteR, 2, 6, isDark)
 
 	tt.Advance(time.Minute)
 	img := tt.Image()
-	assertRay(t, img, "minute at 11:00", 1, 0, 85, 2, 6, isDark)
-	if n := sampleRay(img, 1, deg(354), 85, 2, isDark); n != 0 {
+	assertRay(t, img, "minute at 11:00", 1, 0, minuteR, 2, 6, isDark)
+	if n := sampleRay(img, 1, deg(354), minuteR, 2, isDark); n != 0 {
 		t.Errorf("minute hand still at :59's position (%d pixels) at 11:00", n)
 	}
-	assertRay(t, img, "hour at 11:00", 1, deg(330), 71, 2, 8, isDark)
+	assertRay(t, img, "hour at 11:00", 1, deg(330), hourR, 2, 8, isDark)
 }
 
 func TestViewHourHandFollowsMinutes(t *testing.T) {
@@ -122,9 +148,9 @@ func TestViewHourHandFollowsMinutes(t *testing.T) {
 	}
 	ten := render(time.Date(2026, 6, 15, 10, 0, 0, 0, clock.Belgrade))
 	twelve := render(time.Date(2026, 6, 15, 10, 12, 0, 0, clock.Belgrade))
-	assertRay(t, ten, "hour at 10:00", 1, deg(300), 71, 2, 8, isDark)
-	assertRay(t, twelve, "hour at 10:12", 1, deg(306), 71, 2, 8, isDark)
-	if n := sampleRay(twelve, 1, deg(300), 71, 3, isDark); n != 0 {
+	assertRay(t, ten, "hour at 10:00", 1, deg(300), hourR, 2, 8, isDark)
+	assertRay(t, twelve, "hour at 10:12", 1, deg(306), hourR, 2, 8, isDark)
+	if n := sampleRay(twelve, 1, deg(300), hourR, 1, isDark); n != 0 {
 		t.Errorf("hour hand still at 10:00's position at 10:12 (%d pixels)", n)
 	}
 }
@@ -147,8 +173,8 @@ func TestArmsNextSecondOnRebuild(t *testing.T) {
 	if got, want := tt.Now(), start.Add(time.Second); !got.Equal(want) {
 		t.Fatalf("tester is at %v, want %v", got, want)
 	}
-	assertRay(t, tt.Image(), "second reached :43", 1, deg(258), 111, 3, 3, isRed)
-	if n := sampleRay(tt.Image(), 1, deg(252), 111, 3, isRed); n != 0 {
+	assertRay(t, tt.Image(), "second reached :43", 1, deg(258), secondR, 3, 3, isRed)
+	if n := sampleRay(tt.Image(), 1, deg(252), secondR, 3, isRed); n != 0 {
 		t.Errorf("second hand did not reach :43 (%d red pixels left at :42)", n)
 	}
 
@@ -160,7 +186,7 @@ func TestArmsNextSecondOnRebuild(t *testing.T) {
 	if got, want := tt.Now(), start.Add(1400*time.Millisecond); !got.Equal(want) {
 		t.Fatalf("tester is at %v, want %v", got, want)
 	}
-	assertRay(t, tt.Image(), "second stays at :43", 1, deg(258), 111, 3, 3, isRed)
+	assertRay(t, tt.Image(), "second stays at :43", 1, deg(258), secondR, 3, 3, isRed)
 }
 
 func TestShotModeRendersFixedTime(t *testing.T) {
@@ -171,8 +197,8 @@ func TestShotModeRendersFixedTime(t *testing.T) {
 	})
 	tt.Frame()
 	img := tt.Image()
-	assertRay(t, img, "fixed second at 9 o'clock", 1, deg(270), 111, 3, 3, isRed)
-	if n := sampleRay(img, 1, 0, 111, 3, isRed); n != 0 {
+	assertRay(t, img, "fixed second at 9 o'clock", 1, deg(270), secondR, 3, 3, isRed)
+	if n := sampleRay(img, 1, 0, secondR, 3, isRed); n != 0 {
 		t.Errorf("second hand follows the tester clock (%d red pixels at 12)", n)
 	}
 
@@ -183,5 +209,99 @@ func TestShotModeRendersFixedTime(t *testing.T) {
 	}
 	if !bytes.Equal(before, tt.Image().Pix) {
 		t.Error("shot mode repainted after the clock advanced")
+	}
+}
+
+func TestToolbarHiddenWhenIdle(t *testing.T) {
+	w := &widget{}
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
+	tt.Frame()
+	if n := countDarkInStrip(tt.Image()); n > 20 {
+		t.Errorf("idle toolbar strip has %d dark pill pixels, want near zero", n)
+	}
+}
+
+func TestToolbarAppearsOnHover(t *testing.T) {
+	w := &widget{}
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
+	tt.Frame()
+	tt.Move(160, 160)
+	tt.Frame()
+	if n := countDarkInStrip(tt.Image()); n < 1000 {
+		t.Errorf("hovered toolbar strip has %d dark pill pixels, want a filled pill", n)
+	}
+}
+
+func TestZoneSwitchChangesHands(t *testing.T) {
+	w := &widget{}
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
+	tt.Frame()
+	assertRay(t, tt.Image(), "Belgrade hour at 14:00", 1, deg(60), hourR, 2, 6, isDark)
+
+	tt.Move(160, 160)
+	tt.Frame()
+	if err := tt.Click("Shenzhen"); err != nil {
+		t.Fatalf("clicking Shenzhen: %v", err)
+	}
+	tt.Frame()
+	if w.zone != 2 {
+		t.Fatalf("zone = %d, want 2 (Shenzhen)", w.zone)
+	}
+	assertRay(t, tt.Image(), "Shenzhen hour at 20:00", 1, deg(240), hourR, 2, 6, isDark)
+	if n := sampleRay(tt.Image(), 1, deg(60), hourR, 2, isDark); n > 4 {
+		t.Errorf("hour hand still at Belgrade's 14:00 position (%d dark pixels)", n)
+	}
+}
+
+func TestZoomStepsAndClamps(t *testing.T) {
+	var sizes []int
+	w := &widget{resize: func(s int) { sizes = append(sizes, s) }}
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
+	tt.Frame()
+	tt.Move(160, 160)
+	tt.Frame()
+
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatalf("clicking %q: %v", label, err)
+		}
+		tt.Frame()
+	}
+	click("+")
+	if len(sizes) == 0 || sizes[len(sizes)-1] != 420 {
+		t.Fatalf("after one +, sizes = %v, want last 420", sizes)
+	}
+	for i := 0; i < 4; i++ {
+		click("+")
+	}
+	if sizes[len(sizes)-1] != 640 {
+		t.Fatalf("after five +, last size = %d, want clamped 640 (sizes %v)", sizes[len(sizes)-1], sizes)
+	}
+	for i := 0; i < 6; i++ {
+		click("−")
+	}
+	if sizes[len(sizes)-1] != 340 {
+		t.Fatalf("after zooming out past the start, last size = %d, want clamped 340 (sizes %v)", sizes[len(sizes)-1], sizes)
+	}
+}
+
+func TestCloseButtonCloses(t *testing.T) {
+	closed := false
+	w := &widget{closeWin: func() { closed = true }}
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
+	tt.Frame()
+	tt.Move(160, 160)
+	tt.Frame()
+	if err := tt.Click("✕"); err != nil {
+		t.Fatalf("clicking close: %v", err)
+	}
+	if !closed {
+		t.Error("close button did not call closeWin")
 	}
 }

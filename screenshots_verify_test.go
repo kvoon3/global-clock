@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -8,6 +9,36 @@ import (
 	"testing"
 	"time"
 )
+
+func screenshotWallTime(stem string) (time.Time, error) {
+	rest := stem
+	if i := strings.Index(stem, "-"); i >= 0 {
+		if _, err := parseClock(stem[:i]); err != nil {
+			rest = stem[i+1:]
+		}
+	}
+	shown, err := time.Parse("15-04-05", rest)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("name must be HH-MM-SS or place-HH-MM-SS: %w", err)
+	}
+	return shown, nil
+}
+
+func parseClock(token string) (int, error) {
+	var n int
+	if _, err := fmt.Sscanf(token, "%d", &n); err != nil {
+		return 0, err
+	}
+	if len(token) != 2 {
+		return 0, fmt.Errorf("%q is not a two-digit field", token)
+	}
+	for _, r := range token {
+		if r < '0' || r > '9' {
+			return 0, fmt.Errorf("%q is not numeric", token)
+		}
+	}
+	return n, nil
+}
 
 func TestCommittedScreenshotsShowRequestedTime(t *testing.T) {
 	paths, err := filepath.Glob("screenshots/*.png")
@@ -19,9 +50,9 @@ func TestCommittedScreenshotsShowRequestedTime(t *testing.T) {
 	}
 	for _, p := range paths {
 		stem := strings.TrimSuffix(filepath.Base(p), ".png")
-		shown, err := time.Parse("15-04-05", stem)
+		shown, err := screenshotWallTime(stem)
 		if err != nil {
-			t.Errorf("screenshot %s: name must be HH-MM-SS, %v", p, err)
+			t.Errorf("screenshot %s: %v", p, err)
 			continue
 		}
 		t.Run(stem, func(t *testing.T) {
@@ -49,16 +80,17 @@ func TestCommittedScreenshotsShowRequestedTime(t *testing.T) {
 			// minute hands and splits their dark blocks; the thresholds
 			// leave room for that overlap and for the other renderer's
 			// antialiasing.
-			assertRay(t, img, p+" hour hand", scale, hour, 71, 3, 12, isDark)
-			assertRay(t, img, p+" minute hand", scale, minute, 85, 3, 12, isDark)
-			assertRay(t, img, p+" second hand", scale, second, 111, 4, 6, isRed)
+			assertRay(t, img, p+" hour hand", scale, hour, hourR, 3, 12, isDark)
+			assertRay(t, img, p+" minute hand", scale, minute, minuteR, 3, 12, isDark)
+			assertRay(t, img, p+" second hand", scale, second, secondR, 4, 6, isRed)
 
-			if c := pixelAt(img, b.Dx()/2, b.Dy()/2); !isDark(c) {
+			cx, cy := faceCenter()
+			if c := pixelAt(img, int(float64(cx)*scale), int(float64(cy)*scale)); !isDark(c) {
 				t.Errorf("%s center = %v, want the dark hub", p, c)
 			}
 			// The bare-face sample sits at 195°, between ticks, numerals
 			// and hands for every committed time.
-			if n := sampleRay(img, scale, deg(195), 60, 3, isCream); n < 20 {
+			if n := sampleRay(img, scale, deg(195), bareR, 3, isCream); n < 20 {
 				t.Errorf("%s face sample has %d cream pixels of 49", p, n)
 			}
 			// The window is frameless and transparent, so the corners stay

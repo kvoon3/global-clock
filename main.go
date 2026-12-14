@@ -15,17 +15,70 @@ import (
 )
 
 type widget struct {
-	now func(time.Time) time.Time
+	now      func(time.Time) time.Time
+	zone     int
+	zoom     int
+	resize   func(int)
+	closeWin func()
+}
+
+var zoomSizes = [...]int{340, 420, 520, 640}
+
+const toolbarHeight = 40
+
+var pillColor = ui.RGBA(30, 29, 26, 0.85)
+
+func (w *widget) place() clock.Place {
+	return clock.Places[w.zone]
+}
+
+func (w *widget) stepZoom(delta int) {
+	idx := w.zoom + delta
+	if idx < 0 {
+		idx = 0
+	}
+	if idx > len(zoomSizes)-1 {
+		idx = len(zoomSizes) - 1
+	}
+	w.zoom = idx
+	if w.resize != nil {
+		w.resize(zoomSizes[idx])
+	}
 }
 
 func (w *widget) view(c *ui.Context) {
-	c.Root().Background(ui.Transparent)
-	now := clock.In(c.Now())
+	root := c.Root()
+	root.Background(ui.Transparent).DragWindow()
+	hovered := root.Hovered()
+	now := c.Now().In(w.place().Zone)
 	if w.now != nil {
 		now = w.now(c.Now())
 	}
 	hands := clock.HandsOf(now)
-	ui.Box(c).Fill().DragWindow().Draw(func(p *ui.Painter, r ui.Rect) {
+
+	strip := ui.Box(c).Height(toolbarHeight)
+	if hovered {
+		strip = strip.Draw(func(p *ui.Painter, r ui.Rect) {
+			p.Fill(ui.Rect{X: r.X + 6, Y: r.Y + 4, W: r.W - 12, H: r.H - 8}, pillColor, 12)
+		})
+	}
+	strip.Children(func() {
+		if !hovered {
+			return
+		}
+		ui.Row(c).Fill().Center().Gap(2).Children(func() {
+			ui.Segmented(c, &w.zone, "Belgrade", "Huizhou", "Shenzhen").FontSize(12)
+			ui.Button(c, "−").Width(28).Padding(6, 2).OnClick(func() { w.stepZoom(-1) })
+			ui.Button(c, "+").Width(28).Padding(6, 2).OnClick(func() { w.stepZoom(1) })
+			ui.Button(c, "✕").Width(28).Padding(6, 2).OnClick(func() {
+				if w.closeWin != nil {
+					w.closeWin()
+				}
+			})
+		})
+	})
+
+	ui.Box(c).Grow(1).Draw(func(p *ui.Painter, r ui.Rect) {
 		drawClock(p, r, hands)
 	})
 	if w.now != nil {
@@ -134,12 +187,11 @@ func drawHand(p *ui.Painter, cx, cy, angle, length, width float64, color ui.Colo
 func windowOptions(w *widget) mygo.WindowOptions {
 	return mygo.WindowOptions{
 		Title:         "Global Clock",
-		Width:         320,
-		Height:        320,
+		Width:         340,
+		Height:        340,
 		Frameless:     true,
 		Transparent:   true,
 		DisableResize: true,
-		CornerRadius:  160,
 		SkipTaskbar:   true,
 		StateKey:      "main",
 		Content:       ui.View(w.view),
@@ -147,13 +199,29 @@ func windowOptions(w *widget) mygo.WindowOptions {
 }
 
 func main() {
-	shot := flag.String("shot", "", "render Belgrade wall time HH:MM:SS, write a PNG, and exit")
-	out := flag.String("out", "clock.png", "PNG path written by --shot")
+	shot := flag.String("shot", "", "render wall time HH:MM:SS in the chosen place, write a PNG, and exit")
+	utc := flag.String("utc", "", "render RFC3339 instant in the chosen place, write a PNG, and exit")
+	zone := flag.String("zone", "", "place to show: Belgrade, Huizhou, or Shenzhen")
+	out := flag.String("out", "clock.png", "PNG path written by --shot or --utc")
 	flag.Parse()
 
-	w := &widget{}
+	place, err := placeByName(*zone)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	w := &widget{zone: placeIndex(place)}
+	if *utc != "" {
+		fixed, err := fixedUTC(*utc, place)
+		if err != nil {
+			log.Fatal(err)
+		}
+		w.now = func(time.Time) time.Time { return fixed }
+		runShot(w, *out)
+		return
+	}
 	if *shot != "" {
-		fixed, err := fixedTime(*shot)
+		fixed, err := fixedTime(*shot, place)
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -163,25 +231,61 @@ func main() {
 	}
 
 	mygo.App.WhenReady(func() {
-		mygo.NewWindow(windowOptions(w))
+		win := mygo.NewWindow(windowOptions(w))
+		wireWindow(w, win)
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func fixedTime(hhmmss string) (time.Time, error) {
+func placeByName(name string) (clock.Place, error) {
+	if name == "" {
+		return clock.Places[0], nil
+	}
+	for _, p := range clock.Places {
+		if p.Name == name {
+			return p, nil
+		}
+	}
+	return clock.Place{}, fmt.Errorf("--zone: unknown place %q", name)
+}
+
+func placeIndex(place clock.Place) int {
+	for i, p := range clock.Places {
+		if p.Name == place.Name {
+			return i
+		}
+	}
+	return 0
+}
+
+func wireWindow(w *widget, win *mygo.Window) {
+	w.resize = func(s int) { win.SetSize(s, s) }
+	w.closeWin = win.Close
+}
+
+func fixedTime(hhmmss string, place clock.Place) (time.Time, error) {
 	parsed, err := time.Parse("15:04:05", hhmmss)
 	if err != nil {
 		return time.Time{}, fmt.Errorf("--shot: %w", err)
 	}
-	today := clock.In(time.Now())
-	return time.Date(today.Year(), today.Month(), today.Day(), parsed.Hour(), parsed.Minute(), parsed.Second(), 0, clock.Belgrade), nil
+	today := time.Now().In(place.Zone)
+	return time.Date(today.Year(), today.Month(), today.Day(), parsed.Hour(), parsed.Minute(), parsed.Second(), 0, place.Zone), nil
+}
+
+func fixedUTC(rfc3339 string, place clock.Place) (time.Time, error) {
+	parsed, err := time.Parse(time.RFC3339, rfc3339)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("--utc: %w", err)
+	}
+	return parsed.In(place.Zone), nil
 }
 
 func runShot(w *widget, out string) {
 	mygo.App.WhenReady(func() {
 		win := mygo.NewWindow(windowOptions(w))
+		wireWindow(w, win)
 		win.OnReadyToShow(func() {
 			go capture(win, out)
 		})

@@ -64,7 +64,7 @@ func TestBelgradeOffsets(t *testing.T) {
 func TestBelgradeDST(t *testing.T) {
 	// The EU changes clocks at 01:00 UTC. On 2026-03-29 that is 02:00 CET
 	// jumping to 03:00 CEST, so 01:30 UTC is 03:30 CEST.
-	spring := In(time.Date(2026, 3, 29, 1, 30, 0, 0, time.UTC))
+	spring := time.Date(2026, 3, 29, 1, 30, 0, 0, time.UTC).In(Belgrade)
 	if spring.Hour() != 3 || spring.Minute() != 30 {
 		t.Errorf("2026-03-29 01:30 UTC shows %02d:%02d Belgrade, want 03:30", spring.Hour(), spring.Minute())
 	}
@@ -76,19 +76,54 @@ func TestBelgradeDST(t *testing.T) {
 	// 00:30 UTC the change has not happened, so CEST shows 02:30; at
 	// 01:30 UTC it has, so CET also shows 02:30. Both are correct, with
 	// different offsets.
-	before := In(time.Date(2026, 10, 25, 0, 30, 0, 0, time.UTC))
+	before := time.Date(2026, 10, 25, 0, 30, 0, 0, time.UTC).In(Belgrade)
 	if before.Hour() != 2 || before.Minute() != 30 {
 		t.Errorf("2026-10-25 00:30 UTC shows %02d:%02d, want 02:30", before.Hour(), before.Minute())
 	}
 	if _, off := before.Zone(); off != 2*3600 {
 		t.Errorf("2026-10-25 00:30 UTC has offset %d, want +7200 (CEST, before the change)", off)
 	}
-	after := In(time.Date(2026, 10, 25, 1, 30, 0, 0, time.UTC))
+	after := time.Date(2026, 10, 25, 1, 30, 0, 0, time.UTC).In(Belgrade)
 	if after.Hour() != 2 || after.Minute() != 30 {
 		t.Errorf("2026-10-25 01:30 UTC shows %02d:%02d, want 02:30", after.Hour(), after.Minute())
 	}
 	if _, off := after.Zone(); off != 3600 {
 		t.Errorf("2026-10-25 01:30 UTC has offset %d, want +3600 (CET, after the change)", off)
+	}
+}
+
+func TestPlaces(t *testing.T) {
+	if len(Places) != 3 {
+		t.Fatalf("len(Places) = %d, want 3", len(Places))
+	}
+	want := []struct {
+		name     string
+		jan, jul int
+	}{
+		{"Belgrade", 3600, 7200},
+		{"Huizhou", 28800, 28800},
+		{"Shenzhen", 28800, 28800},
+	}
+	seen := map[string]bool{}
+	for i, p := range Places {
+		if p.Name != want[i].name {
+			t.Errorf("Places[%d].Name = %q, want %q", i, p.Name, want[i].name)
+		}
+		if seen[p.Name] {
+			t.Errorf("place name %q repeats", p.Name)
+		}
+		seen[p.Name] = true
+		jan := time.Date(2026, 1, 15, 12, 0, 0, 0, p.Zone)
+		if _, off := jan.Zone(); off != want[i].jan {
+			t.Errorf("%s January offset = %d, want %d", p.Name, off, want[i].jan)
+		}
+		jul := time.Date(2026, 7, 15, 12, 0, 0, 0, p.Zone)
+		if _, off := jul.Zone(); off != want[i].jul {
+			t.Errorf("%s July offset = %d, want %d", p.Name, off, want[i].jul)
+		}
+	}
+	if Places[0].Zone != Belgrade {
+		t.Error("Belgrade is not Places[0]'s zone")
 	}
 }
 
