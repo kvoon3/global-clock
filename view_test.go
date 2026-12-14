@@ -12,7 +12,7 @@ import (
 	"global-clock/clock"
 )
 
-const testSize = 340
+const testSize = 380
 
 const (
 	hourR   = 57
@@ -273,8 +273,8 @@ func TestZoomStepsAndClamps(t *testing.T) {
 		tt.Frame()
 	}
 	click("+")
-	if len(sizes) == 0 || sizes[len(sizes)-1] != 420 {
-		t.Fatalf("after one +, sizes = %v, want last 420", sizes)
+	if len(sizes) == 0 || sizes[len(sizes)-1] != 460 {
+		t.Fatalf("after one +, sizes = %v, want last 460", sizes)
 	}
 	for i := 0; i < 4; i++ {
 		click("+")
@@ -285,8 +285,42 @@ func TestZoomStepsAndClamps(t *testing.T) {
 	for i := 0; i < 6; i++ {
 		click("−")
 	}
-	if sizes[len(sizes)-1] != 340 {
-		t.Fatalf("after zooming out past the start, last size = %d, want clamped 340 (sizes %v)", sizes[len(sizes)-1], sizes)
+	if sizes[len(sizes)-1] != 380 {
+		t.Fatalf("after zooming out past the start, last size = %d, want clamped 380 (sizes %v)", sizes[len(sizes)-1], sizes)
+	}
+}
+
+func TestPinToggle(t *testing.T) {
+	var calls []bool
+	w := &widget{pinned: defaultPinned, pin: func(v bool) { calls = append(calls, v) }}
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
+	tt.Frame()
+	tt.Move(190, 190)
+	tt.Frame()
+
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatalf("clicking %q: %v", label, err)
+		}
+		tt.Frame()
+	}
+
+	click("📍")
+	if len(calls) != 1 || calls[0] != false {
+		t.Fatalf("after unpinning, pin calls = %v, want [false]", calls)
+	}
+	if _, ok := tt.Find("📌"); !ok {
+		t.Error("toolbar still shows 📍 after unpinning")
+	}
+
+	click("📌")
+	if len(calls) != 2 || calls[1] != true {
+		t.Fatalf("after re-pinning, pin calls = %v, want [false true]", calls)
+	}
+	if _, ok := tt.Find("📍"); !ok {
+		t.Error("toolbar still shows 📌 after re-pinning")
 	}
 }
 

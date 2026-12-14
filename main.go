@@ -18,13 +18,18 @@ type widget struct {
 	now      func(time.Time) time.Time
 	zone     int
 	zoom     int
+	pinned   bool
 	resize   func(int)
 	closeWin func()
+	pin      func(bool)
 }
 
-var zoomSizes = [...]int{340, 420, 520, 640}
+var zoomSizes = [...]int{380, 460, 540, 640}
 
-const toolbarHeight = 40
+const (
+	toolbarHeight = 40
+	defaultPinned = true
+)
 
 var pillColor = ui.RGBA(30, 29, 26, 0.85)
 
@@ -44,6 +49,13 @@ func (w *widget) stepZoom(delta int) {
 	if w.resize != nil {
 		w.resize(zoomSizes[idx])
 	}
+}
+
+func pinLabel(pinned bool) string {
+	if pinned {
+		return "📍"
+	}
+	return "📌"
 }
 
 func (w *widget) view(c *ui.Context) {
@@ -70,6 +82,12 @@ func (w *widget) view(c *ui.Context) {
 			ui.Segmented(c, &w.zone, "Belgrade", "Huizhou", "Shenzhen").FontSize(12)
 			ui.Button(c, "−").Width(28).Padding(6, 2).OnClick(func() { w.stepZoom(-1) })
 			ui.Button(c, "+").Width(28).Padding(6, 2).OnClick(func() { w.stepZoom(1) })
+			ui.Button(c, pinLabel(w.pinned)).Width(28).Padding(6, 2).OnClick(func() {
+				w.pinned = !w.pinned
+				if w.pin != nil {
+					w.pin(w.pinned)
+				}
+			})
 			ui.Button(c, "✕").Width(28).Padding(6, 2).OnClick(func() {
 				if w.closeWin != nil {
 					w.closeWin()
@@ -187,13 +205,14 @@ func drawHand(p *ui.Painter, cx, cy, angle, length, width float64, color ui.Colo
 func windowOptions(w *widget) mygo.WindowOptions {
 	return mygo.WindowOptions{
 		Title:         "Global Clock",
-		Width:         340,
-		Height:        340,
+		Width:         380,
+		Height:        380,
 		Frameless:     true,
 		Transparent:   true,
+		AlwaysOnTop:   defaultPinned,
 		DisableResize: true,
 		SkipTaskbar:   true,
-		StateKey:      "main-v2",
+		StateKey:      "main-v3",
 		Content:       ui.View(w.view),
 	}
 }
@@ -210,7 +229,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	w := &widget{zone: placeIndex(place)}
+	w := &widget{zone: placeIndex(place), pinned: defaultPinned}
 	if *utc != "" {
 		fixed, err := fixedUTC(*utc, place)
 		if err != nil {
@@ -263,6 +282,7 @@ func placeIndex(place clock.Place) int {
 func wireWindow(w *widget, win *mygo.Window) {
 	w.resize = func(s int) { win.SetSize(s, s) }
 	w.closeWin = win.Close
+	w.pin = win.SetAlwaysOnTop
 }
 
 func fixedTime(hhmmss string, place clock.Place) (time.Time, error) {
