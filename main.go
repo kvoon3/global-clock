@@ -133,15 +133,16 @@ func drawHand(p *ui.Painter, cx, cy, angle, length, width float64, color ui.Colo
 
 func windowOptions(w *widget) mygo.WindowOptions {
 	return mygo.WindowOptions{
-		Title:        "Global Clock",
-		Width:        320,
-		Height:       320,
-		Frameless:    true,
-		Transparent:  true,
-		CornerRadius: 160,
-		SkipTaskbar:  true,
-		StateKey:     "main",
-		Content:      ui.View(w.view),
+		Title:         "Global Clock",
+		Width:         320,
+		Height:        320,
+		Frameless:     true,
+		Transparent:   true,
+		DisableResize: true,
+		CornerRadius:  160,
+		SkipTaskbar:   true,
+		StateKey:      "main",
+		Content:       ui.View(w.view),
 	}
 }
 
