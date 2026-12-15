@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"testing"
 	"time"
 
@@ -30,11 +31,27 @@ func (f *fakeDropdownHost) Refresh() {
 	f.refreshes++
 }
 
-func dropdownPanelTester(t *testing.T, w *widget, kind dropdownKind, now time.Time) *ui.Tester {
+func dropdownPanelTesterWithState(t *testing.T, w *widget, kind dropdownKind, now time.Time, st *dropdownPanelState) *ui.Tester {
 	t.Helper()
 	width, height := w.dropdownPanelSize(kind)
-	tt := ui.NewTesterWith(w.dropdownView(kind), width, height, ui.TesterOptions{Now: now})
-	tt.Frame()
+	return ui.NewTesterWith(w.dropdownPanelView(kind, st), width, height, ui.TesterOptions{Now: now})
+}
+
+func settleDropdownPanel(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	for i := 0; i < 10 && tt.FramePending(); i++ {
+		tt.Advance(60 * time.Millisecond)
+		tt.Frame()
+	}
+	if tt.FramePending() {
+		t.Fatal("dropdown panel animation did not settle")
+	}
+}
+
+func dropdownPanelTester(t *testing.T, w *widget, kind dropdownKind, now time.Time) *ui.Tester {
+	t.Helper()
+	tt := dropdownPanelTesterWithState(t, w, kind, now, &dropdownPanelState{})
+	settleDropdownPanel(t, tt)
 	return tt
 }
 
@@ -320,5 +337,223 @@ func TestToolbarStaysVisibleWhileMenuOpen(t *testing.T) {
 		if n := countDarkInStrip(tt.Image()); n < 1000 {
 			t.Errorf("menu %d open: toolbar strip has %d dark pixels, want visible toolbar", kind, n)
 		}
+	}
+}
+
+func TestDropdownPanelOpenAnimatesAndSettles(t *testing.T) {
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name     string
+		kind     dropdownKind
+		label    string
+		selected func(*widget) bool
+	}{
+		{"place", dropdownPlace, "China · Shanghai", func(w *widget) bool { return w.zone == 1 }},
+		{"face", dropdownFace, "Flip clock", func(w *widget) bool { return w.face == faceFlip }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := &widget{pinned: defaultPinned, pinnedPlaces: defaultPinnedPlaces(), lang: langEN, face: faceClassic}
+			tt := dropdownPanelTesterWithState(t, w, tc.kind, now, &dropdownPanelState{})
+			first := snapshotRGBA(tt.Image())
+			if !tt.FramePending() {
+				t.Fatal("open animation not pending after first frame")
+			}
+			tt.Advance(100 * time.Millisecond)
+			tt.Frame()
+			mid := snapshotRGBA(tt.Image())
+			if bytes.Equal(first.Pix, mid.Pix) {
+				t.Error("mid open frame equals first frame; pose did not animate")
+			}
+			tt.Advance(120 * time.Millisecond)
+			tt.Frame()
+			if tt.FramePending() {
+				t.Error("open animation still pending after 220ms")
+			}
+			settled := snapshotRGBA(tt.Image())
+			if bytes.Equal(first.Pix, settled.Pix) {
+				t.Error("first open frame equals settled frame")
+			}
+			if bytes.Equal(mid.Pix, settled.Pix) {
+				t.Error("mid open frame equals settled frame; pose jumped")
+			}
+			if _, ok := tt.Find(tc.label); !ok {
+				t.Fatalf("%q not found in settled panel", tc.label)
+			}
+			if err := tt.Click(tc.label); err != nil {
+				t.Fatalf("clicking %q: %v", tc.label, err)
+			}
+			tt.Frame()
+			if !tc.selected(w) {
+				t.Errorf("clicking %q did not update widget state", tc.label)
+			}
+		})
+	}
+}
+
+func TestDropdownPanelClosingAnimatesOut(t *testing.T) {
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	w := &widget{pinned: defaultPinned, pinnedPlaces: defaultPinnedPlaces(), lang: langEN}
+	st := &dropdownPanelState{}
+	tt := dropdownPanelTesterWithState(t, w, dropdownPlace, now, st)
+	settleDropdownPanel(t, tt)
+	opened := snapshotRGBA(tt.Image())
+	if _, ok := tt.Find("China · Shanghai"); !ok {
+		t.Fatal("China · Shanghai not found in open place panel")
+	}
+	st.closing = true
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("closing panel did not request animation frames")
+	}
+	tt.Advance(100 * time.Millisecond)
+	tt.Frame()
+	mid := snapshotRGBA(tt.Image())
+	if bytes.Equal(mid.Pix, opened.Pix) {
+		t.Error("mid close frame equals settled open frame")
+	}
+	tt.Advance(120 * time.Millisecond)
+	tt.Frame()
+	if tt.FramePending() {
+		t.Error("close animation still pending after 220ms")
+	}
+	hidden := snapshotRGBA(tt.Image())
+	if bytes.Equal(mid.Pix, hidden.Pix) {
+		t.Error("mid close frame equals hidden frame; close snapped")
+	}
+	if bytes.Equal(opened.Pix, hidden.Pix) {
+		t.Error("closed panel still shows open frame")
+	}
+}
+
+func TestDropdownPlacePinTransitionKeepsRowClickable(t *testing.T) {
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	w := &widget{pinned: defaultPinned, pinnedPlaces: defaultPinnedPlaces(), lang: langEN}
+	tt := dropdownPanelTester(t, w, dropdownPlace, now)
+	before, ok := tt.Find("Argentina · Buenos Aires")
+	if !ok {
+		t.Fatal("Argentina · Buenos Aires not found before pin")
+	}
+	if err := tt.Click("Pin Argentina · Buenos Aires"); err != nil {
+		t.Fatalf("pinning Buenos Aires: %v", err)
+	}
+	tt.Frame()
+	if !w.isPinned("buenos-aires") {
+		t.Fatalf("pinned places = %v, want buenos-aires pinned", w.pinnedPlaces)
+	}
+	if !tt.FramePending() {
+		t.Error("pin reorder did not request transition frames")
+	}
+	tt.Advance(80 * time.Millisecond)
+	tt.Frame()
+	mid, ok := tt.Find("Argentina · Buenos Aires")
+	if !ok {
+		t.Fatal("pinned row disappeared mid transition")
+	}
+	tt.Advance(140 * time.Millisecond)
+	tt.Frame()
+	settleDropdownPanel(t, tt)
+	after, ok := tt.Find("Argentina · Buenos Aires")
+	if !ok {
+		t.Fatal("pinned row disappeared after transition")
+	}
+	if after.Y >= before.Y {
+		t.Errorf("pinned row y = %.1f, want above before y = %.1f", after.Y, before.Y)
+	}
+	if !(mid.Y < before.Y && mid.Y > after.Y) {
+		t.Errorf("pinned row jumped instead of sliding: before y=%.1f mid y=%.1f after y=%.1f", before.Y, mid.Y, after.Y)
+	}
+	if err := tt.Click("Argentina · Buenos Aires"); err != nil {
+		t.Fatalf("clicking pinned row: %v", err)
+	}
+	tt.Frame()
+	if w.place().ID != "buenos-aires" {
+		t.Errorf("selected place = %q, want buenos-aires", w.place().ID)
+	}
+}
+
+func TestDropdownRowHoverAnimatesAndSelects(t *testing.T) {
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name     string
+		kind     dropdownKind
+		label    string
+		make     func() *widget
+		selected func(*widget) bool
+	}{
+		{
+			"place",
+			dropdownPlace,
+			"China · Shanghai",
+			func() *widget {
+				return &widget{pinned: defaultPinned, pinnedPlaces: defaultPinnedPlaces(), lang: langEN}
+			},
+			func(w *widget) bool { return w.zone == 1 },
+		},
+		{
+			"face",
+			dropdownFace,
+			"Flip clock",
+			func() *widget {
+				return &widget{pinned: defaultPinned, face: faceClassic, lang: langEN}
+			},
+			func(w *widget) bool { return w.face == faceFlip },
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := tc.make()
+			tt := dropdownPanelTester(t, w, tc.kind, now)
+			row, ok := tt.Find(tc.label)
+			if !ok {
+				t.Fatalf("%q not found", tc.label)
+			}
+			before := snapshotRGBA(tt.Image())
+			tt.Move(row.X+row.W/2, row.Y+row.H/2)
+			tt.Frame()
+			if !tt.FramePending() {
+				t.Fatal("row hover did not request animation frames")
+			}
+			tt.Advance(50 * time.Millisecond)
+			tt.Frame()
+			mid := snapshotRGBA(tt.Image())
+			tt.Advance(170 * time.Millisecond)
+			tt.Frame()
+			settleDropdownPanel(t, tt)
+			settled := snapshotRGBA(tt.Image())
+			if rectPixelsEqual(before, settled, row) {
+				t.Error("hover settled row pixels match idle row")
+			}
+			if rectPixelsEqual(mid, settled, row) {
+				t.Error("mid hover row pixels match settled frame; hover color snapped")
+			}
+			if err := tt.Click(tc.label); err != nil {
+				t.Fatalf("clicking hovered row %q: %v", tc.label, err)
+			}
+			tt.Frame()
+			if !tc.selected(w) {
+				t.Errorf("clicking hovered row %q did not update widget state", tc.label)
+			}
+		})
+	}
+}
+
+func TestOpenDropdownSwitchesKindThroughHost(t *testing.T) {
+	host := &fakeDropdownHost{}
+	w := &widget{pinned: defaultPinned, menuHost: host}
+	w.openDropdown(dropdownPlace, ui.Rect{X: 1, Y: 2, W: 3, H: 4})
+	w.openDropdown(dropdownFace, ui.Rect{X: 5, Y: 6, W: 7, H: 8})
+	if w.menu != dropdownFace {
+		t.Fatalf("menu = %d after switching, want face", w.menu)
+	}
+	if len(host.opens) != 2 || host.opens[0].kind != dropdownPlace || host.opens[1].kind != dropdownFace {
+		t.Fatalf("host opens = %+v, want place then face", host.opens)
+	}
+	if host.closes != 0 {
+		t.Errorf("host closes = %d after switching kind, want 0", host.closes)
+	}
+	w.closeDropdown()
+	if w.menu != dropdownNone || host.closes != 1 {
+		t.Errorf("after close: menu = %d closes = %d, want none and 1", w.menu, host.closes)
 	}
 }

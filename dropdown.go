@@ -2,10 +2,18 @@ package main
 
 import (
 	"strconv"
+	"sync/atomic"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"global-clock/clock"
+)
+
+const (
+	dropdownPanelDuration   = 160 * time.Millisecond
+	dropdownPanelCloseDelay = 170 * time.Millisecond
+	dropdownRowColorAnim    = 140 * time.Millisecond
 )
 
 type dropdownKind int
@@ -20,6 +28,10 @@ type dropdownHost interface {
 	Open(kind dropdownKind, anchor ui.Rect)
 	Close()
 	Refresh()
+}
+
+type dropdownPanelState struct {
+	closing bool
 }
 
 func (w *widget) dropdownPanelSize(kind dropdownKind) (int, int) {
@@ -84,18 +96,36 @@ func (w *widget) refreshDropdown() {
 }
 
 func (w *widget) dropdownView(kind dropdownKind) func(*ui.Context) {
+	return w.dropdownPanelView(kind, &dropdownPanelState{})
+}
+
+func (w *widget) dropdownPanelView(kind dropdownKind, st *dropdownPanelState) func(*ui.Context) {
 	return func(c *ui.Context) {
 		c.Root().Background(ui.Transparent)
+		var root ui.Element
 		switch kind {
 		case dropdownPlace:
-			w.placeMenuView(c)
+			root = w.placeMenuView(c)
 		case dropdownFace:
-			w.faceMenuView(c)
+			root = w.faceMenuView(c)
 		}
+		entered := ui.Local(root, "entered", func() bool { return false })
+		pose := ui.Pose{}
+		if !*entered {
+			pose = ui.Pose{Y: -5, Scale: 0.97, Fade: 1}
+			if st.closing {
+				pose = ui.Pose{Y: -4, Scale: 0.97, Fade: 1}
+			}
+			*entered = true
+			c.Invalidate()
+		} else if st.closing {
+			pose = ui.Pose{Y: -4, Scale: 0.97, Fade: 1}
+		}
+		root.AnimatePose(pose, ui.Animation{Duration: dropdownPanelDuration, Ease: ui.EaseOut})
 	}
 }
 
-func (w *widget) placeMenuView(c *ui.Context) {
+func (w *widget) placeMenuView(c *ui.Context) ui.Element {
 	root := ui.Column(c).Fill().Background(pillColor).Radius(12).Padding(4)
 	root.Children(func() {
 		pinnedSet := map[string]bool{}
@@ -120,23 +150,25 @@ func (w *widget) placeMenuView(c *ui.Context) {
 		item := func(idx int, isPinned bool) {
 			id := clock.Places[idx].ID
 			label := w.lang.placeLabel(id)
-			ui.Row(c).AlignItems(ui.Center).Gap(2).Children(func() {
+			anim := ui.Animation{Duration: dropdownRowColorAnim, Ease: ui.EaseOut}
+			ui.Row(c).Key("place-row-" + id).Transition(ui.ElementTransition{Duration: dropdownPanelDuration, Position: true}).AlignItems(ui.Center).Gap(2).Children(func() {
 				b := ui.ButtonBase(c.Key("place-item-"+id)).Grow(1).Height(24).Padding(0, 8).Radius(7).Label(label).Justify(ui.Start)
 				hovered := b.Hovered()
-				bg := ui.Transparent
+				targetBg := ui.Transparent
 				if hovered {
-					bg = controlHoverBg
+					targetBg = controlHoverBg
 					if b.Pressed() {
-						bg = controlPressBg
+						targetBg = controlPressBg
 					}
 				}
-				b.Background(bg)
+				b.Background(b.AnimateColor("bg", targetBg, anim))
 				textColor := idleLabelColor
 				if idx == w.zone {
 					textColor = uiTextColor
 				}
+				fg := b.AnimateColor("fg", textColor, anim)
 				b.Children(func() {
-					centeredUI(c, label, 11, 0, textColor)
+					centeredUI(c, label, 11, 0, fg)
 				})
 				b.OnClick(func() {
 					w.zone = idx
@@ -149,22 +181,23 @@ func (w *widget) placeMenuView(c *ui.Context) {
 				}
 				pb := ui.ButtonBase(c.Key("place-pin-" + id)).Width(22).Height(22).Radius(999).Label(pinText)
 				pinHovered := pb.Hovered()
-				pinBg := ui.Transparent
+				pinTargetBg := ui.Transparent
 				if pinHovered {
-					pinBg = controlHoverBg
+					pinTargetBg = controlHoverBg
 					if pb.Pressed() {
-						pinBg = controlPressBg
+						pinTargetBg = controlPressBg
 					}
 				}
-				pb.Background(pinBg)
+				pb.Background(pb.AnimateColor("bg", pinTargetBg, anim))
+				pinFg := idleLabelColor.Alpha(0.55)
+				if isPinned {
+					pinFg = pinActiveColor
+				} else if pinHovered {
+					pinFg = iconHoverColor
+				}
+				pinColor := pb.AnimateColor("fg", pinFg, anim)
 				pb.Draw(func(p *ui.Painter, r ui.Rect) {
-					fg := idleLabelColor.Alpha(0.55)
-					if isPinned {
-						fg = pinActiveColor
-					} else if pinHovered {
-						fg = iconHoverColor
-					}
-					drawToolbarIcon(p, iconPin, r.X+r.W/2, r.Y+r.H/2, 22, fg, isPinned)
+					drawToolbarIcon(p, iconPin, r.X+r.W/2, r.Y+r.H/2, 22, pinColor, isPinned)
 				})
 				pb.OnClick(func() {
 					w.togglePinned(id)
@@ -189,30 +222,36 @@ func (w *widget) placeMenuView(c *ui.Context) {
 			}
 		})
 	})
+	return root
 }
 
-func (w *widget) faceMenuView(c *ui.Context) {
+func (w *widget) faceMenuView(c *ui.Context) ui.Element {
 	root := ui.Column(c).Fill().Background(pillColor).Radius(12).Padding(4)
 	root.Children(func() {
 		for i := 0; i < faceCount; i++ {
 			label := w.lang.faceLabel(i)
 			b := ui.ButtonBase(c.Key("face-item-"+strconv.Itoa(i))).Padding(5, 8).Radius(8).Label(label).Justify(ui.Start)
 			hovered := b.Hovered()
-			bg := ui.Transparent
+			targetBg := ui.Transparent
 			if hovered {
-				bg = controlHoverBg
+				targetBg = controlHoverBg
+				if b.Pressed() {
+					targetBg = controlPressBg
+				}
 			}
-			b.Background(bg)
+			anim := ui.Animation{Duration: dropdownRowColorAnim, Ease: ui.EaseOut}
+			b.Background(b.AnimateColor("bg", targetBg, anim))
 			textColor := idleLabelColor
 			if i == w.face {
 				textColor = uiTextColor
 			}
+			fg := b.AnimateColor("fg", textColor, anim)
 			b.Children(func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Box(c).Width(18).Height(18).Draw(func(p *ui.Painter, r ui.Rect) {
-						drawFaceIcon(p, i, r.X+r.W/2, r.Y+r.H/2, 20, textColor, w.handFontFamily())
+						drawFaceIcon(p, i, r.X+r.W/2, r.Y+r.H/2, 20, fg, w.handFontFamily())
 					})
-					centeredUI(c, label, 11, 0, textColor)
+					centeredUI(c, label, 11, 0, fg)
 				})
 			})
 			b.OnClick(func() {
@@ -223,13 +262,20 @@ func (w *widget) faceMenuView(c *ui.Context) {
 			})
 		}
 	})
+	return root
+}
+
+type dropdownFlyout struct {
+	win    *mygo.Window
+	kind   dropdownKind
+	state  *dropdownPanelState
+	finish atomic.Bool
 }
 
 type flyoutDropdowns struct {
-	w    *widget
-	win  *mygo.Window
-	fly  *mygo.Window
-	kind dropdownKind
+	w   *widget
+	win *mygo.Window
+	cur *dropdownFlyout
 }
 
 func flyoutRect(r ui.Rect) mygo.Rectangle {
@@ -237,19 +283,18 @@ func flyoutRect(r ui.Rect) mygo.Rectangle {
 }
 
 func (f *flyoutDropdowns) Open(kind dropdownKind, anchor ui.Rect) {
-	if f.fly != nil && f.kind == kind {
-		f.fly.SetAnchor(flyoutRect(anchor))
-		f.fly.Invalidate()
-		f.fly.Show()
-		f.fly.Focus()
+	if f.cur != nil && f.cur.kind == kind {
+		f.cur.win.SetAnchor(flyoutRect(anchor))
+		f.cur.win.Invalidate()
+		f.cur.win.Show()
+		f.cur.win.Focus()
 		return
 	}
-	if f.fly != nil {
-		old := f.fly
-		f.fly = nil
-		go old.Close()
+	if f.cur != nil {
+		f.closeFlyout(f.cur, false)
 	}
 	width, height := f.w.dropdownPanelSize(kind)
+	state := &dropdownPanelState{}
 	fl := mygo.NewFlyout(mygo.FlyoutOptions{
 		Parent:    f.win,
 		Anchor:    flyoutRect(anchor),
@@ -259,37 +304,59 @@ func (f *flyoutDropdowns) Open(kind dropdownKind, anchor ui.Rect) {
 		Height:    height,
 		Focusable: true,
 		Shadow:    false,
-		Content:   ui.View(f.w.dropdownView(kind)),
+		Content:   ui.View(f.w.dropdownPanelView(kind, state)),
 	})
-	f.fly = fl
-	f.kind = kind
-	fl.OnClose(func(*mygo.CloseEvent) {
-		if f.fly == fl {
-			f.fly = nil
-			f.kind = dropdownNone
-			f.w.dropdownDismissed(kind)
+	inst := &dropdownFlyout{win: fl, kind: kind, state: state}
+	f.cur = inst
+	fl.OnClose(func(e *mygo.CloseEvent) {
+		if inst.finish.Load() {
+			if f.cur == inst {
+				f.cur = nil
+			}
+			return
+		}
+		e.PreventDefault()
+		if !inst.state.closing {
+			f.closeFlyout(inst, true)
 		}
 	})
 	fl.Show()
 	fl.Focus()
 }
 
-func (f *flyoutDropdowns) Close() {
-	fl := f.fly
-	f.fly = nil
-	f.kind = dropdownNone
-	if fl != nil {
-		go fl.Close()
+func (f *flyoutDropdowns) closeFlyout(inst *dropdownFlyout, dismissed bool) {
+	if inst.state.closing {
+		return
 	}
+	inst.state.closing = true
+	if f.cur == inst {
+		f.cur = nil
+	}
+	if dismissed {
+		f.w.dropdownDismissed(inst.kind)
+	}
+	inst.win.Invalidate()
+	time.AfterFunc(dropdownPanelCloseDelay, func() {
+		inst.finish.Store(true)
+		inst.win.Close()
+	})
+}
+
+func (f *flyoutDropdowns) Close() {
+	if f.cur == nil {
+		return
+	}
+	f.closeFlyout(f.cur, false)
 }
 
 func (f *flyoutDropdowns) Refresh() {
-	if f.fly == nil {
+	if f.cur == nil || f.cur.state.closing {
 		return
 	}
-	if !f.fly.IsVisible() {
-		f.fly.Show()
-		f.fly.Focus()
+	fl := f.cur.win
+	if !fl.IsVisible() {
+		fl.Show()
+		fl.Focus()
 	}
-	f.fly.Invalidate()
+	fl.Invalidate()
 }
