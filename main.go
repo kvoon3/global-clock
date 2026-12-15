@@ -727,8 +727,7 @@ func (w *widget) placePicker(c *ui.Context, m toolbarMetrics, trans faceTransiti
 				}
 				span := ui.Span{Text: s, Font: "Segoe UI, SF Pro Text, Helvetica Neue, Arial", Size: fontSize, Weight: 600, Color: fg.Alpha(alpha)}
 				span.Text = fitSpanText(p, s, span, area.W)
-				tw, th := p.MeasureText(0, span)
-				p.RichText(area.X+(area.W-tw)/2, r.Y+r.H/2-th/2-fontSize*0.30+dy, 0, span)
+				drawCenteredSpan(p, area.X+area.W/2, r.Y+r.H/2+dy, span)
 			}
 			if trans.Active && trans.FromZone >= 0 && trans.FromZone < len(clock.Places) && trans.FromZone != w.zone {
 				oldCity := w.lang.placeCity(clock.Places[trans.FromZone].ID)
@@ -783,7 +782,7 @@ func (w *widget) placePicker(c *ui.Context, m toolbarMetrics, trans faceTransiti
 					textColor = faceColor
 				}
 				row.Children(func() {
-					ui.Text(c, label).FontSize(11).TextColor(textColor).SingleLine()
+					centeredUI(c, label, 11, 0, textColor)
 				})
 				pinText := w.lang.trf("pin_place_fmt", label)
 				if isPinned {
@@ -877,11 +876,11 @@ func (w *widget) facePicker(c *ui.Context, m toolbarMetrics) {
 				textColor = faceColor
 			}
 			item.Children(func() {
-				ui.Row(c).Gap(8).Children(func() {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Box(c).Width(18).Height(18).Draw(func(p *ui.Painter, r ui.Rect) {
 						drawFaceIcon(p, i, r.X+r.W/2, r.Y+r.H/2, 20, textColor)
 					})
-					ui.Text(c, w.lang.faceLabel(i)).FontSize(11).TextColor(textColor)
+					centeredUI(c, w.lang.faceLabel(i), 11, 0, textColor)
 				})
 			})
 		}
@@ -932,7 +931,11 @@ func (w *widget) updateNotice(c *ui.Context) {
 	}
 	accessible := w.lang.trf("update_available_fmt", w.updateAvailable)
 	text := w.lang.trf("update_notice_fmt", w.updateAvailable)
-	b := ui.ButtonBase(c.Key("update-notice")).Label(accessible).Absolute().Right(12).Top(toolbarHeight+8).Height(28).Padding(0, 10).Radius(999)
+	span := ui.Span{Text: text, Font: "Segoe UI, SF Pro Text, Helvetica Neue, Arial", Size: 11, Weight: 600, Color: faceColor}
+	tw, _ := centeredSpanSize(span)
+	const padX, dotSize, gap = float32(10), float32(8), float32(6)
+	width := padX + dotSize + gap + tw + padX
+	b := ui.ButtonBase(c.Key("update-notice")).Label(accessible).Absolute().Right(12).Top(toolbarHeight + 8).Width(width).Height(28).Radius(999)
 	hovered := b.Hovered()
 	bg := pillColor
 	border := ui.RGBA(247, 242, 232, 0.16)
@@ -944,17 +947,13 @@ func (w *widget) updateNotice(c *ui.Context) {
 		bg = ui.RGBA(62, 58, 50, 0.98)
 	}
 	b.Background(bg).Border(1, border).Shadow(0, 2, 8, 0, ui.RGBA(0, 0, 0, 0.28))
-	b.Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Width(8).Height(8).Draw(func(p *ui.Painter, r ui.Rect) {
-				var dot ui.Path
-				dot.Circle(r.X+r.W/2, r.Y+r.H/2, r.W/2)
-				p.FillPath(&dot, pinActiveColor)
-			})
-			// Glyph ink sits below the line-box center; shift it up so the
-			// text is visually centered in the capsule.
-			ui.Text(c, text).FontSize(11).FontWeight(600).TextColor(faceColor).SingleLine().Translate(0, -1.5)
-		})
+	b.Draw(func(p *ui.Painter, r ui.Rect) {
+		cy := r.Y + r.H/2
+		var dot ui.Path
+		dot.Circle(r.X+padX+dotSize/2, cy, dotSize/2)
+		p.FillPath(&dot, pinActiveColor)
+		textCenter := r.X + padX + dotSize + gap + tw/2
+		drawCenteredSpan(p, textCenter, cy, span)
 	})
 	if w.checkUpdate != nil {
 		b.OnClick(w.checkUpdate)
@@ -1035,8 +1034,7 @@ func drawToolbarIcon(p *ui.Painter, icon toolbarIcon, cx, cy, size float32, colo
 			text = "12h"
 		}
 		span := ui.Span{Text: text, Font: "Bahnschrift, DIN Alternate, Segoe UI", Size: size * 0.42, Weight: 700, Color: color}
-		w, h := p.MeasureText(0, span)
-		p.RichText(cx-w/2, cy-h/2-size*0.09, 0, span)
+		drawCenteredSpan(p, cx, cy, span)
 	case iconUpdate:
 		s := size * 0.68 / 24
 		p.Transform(ui.Scaling(s, s).Then(ui.Translation(cx-12*s, cy-12*s)), 0, 0, func() {

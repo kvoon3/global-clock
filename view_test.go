@@ -481,24 +481,21 @@ func TestUpdateNoticeButton(t *testing.T) {
 	if btn.X+btn.W > testSize || btn.Y < toolbarHeight || btn.Y > toolbarHeight+40 {
 		t.Errorf("notice button at x=%.1f..%.1f y=%.1f, want top-right below toolbar", btn.X, btn.X+btn.W, btn.Y)
 	}
-	label, ok := tt.Find("Update available · v0.3.0")
-	if !ok {
-		t.Fatal("update notice visible label not found")
-	}
-	if label.W < 40 {
-		t.Errorf("notice label width %.1f, want visible label text", label.W)
+	if btn.W < 100 {
+		t.Errorf("notice button width %.1f, want room for the visible label text", btn.W)
 	}
 	if red := countRedInRect(tt.Image(), btn); red < 8 {
 		t.Errorf("notice button has %d red pixels, want a visible red indicator dot", red)
 	}
-	// Text must be visually centered vertically in the capsule: glyph ink
-	// center within 1.5px of the button center.
+	// Text must be visible and visually centered vertically in the capsule:
+	// glyph ink center within 1px of the button center.
 	img := tt.Image()
-	top, bottom := 9999, -1
+	top, bottom, inkPixels := 9999, -1, 0
 	for y := int(btn.Y) + 1; y < int(btn.Y+btn.H)-1; y++ {
-		for x := int(label.X) - 1; x < int(label.X+label.W)+1; x++ {
+		for x := int(btn.X) + 24; x < int(btn.X+btn.W)-3; x++ {
 			c := pixelAt(img, x, y)
 			if c.A > 200 && c.R > 140 && c.G > 130 && c.B > 115 && c.R-c.B < 35 {
+				inkPixels++
 				if y < top {
 					top = y
 				}
@@ -508,13 +505,13 @@ func TestUpdateNoticeButton(t *testing.T) {
 			}
 		}
 	}
-	if top > bottom {
-		t.Fatal("notice label glyph pixels not found")
+	if inkPixels < 40 {
+		t.Fatalf("notice label glyph pixels = %d, want visible label text", inkPixels)
 	}
 	buttonCenter := float64(btn.Y) + float64(btn.H)/2
 	textCenter := float64(top+bottom) / 2
-	if diff := textCenter - buttonCenter; diff < -1.5 || diff > 1.5 {
-		t.Errorf("notice text vertical center = %.1f, button center = %.1f (diff %.1fpx); want centered within 1.5px", textCenter, buttonCenter, diff)
+	if diff := textCenter - buttonCenter; diff < -1.2 || diff > 1.2 {
+		t.Errorf("notice text vertical center = %.1f, button center = %.1f (diff %.1fpx); want centered within 1.2px", textCenter, buttonCenter, diff)
 	}
 	if err := tt.Click("Update available: 0.3.0"); err != nil {
 		t.Fatalf("clicking notice button: %v", err)

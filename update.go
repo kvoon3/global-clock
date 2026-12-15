@@ -22,6 +22,8 @@ const (
 	updContentW   = updWindowW - 2*updPadX
 	releasesURL   = "https://github.com/kvoon3/global-clock/releases"
 	updCheckEvery = 24 * time.Hour
+	updFirstCheck = 10 * time.Second
+	updRetryCheck = time.Hour
 )
 
 var (
@@ -80,6 +82,15 @@ type appUpdater struct {
 	checking       bool
 	installing     bool
 	downloadCancel context.CancelFunc
+
+	// Injectable scheduling/check hooks used by tests; the zero values mean
+	// the production delays and mygo.Updater.Check.
+	checkFn       func() (*mygo.Update, error)
+	onAvailable   func(version string)
+	stopCheck     chan struct{}
+	firstDelay    time.Duration
+	checkInterval time.Duration
+	retryInterval time.Duration
 }
 
 func newAppUpdater(main *widget, mainWin *mygo.Window, lang Lang) *appUpdater {
@@ -92,26 +103,65 @@ func newAppUpdater(main *widget, mainWin *mygo.Window, lang Lang) *appUpdater {
 }
 
 func (u *appUpdater) startBackground() {
-	if !mygo.Updater.Enabled() {
+	if u.checkFn == nil && !mygo.Updater.Enabled() {
 		return
 	}
+	first := u.firstDelay
+	if first <= 0 {
+		first = updFirstCheck
+	}
+	interval := u.checkInterval
+	if interval <= 0 {
+		interval = updCheckEvery
+	}
+	retry := u.retryInterval
+	if retry <= 0 {
+		retry = updRetryCheck
+	}
 	go func() {
-		timer := time.NewTimer(10 * time.Second)
+		timer := time.NewTimer(first)
 		defer timer.Stop()
-		for range timer.C {
-			wait := updCheckEvery
+		for {
+			if u.stopCheck != nil {
+				select {
+				case <-u.stopCheck:
+					return
+				case <-timer.C:
+				}
+			} else {
+				<-timer.C
+			}
+			wait := interval
 			u.mu.Lock()
 			busy := u.checking || u.installing
+			if !busy {
+				u.checking = true
+			}
 			u.mu.Unlock()
 			if !busy {
-				_, err := u.checkOnce()
+				up, err := u.doCheck()
+				u.finishCheck(up, err)
 				if err != nil && !isMissingRelease(err) {
-					wait = time.Hour
+					wait = retry
+				}
+			}
+			if u.stopCheck != nil {
+				select {
+				case <-u.stopCheck:
+					return
+				default:
 				}
 			}
 			timer.Reset(wait)
 		}
 	}()
+}
+
+func (u *appUpdater) doCheck() (*mygo.Update, error) {
+	if u.checkFn != nil {
+		return u.checkFn()
+	}
+	return u.checkOnce()
 }
 
 func (u *appUpdater) checkOnce() (*mygo.Update, error) {
@@ -191,7 +241,7 @@ func (u *appUpdater) beginCheck(user bool) {
 		win.Invalidate()
 	}
 
-	up, err := u.checkOnce()
+	up, err := u.doCheck()
 	u.finishCheck(up, err)
 }
 
@@ -231,16 +281,20 @@ func (u *appUpdater) finishCheck(up *mygo.Update, err error) {
 	if win != nil {
 		win.Invalidate()
 	}
-	if changed && u.mainWin != nil {
-		u.mainWin.Update(func() {
-			u.main.updateAvailable = version
-			if u.main.settingsWin != nil {
-				u.main.settingsWin.invalidate()
-			}
-			if u.main.tray != nil {
-				u.main.tray.refresh()
-			}
-		})
+	if changed {
+		if u.onAvailable != nil {
+			u.onAvailable(version)
+		} else if u.mainWin != nil {
+			u.mainWin.Update(func() {
+				u.main.updateAvailable = version
+				if u.main.settingsWin != nil {
+					u.main.settingsWin.invalidate()
+				}
+				if u.main.tray != nil {
+					u.main.tray.refresh()
+				}
+			})
+		}
 	}
 }
 
@@ -617,7 +671,7 @@ func (u *appUpdater) button(c *ui.Context, key, label string, primary bool, onCl
 	}
 	b.Background(bg).Border(1, border)
 	b.Children(func() {
-		ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(fg).SingleLine()
+		centeredUI(c, label, 13, 600, fg)
 	})
 	b.OnClick(onClick)
 }

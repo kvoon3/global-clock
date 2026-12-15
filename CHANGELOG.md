@@ -6,7 +6,8 @@
 - Add a Settings window (theme System/Light/Dark, flip clock 12/24-hour format, always on top, update status and Check for Updates); the toolbar keeps only common controls (time zone, face, format, theme, settings, pin, close).
 - Add a system tray icon with Show / Hide Clock, Settings…, Check for Updates…, Pin on Top, and Quit Global Clock.
 - Add mouse wheel zoom (wheel up enlarges, wheel down shrinks, symmetric multiplicative steps, same top-left anchor and limits as dragging, disabled while a menu scrolls).
-- Center the update notice pill text vertically.
+- Fix vertical text centering systematically through shared optical-centering helpers (`textcenter.go`) used by the update notice pill, flip clock date badge, toolbar labels and format badge, script face, menu rows and dialog/settings buttons.
+- Automatic update checks run 10 seconds after launch and daily (retrying hourly after a failure) and update the top-right notice without opening the update window; covered by scheduled background-check tests.
 - Replace the place segmented control with a scrollable time zone dropdown with 54 places across the world; China · Shanghai and Serbia · Belgrade are pinned by default and users can freely pin/unpin any place from each row, persisted in settings.
 - Add English and Simplified Chinese localization, following the system language and selectable with `--lang` / `MYGO_LOCALE`, including menus, tooltips, flip badge, update window and place names.
 - Animate time zone changes: analogue hands glide, handwritten text crossfades and slides, flip cards flip, and the toolbar city label transitions; rapid retargeting stays smooth.

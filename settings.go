@@ -184,7 +184,7 @@ func settingsChoice(c *ui.Context, key, label string, selected bool, onClick fun
 	}
 	b.Background(bg).Border(1, border)
 	b.Children(func() {
-		ui.Text(c, label).FontSize(12).FontWeight(600).TextColor(fg).SingleLine()
+		centeredUI(c, label, 12, 600, fg)
 	})
 	b.OnClick(onClick)
 }
@@ -232,7 +232,7 @@ func settingsButton(c *ui.Context, key, label string, primary bool, onClick func
 	}
 	b.Background(bg).Border(1, border)
 	b.Children(func() {
-		ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(fg).SingleLine()
+		centeredUI(c, label, 13, 600, fg)
 	})
 	b.OnClick(onClick)
 }

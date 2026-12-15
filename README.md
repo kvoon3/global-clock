@@ -35,11 +35,20 @@ article), 12-hour or 24-hour flip clock time, always on top, current version,
 update status and a Check for Updates button. Settings changes apply to the
 clock live and persist immediately.
 
-Updates are checked automatically shortly after launch and once a day. While a
-newer version is known, a clickable pill button **Update available · vX** /
-**有可用更新 · vX** appears in the clock's top-right corner; clicking it opens
-the Software Update window. The toolbar update icon was removed to keep the
-toolbar focused on common controls.
+Updates are checked automatically 10 seconds after launch and once a day
+(hourly retry after a failed check), so a new release raises the notification
+without any manual action. While a newer version is known, a clickable pill
+button **Update available · vX** / **有可用更新 · vX** appears in the clock's
+top-right corner; clicking it opens the Software Update window. The toolbar
+update icon was removed to keep the toolbar focused on common controls.
+
+All vertically centered text (toolbar labels and format badge, update notice
+capsule, flip clock date badge, script face, menu rows, and dialog/settings
+buttons) goes through the shared optical-centering helpers in `textcenter.go`:
+custom-painted spans are shaped with their own font metrics and placed on an
+optical baseline, and flex/button labels use a consistent line-box lift. Tests
+pin the ink center to within about 1px of the target center across Latin and
+Chinese labels, the flip date badge at multiple sizes, and the update notice.
 
 Light/dark follows Lea Verou's [two-state toggle over a three-state
 model](https://lea.verou.me/blog/2026/dark-mode-toggles/):

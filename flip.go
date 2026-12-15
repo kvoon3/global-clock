@@ -186,10 +186,36 @@ func drawFlipFace(p *ui.Painter, r ui.Rect, now time.Time, anim faceAnim, hour12
 
 	date := flipBadgeTextLang(now, hour12, lang)
 	dateSpan := ui.Span{Text: date, Font: "SF Pro Text, Segoe UI, Helvetica Neue, Arial", Size: 10.5 * u, Weight: 600, LetterSpacing: 1.4 * u, Color: flipDateColor}
-	dw, dh := p.MeasureText(0, dateSpan)
+	dw, _ := centeredSpanSize(dateSpan)
 	badgeW := dw + 18*u
 	badgeRect := ui.Rect{X: r.X + (r.W-badgeW)/2, Y: top + tileH + dateGap, W: badgeW, H: badgeH}
 	p.Fill(badgeRect, ui.RGBA(20, 20, 22, 0.78), badgeH/2)
 	p.Stroke(badgeRect, ui.RGBA(255, 255, 255, 0.10), badgeH/2, 1*u)
-	p.RichText(badgeRect.X+(badgeRect.W-dw)/2, badgeRect.Y+(badgeRect.H-dh)/2, 0, dateSpan)
+	drawCenteredSpan(p, badgeRect.X+badgeRect.W/2, badgeRect.Y+badgeRect.H/2, dateSpan)
+}
+
+// flipBadgeLayout returns the date badge's box and text span so tests can
+// verify the text stays visually centered inside the pill at every size.
+func flipBadgeLayout(r ui.Rect, now time.Time, hour12 bool, lang Lang) (ui.Rect, ui.Span) {
+	_, _, _, u := faceMetrics(r)
+	contentW := r.W * 0.90
+	g := contentW * 0.018
+	colonGap := contentW * 0.085
+	tileW := (contentW - 2*g - colonGap) / 4
+	tileH := tileW * 1.70
+	dateGap := 14 * u
+	badgeH := 24 * u
+	blockH := tileH + dateGap + badgeH
+	top := r.Y + (r.H-blockH)/2
+	dateSpan := ui.Span{
+		Text:          flipBadgeTextLang(now, hour12, lang),
+		Font:          "SF Pro Text, Segoe UI, Helvetica Neue, Arial",
+		Size:          10.5 * u,
+		Weight:        600,
+		LetterSpacing: 1.4 * u,
+		Color:         flipDateColor,
+	}
+	dw, _ := centeredSpanSize(dateSpan)
+	badgeW := dw + 18*u
+	return ui.Rect{X: r.X + (r.W-badgeW)/2, Y: top + tileH + dateGap, W: badgeW, H: badgeH}, dateSpan
 }

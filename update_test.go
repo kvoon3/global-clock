@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -157,6 +158,117 @@ func TestUpdateWindowChinese(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestBackgroundUpdateChecksRunAutomaticallyAndPeriodically(t *testing.T) {
+	var calls int32
+	callCh := make(chan int, 8)
+	availCh := make(chan string, 8)
+	stop := make(chan struct{})
+	u := &appUpdater{
+		main:          &widget{},
+		lang:          langEN,
+		firstDelay:    15 * time.Millisecond,
+		checkInterval: 25 * time.Millisecond,
+		retryInterval: 15 * time.Millisecond,
+		stopCheck:     stop,
+		onAvailable:   func(v string) { availCh <- v },
+		checkFn: func() (*mygo.Update, error) {
+			n := int(atomic.AddInt32(&calls, 1))
+			callCh <- n
+			if n == 1 {
+				return &mygo.Update{Version: "0.9.0"}, nil
+			}
+			return nil, nil
+		},
+	}
+	u.startBackground()
+	defer close(stop)
+	select {
+	case n := <-callCh:
+		if n != 1 {
+			t.Fatalf("first background check call = %d, want 1", n)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("background update check did not run after the first delay")
+	}
+	select {
+	case v := <-availCh:
+		if v != "0.9.0" {
+			t.Fatalf("background check announced %q, want 0.9.0", v)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("background check found an update but did not set the available badge")
+	}
+	// The timer fires again after checkInterval and a fresh up-to-date result
+	// clears the badge, all without opening the update window manually.
+	select {
+	case n := <-callCh:
+		if n < 2 {
+			t.Fatalf("periodic background check call = %d, want >= 2", n)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("background update check did not run periodically")
+	}
+	select {
+	case v := <-availCh:
+		if v != "" {
+			t.Fatalf("up-to-date background check announced %q, want cleared badge", v)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("up-to-date background check did not clear the available badge")
+	}
+}
+
+func TestBackgroundUpdateCheckRetriesAfterError(t *testing.T) {
+	var calls int32
+	callCh := make(chan int, 8)
+	availCh := make(chan string, 8)
+	stop := make(chan struct{})
+	u := &appUpdater{
+		main:          &widget{},
+		lang:          langEN,
+		firstDelay:    10 * time.Millisecond,
+		checkInterval: 2 * time.Second,
+		retryInterval: 15 * time.Millisecond,
+		stopCheck:     stop,
+		onAvailable:   func(v string) { availCh <- v },
+		checkFn: func() (*mygo.Update, error) {
+			n := int(atomic.AddInt32(&calls, 1))
+			callCh <- n
+			if n == 1 {
+				return nil, errors.New("dial tcp: no such host")
+			}
+			return &mygo.Update{Version: "0.9.0"}, nil
+		},
+	}
+	u.startBackground()
+	defer close(stop)
+	select {
+	case <-callCh:
+	case <-time.After(2 * time.Second):
+		t.Fatal("first background check did not run")
+	}
+	// A network error does not clear or set the badge; the check retries on
+	// the shorter retry interval instead of waiting a whole day.
+	select {
+	case v := <-availCh:
+		t.Fatalf("failed background check changed the badge to %q", v)
+	case <-time.After(10 * time.Millisecond):
+	}
+	select {
+	case <-callCh:
+	case <-time.After(2 * time.Second):
+		t.Fatal("background check did not retry after an error")
+	}
+	select {
+	case v := <-availCh:
+		if v != "0.9.0" {
+			t.Fatalf("retry announced %q, want 0.9.0", v)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("successful retry did not set the update badge")
 	}
 }
 

@@ -178,7 +178,7 @@ func drawScriptFace(p *ui.Painter, r ui.Rect, now time.Time, trans faceTransitio
 		return ui.Span{Text: s, Font: handFont, Size: size, Weight: 600, Color: color}
 	}
 	const probeSize = 100
-	pw, ph := p.MeasureText(0, spanFor(text, probeSize, pal.hand))
+	pw, ph := centeredSpanSize(spanFor(text, probeSize, pal.hand))
 	size := float32(probeSize)
 	maxW := r.W * 0.94
 	maxH := r.H * 0.80
@@ -193,8 +193,7 @@ func drawScriptFace(p *ui.Painter, r ui.Rect, now time.Time, trans faceTransitio
 			return
 		}
 		span := spanFor(s, size, pal.hand.Alpha(alpha))
-		w, h := p.MeasureText(0, span)
-		p.RichText(cx-w/2, cy-h/2+dy, 0, span)
+		drawCenteredSpan(p, cx, cy+dy, span)
 	}
 	if trans.Active && trans.TextFrom != "" && trans.TextFrom != text {
 		prog := trans.Progress
