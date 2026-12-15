@@ -34,6 +34,24 @@ var nightPeakJPEG []byte
 //go:embed resources/backgrounds/alpine-lake.jpg
 var alpineLakeJPEG []byte
 
+//go:embed resources/backgrounds/brutalist-geometry.jpg
+var brutalistGeometryJPEG []byte
+
+//go:embed resources/backgrounds/concrete-stairs.jpg
+var concreteStairsJPEG []byte
+
+//go:embed resources/backgrounds/dune-ripples.jpg
+var duneRipplesJPEG []byte
+
+//go:embed resources/backgrounds/fog-forest.jpg
+var fogForestJPEG []byte
+
+//go:embed resources/backgrounds/dusk-cliff.jpg
+var duskCliffJPEG []byte
+
+//go:embed resources/backgrounds/lone-streetlight.jpg
+var loneStreetlightJPEG []byte
+
 var builtinBackgrounds = []builtinBackground{
 	{ID: "mountain-lake", NameKey: "bg_preset_mountain_lake", Data: mountainLakeJPEG},
 	{ID: "beach", NameKey: "bg_preset_beach", Data: beachJPEG},
@@ -41,6 +59,12 @@ var builtinBackgrounds = []builtinBackground{
 	{ID: "misty-mountain", NameKey: "bg_preset_misty_mountain", Data: mistyMountainJPEG},
 	{ID: "night-peak", NameKey: "bg_preset_night_peak", Data: nightPeakJPEG},
 	{ID: "alpine-lake", NameKey: "bg_preset_alpine_lake", Data: alpineLakeJPEG},
+	{ID: "brutalist-geometry", NameKey: "bg_preset_brutalist_geometry", Data: brutalistGeometryJPEG},
+	{ID: "concrete-stairs", NameKey: "bg_preset_concrete_stairs", Data: concreteStairsJPEG},
+	{ID: "dune-ripples", NameKey: "bg_preset_dune_ripples", Data: duneRipplesJPEG},
+	{ID: "fog-forest", NameKey: "bg_preset_fog_forest", Data: fogForestJPEG},
+	{ID: "dusk-cliff", NameKey: "bg_preset_dusk_cliff", Data: duskCliffJPEG},
+	{ID: "lone-streetlight", NameKey: "bg_preset_lone_streetlight", Data: loneStreetlightJPEG},
 }
 
 func init() {

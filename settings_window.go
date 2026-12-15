@@ -9,7 +9,7 @@ import (
 
 const (
 	settingsWindowW    = 560
-	settingsWindowMaxH = 680
+	settingsWindowMaxH = 800
 	settingsWindowEdge = 48
 	settingsPad        = 16
 	settingsRootGap    = 12

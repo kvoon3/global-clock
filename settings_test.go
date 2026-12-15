@@ -1017,7 +1017,7 @@ func TestSettingsWindowHeightAndPosition(t *testing.T) {
 		work mygo.Rectangle
 		want int
 	}{
-		{mygo.Rectangle{Height: 1032}, 680},
+		{mygo.Rectangle{Height: 1032}, 800},
 		{mygo.Rectangle{Height: 500}, 452},
 		{mygo.Rectangle{Height: 200}, 240},
 		{mygo.Rectangle{Height: 100}, 240},
@@ -1188,7 +1188,7 @@ func TestSettingsTabTransition(t *testing.T) {
 
 func TestSettingsBackgroundPresetGrid(t *testing.T) {
 	now := defaultSettingsNow()
-	presetLabels := []string{"Mountain dusk", "Beach sunset", "Forest light", "Misty ridge", "Starry peak", "Emerald lake"}
+	presetLabels := []string{"Mountain dusk", "Beach sunset", "Forest light", "Misty ridge", "Starry peak", "Emerald lake", "Brutal geometry", "Concrete stairs", "Dune ripples", "Fog forest", "Dusk cliff", "Lone streetlight"}
 	innerW := float32(settingsContentW - 28)
 	tileW := (innerW - 16) / 3
 	for _, face := range []int{faceClassic, faceScript} {
@@ -1197,7 +1197,7 @@ func TestSettingsBackgroundPresetGrid(t *testing.T) {
 		st.switchTab("Face")
 		labels := append([]string{"Background", "No image", "Choose Image…"}, presetLabels...)
 		assertSettingsLabelsInside(t, st.tt, labels, st.width, st.height)
-		var rects [6]ui.Rect
+		var rects [12]ui.Rect
 		for i, label := range presetLabels {
 			r, ok := st.tt.Find(label)
 			if !ok {
@@ -1208,7 +1208,7 @@ func TestSettingsBackgroundPresetGrid(t *testing.T) {
 				t.Errorf("face %d preset %q size = %.1fx%.1f, want %.1fx64", face, label, r.W, r.H, tileW)
 			}
 		}
-		for row := 0; row < 2; row++ {
+		for row := 0; row < 4; row++ {
 			for col := 0; col < 3; col++ {
 				r := rects[row*3+col]
 				if col == 0 {
@@ -1332,7 +1332,7 @@ func TestSettingsBackgroundPresetSelection(t *testing.T) {
 func TestSettingsBackgroundPresetChinese(t *testing.T) {
 	now := defaultSettingsNow()
 	var saved []prefs
-	names := []string{"雪山云海", "海滩日落", "林间阳光", "云雾山脊", "星空山峰", "碧绿湖泊"}
+	names := []string{"雪山云海", "海滩日落", "林间阳光", "云雾山脊", "星空山峰", "碧绿湖泊", "粗野几何", "混凝土阶梯", "沙丘波纹", "雾中森林", "暮色海崖", "孤灯"}
 	w := &widget{
 		pinned:   defaultPinned,
 		face:     faceScript,
@@ -1391,10 +1391,10 @@ func TestSettingsDesiredHeights(t *testing.T) {
 		{"about", about, 192},
 		{"general", general, 287},
 		{"general-login-error", generalErr, 304},
-		{"face-classic", faceClassicW, 302},
-		{"face-handwritten", faceHand, 556},
-		{"face-script", script, 635},
-		{"face-script-background-error", scriptErr, 654},
+		{"face-classic", faceClassicW, 446},
+		{"face-handwritten", faceHand, 700},
+		{"face-script", script, 779},
+		{"face-script-background-error", scriptErr, 798},
 		{"face-script-picker", scriptPicker, 556},
 	}
 	for _, tc := range cases {
@@ -1409,8 +1409,8 @@ func TestSettingsDesiredHeights(t *testing.T) {
 	if got := settingsWindowHeightFor(about, big); got != settingsMinH {
 		t.Errorf("clamped about height = %d, want minimum %d", got, settingsMinH)
 	}
-	if got := settingsWindowHeightFor(script, big); got != 635 {
-		t.Errorf("script face height = %d, want desired 635", got)
+	if got := settingsWindowHeightFor(script, big); got != 779 {
+		t.Errorf("script face height = %d, want desired 779", got)
 	}
 	if got := settingsWindowHeightFor(scriptPicker, big); got != 556 {
 		t.Errorf("script picker height = %d, want desired 556", got)
@@ -1606,7 +1606,7 @@ func TestSettingsMaxHeightScrollsOverflow(t *testing.T) {
 		t.Fatalf("Choose Image… at %.1f..%.1f already inside %d-high window; content does not overflow", choose.Y, choose.Y+choose.H, st.height)
 	}
 	genBefore, _ := tt.Find("General")
-	tt.Scroll(340, float32(st.height)/2, 0, 240)
+	tt.Scroll(340, float32(st.height)/2, 0, 600)
 	tt.Frame()
 	genAfter, _ := tt.Find("General")
 	if genBefore != genAfter {

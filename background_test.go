@@ -36,7 +36,7 @@ func writeTestPNG(t *testing.T, dir, name string, c color.RGBA) string {
 }
 
 func isBackgroundGreen(c color.RGBA) bool {
-	return c.A > 200 && c.G > 150 && c.R < 80 && c.B < 80
+	return c.A > 200 && c.G > 150 && int(c.G)-int(c.R) > 40 && int(c.G)-int(c.B) > 40
 }
 
 func renderWidgetImage(w *widget, size int, now time.Time) image.Image {
@@ -647,6 +647,12 @@ func TestBuiltinBackgroundPresets(t *testing.T) {
 		{"misty-mountain", 800, 477},
 		{"night-peak", 800, 534},
 		{"alpine-lake", 800, 533},
+		{"brutalist-geometry", 800, 1067},
+		{"concrete-stairs", 800, 1200},
+		{"dune-ripples", 800, 1200},
+		{"fog-forest", 800, 533},
+		{"dusk-cliff", 800, 533},
+		{"lone-streetlight", 800, 1000},
 	}
 	if len(builtinBackgrounds) != len(want) {
 		t.Fatalf("builtinBackgrounds len = %d, want %d", len(builtinBackgrounds), len(want))
@@ -796,8 +802,8 @@ func TestBuiltinBackgroundRendering(t *testing.T) {
 	if pixelAt(plainImg, px, py) == pixelAt(beachImg, px, py) {
 		t.Errorf("classic dial interior matches no-background pixel %v", pixelAt(plainImg, px, py))
 	}
-	if c := pixelAt(plainImg, 160, 180); c != pixelAt(beachImg, 160, 180) {
-		t.Errorf("classic face center differs with builtin background: plain=%v beach=%v", c, pixelAt(beachImg, 160, 180))
+	if c := pixelAt(beachImg, 160, 180); c.R > 120 || c.G > 120 || c.B > 120 {
+		t.Errorf("classic hub center over builtin background = %v, want dark hub ink drawn above background", c)
 	}
 }
 
@@ -819,4 +825,38 @@ func TestBackgroundErrorFitsSettingsPanel(t *testing.T) {
 	assertSettingsLabelsInside(t, st.tt, []string{
 		"Background", "green.png", "Couldn't load that image.", "Choose Image…", "Remove",
 	}, st.width, st.height)
+}
+
+func TestDialPhotosKeepTicksReadable(t *testing.T) {
+	now := time.Date(2026, 6, 15, 10, 8, 42, 0, time.UTC)
+	dir := t.TempDir()
+	bgs := []struct {
+		name string
+		c    color.RGBA
+	}{
+		{"bright", color.RGBA{R: 250, G: 250, B: 250, A: 255}},
+		{"dark", color.RGBA{R: 8, G: 8, B: 8, A: 255}},
+		{"green", color.RGBA{R: 0, G: 200, B: 0, A: 255}},
+	}
+	faceR := float64(faceRadiusAt(testSize))
+	u := faceR / 130
+	for _, face := range []int{faceClassic, faceHandwritten} {
+		for _, bg := range bgs {
+			path := writeTestPNG(t, dir, faceNames[face]+"-"+bg.name+".png", bg.c)
+			w := &widget{face: face, hour12: true}
+			renderBackgroundWidget(t, w, path)
+			img := renderWidgetImage(w, testSize, now)
+			radius := faceR - 14*u
+			dark := 0
+			for _, angle := range []float64{0, math.Pi / 2, math.Pi, 3 * math.Pi / 2} {
+				dark += countDarkNearSize(img, testSize, angle, radius, 2, isDark)
+			}
+			if dark < 12 {
+				t.Errorf("%s over %s photo: %d dark tick pixels near cardinal ticks, want >= 12", faceNames[face], bg.name, dark)
+			}
+			if !handVisibleOverBackground(img, testSize, now) {
+				t.Errorf("%s over %s photo: hands are not readable", faceNames[face], bg.name)
+			}
+		}
+	}
 }
