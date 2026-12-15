@@ -5,7 +5,6 @@ import (
 	"image"
 	"image/color"
 	"image/png"
-	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -13,7 +12,6 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"global-clock/clock"
 )
 
 func writeTestPNG(t *testing.T, dir, name string, c color.RGBA) string {
@@ -36,7 +34,7 @@ func writeTestPNG(t *testing.T, dir, name string, c color.RGBA) string {
 }
 
 func isBackgroundGreen(c color.RGBA) bool {
-	return c.A > 200 && c.G > 150 && int(c.G)-int(c.R) > 40 && int(c.G)-int(c.B) > 40
+	return c.A > 200 && c.G > 150 && c.R < 80 && c.B < 80
 }
 
 func renderWidgetImage(w *widget, size int, now time.Time) image.Image {
@@ -80,150 +78,33 @@ func TestBackgroundSetPersists(t *testing.T) {
 	}
 }
 
-func backgroundProbe(size int) (int, int) {
-	faceR := faceRadiusAt(size)
-	x, y := facePoint(size, float64(faceR)*0.35, 5*math.Pi/4)
-	return int(math.Round(x)), int(math.Round(y))
-}
-
-func dialGreenCount(img image.Image, size int) int {
-	faceR := faceRadiusAt(size)
-	inset := faceInsetFor(float32(size))
-	cx := float64(size) / 2
-	cy := (float64(size) + float64(inset)) / 2
-	limit := float64(faceR-4) * float64(faceR-4)
-	n := 0
-	for y := 0; y < size; y++ {
-		for x := 0; x < size; x++ {
-			dx := float64(x) + 0.5 - cx
-			dy := float64(y) + 0.5 - cy
-			if dx*dx+dy*dy > limit {
-				continue
-			}
-			if isBackgroundGreen(pixelAt(img, x, y)) {
-				n++
-			}
-		}
-	}
-	return n
-}
-
-func dialDiffCount(a, b image.Image, size int) int {
-	faceR := faceRadiusAt(size)
-	inset := faceInsetFor(float32(size))
-	cx := float64(size) / 2
-	cy := (float64(size) + float64(inset)) / 2
-	limit := float64(faceR-4) * float64(faceR-4)
-	n := 0
-	for y := 0; y < size; y++ {
-		for x := 0; x < size; x++ {
-			dx := float64(x) + 0.5 - cx
-			dy := float64(y) + 0.5 - cy
-			if dx*dx+dy*dy > limit {
-				continue
-			}
-			if pixelAt(a, x, y) != pixelAt(b, x, y) {
-				n++
-			}
-		}
-	}
-	return n
-}
-
-func countDarkNearSize(img image.Image, size int, angle, radius float64, half int, pred func(color.RGBA) bool) int {
-	x, y := facePoint(size, radius, angle)
-	cx, cy := int(math.Round(x)), int(math.Round(y))
-	n := 0
-	for dy := -half; dy <= half; dy++ {
-		for dx := -half; dx <= half; dx++ {
-			px, py := cx+dx, cy+dy
-			if px < 0 || py < 0 || px >= size || py >= size {
-				continue
-			}
-			if pred(pixelAt(img, px, py)) {
-				n++
-			}
-		}
-	}
-	return n
-}
-
-func handVisibleOverBackground(img image.Image, size int, now time.Time) bool {
-	faceR := float64(faceRadiusAt(size))
-	hands := handsFor(now.In(clock.Belgrade), true)
-	hourInk, minuteInk, secondInk := 0, 0, 0
-	for _, frac := range []float64{0.26, 0.32, 0.38} {
-		hourInk += countDarkNearSize(img, size, hands.Hour, faceR*frac, 2, isDark)
-	}
-	for _, frac := range []float64{0.40, 0.48, 0.56} {
-		minuteInk += countDarkNearSize(img, size, hands.Minute, faceR*frac, 2, isDark)
-	}
-	for _, frac := range []float64{0.48, 0.58, 0.68} {
-		secondInk += countDarkNearSize(img, size, hands.Second, faceR*frac, 2, isRed)
-	}
-	return hourInk >= 6 && minuteInk >= 6 && secondInk >= 4
-}
-
-func ringVisibleOverBackground(img image.Image, size int) int {
-	radius := float64(faceRadiusAt(size)) - 1
-	hit := 0
-	for i := 0; i < 36; i++ {
-		a := deg(float64(i)*10 + 5)
-		if countDarkNearSize(img, size, a, radius, 1, isDark) > 0 {
-			hit++
-		}
-	}
-	return hit
-}
-
 func TestBackgroundRendering(t *testing.T) {
 	now := time.Date(2026, 6, 15, 10, 8, 42, 0, time.UTC)
 	dir := t.TempDir()
 	path := writeTestPNG(t, dir, "green.png", color.RGBA{R: 0, G: 200, B: 0, A: 255})
 
-	for _, face := range []int{faceClassic, faceHandwritten} {
-		for _, size := range []int{testSize, minSide} {
-			w := &widget{face: face, hour12: true}
-			renderBackgroundWidget(t, w, path)
-			img := renderWidgetImage(w, size, now)
-			plain := renderWidgetImage(&widget{face: face, hour12: true}, size, now)
-			for _, pt := range [][2]int{{1, 1}, {20, 20}, {size / 2, 2}, {160, 10}, {3, size - 3}} {
-				if pt[0] >= size || pt[1] >= size {
-					continue
-				}
-				if c := pixelAt(img, pt[0], pt[1]); c.A != 0 {
-					t.Errorf("%s size %d outside-dial pixel %v = %v, want transparent", faceNames[face], size, pt, c)
-				}
-			}
-			px, py := backgroundProbe(size)
-			if c := pixelAt(img, px, py); !isBackgroundGreen(c) {
-				t.Errorf("%s size %d dial interior pixel %v = %v, want green background image", faceNames[face], size, [2]int{px, py}, c)
-			}
-			if c := pixelAt(plain, px, py); c == pixelAt(img, px, py) {
-				t.Errorf("%s size %d dial interior matches plain face (%v), want image drawn", faceNames[face], size, c)
-			}
-			minGreens := 1000
-			minDiff := 1000
-			if size == minSide {
-				minGreens, minDiff = 300, 300
-			}
-			if n := dialGreenCount(img, size); n < minGreens {
-				t.Errorf("%s size %d dial interior has %d green pixels, want >= %d", faceNames[face], size, n, minGreens)
-			}
-			if n := dialDiffCount(img, plain, size); n < minDiff {
-				t.Errorf("%s size %d dial interior differs from plain in %d pixels, want >= %d", faceNames[face], size, n, minDiff)
-			}
-			if !handVisibleOverBackground(img, size, now) {
-				t.Errorf("%s size %d hands are not visible over the dial background", faceNames[face], size)
-			}
-			minRing := 18
-			if size == minSide {
-				minRing = 12
-			}
-			if n := ringVisibleOverBackground(img, size); n < minRing {
-				t.Errorf("%s size %d ring visible at %d/36 angles, want >= %d", faceNames[face], size, n, minRing)
-			}
-		}
+	w := &widget{hour12: true}
+	renderBackgroundWidget(t, w, path)
+	img := renderWidgetImage(w, testSize, now)
+	if c := pixelAt(img, 160, 10); !isBackgroundGreen(c) {
+		t.Errorf("classic top center pixel = %v, want green background", c)
+	}
+	if c := pixelAt(img, 1, 1); c.A != 0 {
+		t.Errorf("classic corner pixel = %v, want rounded clip transparency", c)
+	}
+	if c := pixelAt(img, 160, 180); isBackgroundGreen(c) {
+		t.Errorf("classic dial center pixel = %v, want dial drawn over background", c)
+	}
+
+	compact := renderWidgetImage(w, minSide, now)
+	if c := pixelAt(compact, 65, 5); !isBackgroundGreen(c) {
+		t.Errorf("compact classic top pixel = %v, want green background", c)
+	}
+	if c := pixelAt(compact, 1, 1); c.A != 0 {
+		t.Errorf("compact classic corner pixel = %v, want rounded clip transparency", c)
+	}
+	if c := pixelAt(compact, 65, 65); isBackgroundGreen(c) {
+		t.Errorf("compact classic dial center pixel = %v, want dial drawn over background", c)
 	}
 
 	sw := &widget{face: faceScript, hour12: true}
@@ -278,125 +159,39 @@ func TestBackgroundRendering(t *testing.T) {
 	}
 }
 
-func TestFaceSwitchLayersBackground(t *testing.T) {
+func TestFaceTransitionKeepsBackgroundUnfaded(t *testing.T) {
 	now := time.Date(2026, 6, 15, 10, 8, 42, 0, time.UTC)
 	dir := t.TempDir()
 	path := writeTestPNG(t, dir, "green.png", color.RGBA{R: 0, G: 200, B: 0, A: 255})
-	px, py := backgroundProbe(testSize)
-	isGreenOpaque := func(c color.RGBA) bool {
-		return c.A > 200 && c.G > c.R && c.G > c.B
+	w := &widget{face: faceClassic, hour12: true}
+	renderBackgroundWidget(t, w, path)
+	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
+	tt.Frame()
+	img := tt.Image()
+	if c := pixelAt(img, 20, 20); !isBackgroundGreen(c) {
+		t.Errorf("classic over background corner pixel = %v, want green background", c)
 	}
-	isGreenPartial := func(c color.RGBA) bool {
-		return c.A > 20 && c.A < 235 && c.G > c.R && c.G > c.B
+	if c := pixelAt(img, 160, 180); isBackgroundGreen(c) {
+		t.Errorf("classic over background center pixel = %v, want face drawn over background", c)
 	}
-
-	t.Run("classic to handwritten", func(t *testing.T) {
-		w := &widget{face: faceClassic, hour12: true}
-		renderBackgroundWidget(t, w, path)
-		tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
-		tt.Frame()
-		img := tt.Image()
-		if c := pixelAt(img, 20, 20); c.A != 0 {
-			t.Errorf("classic over background corner pixel = %v, want transparent", c)
-		}
-		if c := pixelAt(img, px, py); !isGreenOpaque(c) {
-			t.Errorf("classic dial interior pixel = %v, want opaque green image", c)
-		}
-		w.face = faceHandwritten
-		tt.Frame()
-		if !w.switchAnimating || w.switchFrom != faceClassic {
-			t.Fatal("face switch did not start")
-		}
-		tt.Advance(210 * time.Millisecond)
-		tt.Frame()
-		mid := tt.Image()
-		if c := pixelAt(mid, 20, 20); c.A != 0 {
-			t.Errorf("mid-switch corner pixel = %v, want transparent for dial-only faces", c)
-		}
-		if c := pixelAt(mid, px, py); c.A <= 150 || !(c.G > c.R && c.G > c.B) {
-			t.Errorf("mid-switch dial interior pixel = %v, want green image from both dial layers", c)
-		}
-		tt.Advance(520 * time.Millisecond)
-		tt.Frame()
-		settled := tt.Image()
-		if c := pixelAt(settled, 20, 20); c.A != 0 {
-			t.Errorf("settled corner pixel = %v, want transparent", c)
-		}
-		if c := pixelAt(settled, px, py); !isGreenOpaque(c) {
-			t.Errorf("settled handwritten interior pixel = %v, want opaque green image", c)
-		}
-	})
-
-	t.Run("script to classic", func(t *testing.T) {
-		w := &widget{face: faceScript, hour12: true}
-		renderBackgroundWidget(t, w, path)
-		tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
-		tt.Frame()
-		img := tt.Image()
-		if c := pixelAt(img, 20, 20); !isGreenOpaque(c) {
-			t.Errorf("script over background corner pixel = %v, want opaque green background", c)
-		}
-		w.face = faceClassic
-		tt.Frame()
-		if !w.switchAnimating || w.switchFrom != faceScript {
-			t.Fatal("face switch did not start")
-		}
-		tt.Advance(210 * time.Millisecond)
-		tt.Frame()
-		mid := tt.Image()
-		if c := pixelAt(mid, 20, 20); !isGreenPartial(c) {
-			t.Errorf("mid-switch corner pixel = %v, want fading full-window script background", c)
-		}
-		if c := pixelAt(mid, 160, 10); !isGreenPartial(c) {
-			t.Errorf("mid-switch top background pixel = %v, want fading full-window script background", c)
-		}
-		if c := pixelAt(mid, px, py); c.A <= 150 {
-			t.Errorf("mid-switch dial interior pixel = %v, want visible incoming dial background", c)
-		}
-		tt.Advance(520 * time.Millisecond)
-		tt.Frame()
-		settled := tt.Image()
-		if c := pixelAt(settled, 20, 20); c.A != 0 {
-			t.Errorf("settled classic corner pixel = %v, want transparent after script fades out", c)
-		}
-		if c := pixelAt(settled, px, py); !isGreenOpaque(c) {
-			t.Errorf("settled classic interior pixel = %v, want opaque dial background", c)
-		}
-	})
-
-	t.Run("classic to script", func(t *testing.T) {
-		w := &widget{face: faceClassic, hour12: true}
-		renderBackgroundWidget(t, w, path)
-		tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
-		tt.Frame()
-		img := tt.Image()
-		if c := pixelAt(img, 20, 20); c.A != 0 {
-			t.Errorf("classic over background corner pixel = %v, want transparent", c)
-		}
-		w.face = faceScript
-		tt.Frame()
-		if !w.switchAnimating || w.switchFrom != faceClassic {
-			t.Fatal("face switch did not start")
-		}
-		tt.Advance(210 * time.Millisecond)
-		tt.Frame()
-		mid := tt.Image()
-		if c := pixelAt(mid, 160, 10); !isGreenPartial(c) {
-			t.Errorf("mid-switch top background pixel = %v, want incoming script background fading in", c)
-		}
-		if c := pixelAt(mid, px, py); c.A <= 150 {
-			t.Errorf("mid-switch dial interior pixel = %v, want visible dial background", c)
-		}
-		tt.Advance(520 * time.Millisecond)
-		tt.Frame()
-		settled := tt.Image()
-		if c := pixelAt(settled, 160, 10); !isGreenOpaque(c) {
-			t.Errorf("settled script top background pixel = %v, want opaque green background", c)
-		}
-		if c := pixelAt(settled, 20, 20); !isGreenOpaque(c) {
-			t.Errorf("settled script corner pixel = %v, want opaque green background", c)
-		}
-	})
+	w.face = faceHandwritten
+	tt.Frame()
+	if !w.switchAnimating || w.switchFrom != faceClassic {
+		t.Fatal("face transition did not start over background")
+	}
+	tt.Advance(210 * time.Millisecond)
+	tt.Frame()
+	mid := tt.Image()
+	wantGreen := color.RGBA{R: 0, G: 200, B: 0, A: 255}
+	if c := pixelAt(mid, 20, 20); c != wantGreen {
+		t.Errorf("mid-transition background corner pixel = %v, want unfaded background %v", c, wantGreen)
+	}
+	if c := pixelAt(mid, 160, 10); c != wantGreen {
+		t.Errorf("mid-transition top background pixel = %v, want unfaded background %v", c, wantGreen)
+	}
+	if c := pixelAt(mid, 160, 180); isBackgroundGreen(c) {
+		t.Errorf("mid-transition center pixel = %v, want face above background", c)
+	}
 }
 
 func TestBackgroundInvalidKeepsPreviousAndClear(t *testing.T) {
@@ -422,9 +217,8 @@ func TestBackgroundInvalidKeepsPreviousAndClear(t *testing.T) {
 	if len(saved) != savedCount {
 		t.Errorf("failed background change saved prefs: %+v", saved)
 	}
-	bx, by := backgroundProbe(testSize)
-	if c := pixelAt(renderWidgetImage(w, testSize, now), bx, by); !isBackgroundGreen(c) {
-		t.Errorf("dial interior pixel after invalid path = %v, want previous green", c)
+	if c := pixelAt(renderWidgetImage(w, testSize, now), 160, 10); !isBackgroundGreen(c) {
+		t.Errorf("background pixel after invalid path = %v, want previous green", c)
 	}
 	if w.setBackgroundImage(corrupt) {
 		t.Error("setBackgroundImage accepted a corrupt file")
@@ -435,8 +229,8 @@ func TestBackgroundInvalidKeepsPreviousAndClear(t *testing.T) {
 	if err := os.Remove(good); err != nil {
 		t.Fatal(err)
 	}
-	if c := pixelAt(renderWidgetImage(w, testSize, now), bx, by); !isBackgroundGreen(c) {
-		t.Errorf("dial interior pixel after deleting source file = %v, want green from memory", c)
+	if c := pixelAt(renderWidgetImage(w, testSize, now), 160, 10); !isBackgroundGreen(c) {
+		t.Errorf("background pixel after deleting source file = %v, want green from memory", c)
 	}
 	w.clearBackground()
 	if w.backgroundPath != "" || w.background != nil || w.backgroundErr {
@@ -445,11 +239,8 @@ func TestBackgroundInvalidKeepsPreviousAndClear(t *testing.T) {
 	if len(saved) != savedCount+1 || saved[len(saved)-1].Background != "" {
 		t.Errorf("saved after clear = %+v, want record with empty background", saved)
 	}
-	if c := pixelAt(renderWidgetImage(w, testSize, now), bx, by); isBackgroundGreen(c) || c.A <= 200 {
-		t.Errorf("dial interior pixel after clear = %v, want plain face restored", c)
-	}
 	if c := pixelAt(renderWidgetImage(w, testSize, now), 160, 10); c.A != 0 {
-		t.Errorf("top pixel after clear = %v, want transparent", c)
+		t.Errorf("background pixel after clear = %v, want transparent", c)
 	}
 	if w.loadBackground(missing) {
 		t.Error("loadBackground succeeded for a missing file")
@@ -532,11 +323,8 @@ func TestBackgroundChooseAndRemoveFlow(t *testing.T) {
 		t.Errorf("after choose: refresh=%d, want main window refreshed", refreshCalls)
 	}
 	img := renderWidgetImage(w, testSize, now)
-	if cx, cy := backgroundProbe(testSize); !isBackgroundGreen(pixelAt(img, cx, cy)) {
-		t.Errorf("dial interior pixel after choose = %v, want green", pixelAt(img, cx, cy))
-	}
-	if c := pixelAt(img, 160, 10); c.A != 0 {
-		t.Errorf("top pixel after choose = %v, want transparent outside the classic dial", c)
+	if c := pixelAt(img, 160, 10); !isBackgroundGreen(c) {
+		t.Errorf("background pixel after choose = %v, want green", c)
 	}
 	st.frame()
 	assertSettingsLabelsInside(t, st.tt, []string{"Background", "sky.png", "Choose Image…", "Remove"}, st.width, st.height)
@@ -553,11 +341,8 @@ func TestBackgroundChooseAndRemoveFlow(t *testing.T) {
 	if len(saved) != 2 || saved[1].Background != "" {
 		t.Errorf("saved after Remove = %+v, want record with empty background", saved)
 	}
-	if cx, cy := backgroundProbe(testSize); isBackgroundGreen(pixelAt(renderWidgetImage(w, testSize, now), cx, cy)) {
-		t.Errorf("dial interior pixel after Remove = %v, want plain face restored", pixelAt(renderWidgetImage(w, testSize, now), cx, cy))
-	}
 	if c := pixelAt(renderWidgetImage(w, testSize, now), 160, 10); c.A != 0 {
-		t.Errorf("top pixel after Remove = %v, want transparent", c)
+		t.Errorf("background pixel after Remove = %v, want transparent", c)
 	}
 	st.frame()
 	assertSettingsLabelsInside(t, st.tt, []string{"Background", "No image", "Choose Image…"}, st.width, st.height)
@@ -770,40 +555,39 @@ func TestBuiltinBackgroundRendering(t *testing.T) {
 		t.Fatal("setBuiltinBackground(beach) returned false")
 	}
 	beachImg := renderWidgetImage(beach, testSize, now)
-	if c := pixelAt(beachImg, 20, 20); c.A != 0 {
-		t.Errorf("classic near-corner pixel = %v, want transparent outside dial", c)
+	if c := pixelAt(beachImg, 20, 20); c.A != 255 {
+		t.Errorf("classic near-corner pixel = %v, want opaque image", c)
 	}
-	if c := pixelAt(beachImg, 160, 10); c.A != 0 {
-		t.Errorf("classic top pixel = %v, want transparent outside dial", c)
+	if c := pixelAt(beachImg, 160, 10); c.A != 255 {
+		t.Errorf("classic top pixel = %v, want opaque image", c)
 	}
 	if c := pixelAt(beachImg, 1, 1); c.A != 0 {
-		t.Errorf("classic corner pixel = %v, want transparent", c)
-	}
-	px, py := backgroundProbe(testSize)
-	if c := pixelAt(beachImg, px, py); c.A != 255 {
-		t.Errorf("classic dial interior pixel = %v, want opaque image", c)
+		t.Errorf("classic corner pixel = %v, want rounded clip transparency", c)
 	}
 	forest := &widget{hour12: true}
 	if !forest.setBuiltinBackground("forest") {
 		t.Fatal("setBuiltinBackground(forest) returned false")
 	}
 	forestImg := renderWidgetImage(forest, testSize, now)
-	if pixelAt(beachImg, px, py) == pixelAt(forestImg, px, py) {
-		t.Errorf("beach and forest renders have identical dial interior pixel %v", pixelAt(beachImg, px, py))
+	if pixelAt(beachImg, 160, 10) == pixelAt(forestImg, 160, 10) {
+		t.Errorf("beach and forest renders have identical top pixel %v", pixelAt(beachImg, 160, 10))
 	}
-	if c := pixelAt(beachImg, 160, 180); c != pixelAt(forestImg, 160, 180) {
-		t.Errorf("face center pixels beach=%v forest=%v differ, want hands and hub drawn above background", c, pixelAt(forestImg, 160, 180))
+	if pixelAt(beachImg, 20, 20) == pixelAt(forestImg, 20, 20) {
+		t.Errorf("beach and forest renders have identical near-corner pixel %v", pixelAt(beachImg, 20, 20))
+	}
+	if pixelAt(beachImg, 160, 180) != pixelAt(forestImg, 160, 180) {
+		t.Errorf("face center pixels beach=%v forest=%v differ, want face drawn above background", pixelAt(beachImg, 160, 180), pixelAt(forestImg, 160, 180))
 	}
 	plain := &widget{hour12: true}
 	plainImg := renderWidgetImage(plain, testSize, now)
 	if c := pixelAt(plainImg, 160, 10); c.A != 0 {
 		t.Errorf("no-background top pixel alpha = %d, want transparent", c.A)
 	}
-	if pixelAt(plainImg, px, py) == pixelAt(beachImg, px, py) {
-		t.Errorf("classic dial interior matches no-background pixel %v", pixelAt(plainImg, px, py))
+	if pixelAt(beachImg, 160, 10) == pixelAt(plainImg, 160, 10) {
+		t.Errorf("builtin background render matches no-background top pixel %v", pixelAt(plainImg, 160, 10))
 	}
-	if c := pixelAt(beachImg, 160, 180); c.R > 120 || c.G > 120 || c.B > 120 {
-		t.Errorf("classic hub center over builtin background = %v, want dark hub ink drawn above background", c)
+	if c := pixelAt(plainImg, 160, 180); c != pixelAt(beachImg, 160, 180) {
+		t.Errorf("classic face center differs with builtin background: plain=%v beach=%v", c, pixelAt(beachImg, 160, 180))
 	}
 }
 
@@ -825,38 +609,4 @@ func TestBackgroundErrorFitsSettingsPanel(t *testing.T) {
 	assertSettingsLabelsInside(t, st.tt, []string{
 		"Background", "green.png", "Couldn't load that image.", "Choose Image…", "Remove",
 	}, st.width, st.height)
-}
-
-func TestDialPhotosKeepTicksReadable(t *testing.T) {
-	now := time.Date(2026, 6, 15, 10, 8, 42, 0, time.UTC)
-	dir := t.TempDir()
-	bgs := []struct {
-		name string
-		c    color.RGBA
-	}{
-		{"bright", color.RGBA{R: 250, G: 250, B: 250, A: 255}},
-		{"dark", color.RGBA{R: 8, G: 8, B: 8, A: 255}},
-		{"green", color.RGBA{R: 0, G: 200, B: 0, A: 255}},
-	}
-	faceR := float64(faceRadiusAt(testSize))
-	u := faceR / 130
-	for _, face := range []int{faceClassic, faceHandwritten} {
-		for _, bg := range bgs {
-			path := writeTestPNG(t, dir, faceNames[face]+"-"+bg.name+".png", bg.c)
-			w := &widget{face: face, hour12: true}
-			renderBackgroundWidget(t, w, path)
-			img := renderWidgetImage(w, testSize, now)
-			radius := faceR - 14*u
-			dark := 0
-			for _, angle := range []float64{0, math.Pi / 2, math.Pi, 3 * math.Pi / 2} {
-				dark += countDarkNearSize(img, testSize, angle, radius, 2, isDark)
-			}
-			if dark < 12 {
-				t.Errorf("%s over %s photo: %d dark tick pixels near cardinal ticks, want >= 12", faceNames[face], bg.name, dark)
-			}
-			if !handVisibleOverBackground(img, testSize, now) {
-				t.Errorf("%s over %s photo: hands are not readable", faceNames[face], bg.name)
-			}
-		}
-	}
 }

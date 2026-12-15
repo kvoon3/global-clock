@@ -177,16 +177,16 @@ func handsFor(t time.Time, hour12 bool) clock.Hands {
 	return clock.HandsOf24(t)
 }
 
-func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Time, hands clock.Hands, anim faceAnim, lang Lang, trans faceTransition, handFamily string, scriptColor string, topInset float32, background *ui.Bitmap) {
+func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Time, hands clock.Hands, anim faceAnim, lang Lang, trans faceTransition, handFamily string, scriptColor string, topInset float32) {
 	switch face {
 	case faceHandwritten:
-		drawHandwrittenFace(p, r, hands, dark, hour12, handFamily, background)
+		drawHandwrittenFace(p, r, hands, dark, hour12, handFamily)
 	case faceFlip:
 		drawFlipFace(p, r, now, anim, hour12, lang, dark)
 	case faceScript:
 		drawScriptFace(p, r, now, trans, dark, hour12, lang, handFamily, scriptColor, topInset)
 	default:
-		drawClassicFace(p, r, hands, dark, hour12, background)
+		drawClassicFace(p, r, hands, dark, hour12)
 	}
 }
 
@@ -253,7 +253,7 @@ func drawScriptFace(p *ui.Painter, r ui.Rect, now time.Time, trans faceTransitio
 	drawAt(text, 1, 0)
 }
 
-func drawClassicFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark, hour12 bool, background *ui.Bitmap) {
+func drawClassicFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark, hour12 bool) {
 	pal := classicPalette(dark)
 	cx, cy, faceR, u := faceMetrics(r)
 
@@ -261,20 +261,7 @@ func drawClassicFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark, hour12 b
 		faceR, 0, 3*u, 12*u, 0, pal.shadow)
 	var face ui.Path
 	face.Circle(cx, cy, faceR)
-	if background != nil {
-		square := ui.Rect{X: cx - faceR, Y: cy - faceR, W: 2 * faceR, H: 2 * faceR}
-		p.Clip(square, faceR, func() {
-			p.Image(background, square, ui.Cover)
-			p.FillPath(&face, pal.face.Alpha(0.42))
-		})
-	} else {
-		p.FillPath(&face, pal.face)
-	}
-	halo := pal.face.Alpha(0.82)
-	haloPad := max(0.85*u, 0.65)
-	if background != nil {
-		p.StrokePath(&face, max(2*u, 1.3)+2*max(1.4*u, 1.2), halo)
-	}
+	p.FillPath(&face, pal.face)
 	p.StrokePath(&face, max(2*u, 1.3), pal.ring)
 
 	minorFade := faceMinorTickFade(faceR)
@@ -292,11 +279,7 @@ func drawClassicFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark, hour12 b
 		}
 		x0, y0 := clock.Endpoint(float64(cx), float64(cy), tick.Angle, float64(tickOuter-length))
 		x1, y1 := clock.Endpoint(float64(cx), float64(cy), tick.Angle, float64(tickOuter))
-		pts := [][2]float32{{float32(x0), float32(y0)}, {float32(x1), float32(y1)}}
-		if background != nil {
-			p.StrokePolyline(pts, width+2*haloPad, halo)
-		}
-		p.StrokePolyline(pts, width, color)
+		p.StrokePolyline([][2]float32{{float32(x0), float32(y0)}, {float32(x1), float32(y1)}}, width, color)
 	}
 
 	numeralRadius := faceR * numeralRadiusFraction
@@ -327,49 +310,29 @@ func drawClassicFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark, hour12 b
 		label := strconv.Itoa(n)
 		x, y := clock.Endpoint(float64(cx), float64(cy), float64(n)*numeralStep, float64(numeralRadius))
 		w, h := p.MeasureText(0, ui.Span{Text: label, Size: numeralLabelSize})
-		span := ui.Span{Text: label, Size: numeralLabelSize, Color: fadedColor(pal.numeral, alpha)}
-		if background != nil {
-			span.Stroke = ui.NewTextStroke(max(1.35*u, 1.0), halo)
-		}
-		p.RichText(float32(x)-w/2, float32(y)-h/2, 0, span)
+		p.Text(float32(x)-w/2, float32(y)-h/2, label, numeralLabelSize, fadedColor(pal.numeral, alpha))
 	}
 
-	drawHandHalo(p, cx, cy, hands.Hour, faceR*hourLengthFraction, max(hourWidth*u, 2.6), pal.hand, handTailFraction, background != nil, halo, haloPad)
-	drawHandHalo(p, cx, cy, hands.Minute, faceR*minuteLengthFraction, max(minuteWidth*u, 1.9), pal.hand, handTailFraction, background != nil, halo, haloPad)
-	drawHandHalo(p, cx, cy, hands.Second, faceR*secondLengthFraction, max(secondWidth*u, 1.1), pal.second, secondTailFraction, background != nil, halo, haloPad)
+	drawHand(p, cx, cy, hands.Hour, faceR*hourLengthFraction, max(hourWidth*u, 2.6), pal.hand, handTailFraction)
+	drawHand(p, cx, cy, hands.Minute, faceR*minuteLengthFraction, max(minuteWidth*u, 1.9), pal.hand, handTailFraction)
+	drawHand(p, cx, cy, hands.Second, faceR*secondLengthFraction, max(secondWidth*u, 1.1), pal.second, secondTailFraction)
 
-	if background != nil {
-		var hubHalo ui.Path
-		hubHalo.Circle(cx, cy, max(hubRadius*u, 2.0)+haloPad)
-		p.FillPath(&hubHalo, halo)
-	}
 	var hub ui.Path
 	hub.Circle(cx, cy, max(hubRadius*u, 2.0))
 	p.FillPath(&hub, pal.hand)
 
 	var pin ui.Path
 	pin.Circle(cx, cy, max(secondPinRadius*u, 1.3))
-	if background != nil {
-		p.StrokePath(&pin, max(secondPinWidth*u, 1.0)+2*haloPad*0.6, halo)
-	}
 	p.StrokePath(&pin, max(secondPinWidth*u, 1.0), pal.second)
 }
 
 func drawHand(p *ui.Painter, cx, cy float32, angle float64, length, width float32, color ui.Color, tailFraction float64) {
-	drawHandHalo(p, cx, cy, angle, length, width, color, tailFraction, false, ui.Color{}, 0)
-}
-
-func drawHandHalo(p *ui.Painter, cx, cy float32, angle float64, length, width float32, color ui.Color, tailFraction float64, withHalo bool, halo ui.Color, haloPad float32) {
 	x0, y0 := clock.Endpoint(float64(cx), float64(cy), angle, -float64(length)*tailFraction)
 	x1, y1 := clock.Endpoint(float64(cx), float64(cy), angle, float64(length))
-	pts := [][2]float32{{float32(x0), float32(y0)}, {float32(x1), float32(y1)}}
-	if withHalo {
-		p.StrokePolyline(pts, width+2*haloPad, halo)
-	}
-	p.StrokePolyline(pts, width, color)
+	p.StrokePolyline([][2]float32{{float32(x0), float32(y0)}, {float32(x1), float32(y1)}}, width, color)
 }
 
-func drawHandwrittenFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark, hour12 bool, handFamily string, background *ui.Bitmap) {
+func drawHandwrittenFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark, hour12 bool, handFamily string) {
 	pal := handwrittenPalette(dark)
 	cx, cy, faceR, u := faceMetrics(r)
 
@@ -377,15 +340,7 @@ func drawHandwrittenFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark, hour
 		faceR, 0, 3*u, 12*u, 0, pal.shadow)
 	var face ui.Path
 	face.Circle(cx, cy, faceR)
-	if background != nil {
-		square := ui.Rect{X: cx - faceR, Y: cy - faceR, W: 2 * faceR, H: 2 * faceR}
-		p.Clip(square, faceR, func() {
-			p.Image(background, square, ui.Cover)
-			p.FillPath(&face, pal.face.Alpha(0.42))
-		})
-	} else {
-		p.FillPath(&face, pal.face)
-	}
+	p.FillPath(&face, pal.face)
 
 	var ring ui.Path
 	const ringSteps = 72
@@ -403,11 +358,6 @@ func drawHandwrittenFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark, hour
 		}
 	}
 	ring.Close()
-	halo := pal.face.Alpha(0.82)
-	haloPad := max(0.85*u, 0.65)
-	if background != nil {
-		p.StrokePath(&ring, max(2.1*u, 1.4)+2*max(1.4*u, 1.2), halo)
-	}
 	p.StrokePath(&ring, max(2.1*u, 1.4), pal.ring)
 
 	minorFade := faceMinorTickFade(faceR)
@@ -431,11 +381,7 @@ func drawHandwrittenFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark, hour
 		}
 		x0, y0 := clock.Endpoint(float64(cx), float64(cy), angle, float64(tickOuter-length))
 		x1, y1 := clock.Endpoint(float64(cx), float64(cy), angle, float64(tickOuter))
-		pts := [][2]float32{{float32(x0), float32(y0)}, {float32(x1), float32(y1)}}
-		if background != nil {
-			p.StrokePolyline(pts, width+2*haloPad, halo)
-		}
-		p.StrokePolyline(pts, width, color)
+		p.StrokePolyline([][2]float32{{float32(x0), float32(y0)}, {float32(x1), float32(y1)}}, width, color)
 	}
 
 	numeralRadius := faceR * 0.72
@@ -467,29 +413,18 @@ func drawHandwrittenFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark, hour
 		x, y := clock.Endpoint(float64(cx), float64(cy), float64(n)*numeralStep, float64(numeralRadius))
 		span := ui.Span{Text: label, Font: handFamily, Size: numeralLabelSize, Weight: 600, Color: fadedColor(pal.numeral, alpha)}
 		w, h := p.MeasureText(0, span)
-		if background != nil {
-			span.Stroke = ui.NewTextStroke(max(1.35*u, 1.0), halo)
-		}
 		p.RichText(float32(x)-w/2, float32(y)-h/2, 0, span)
 	}
 
-	drawHandHalo(p, cx, cy, hands.Hour, faceR*hourLengthFraction, max(hourWidth*1.1*u, 2.8), pal.hand, handTailFraction, background != nil, halo, haloPad)
-	drawHandHalo(p, cx, cy, hands.Minute, faceR*minuteLengthFraction, max(minuteWidth*1.15*u, 2.0), pal.hand, handTailFraction, background != nil, halo, haloPad)
-	drawHandHalo(p, cx, cy, hands.Second, faceR*secondLengthFraction, max(secondWidth*1.1*u, 1.1), pal.second, secondTailFraction, background != nil, halo, haloPad)
+	drawHand(p, cx, cy, hands.Hour, faceR*hourLengthFraction, max(hourWidth*1.1*u, 2.8), pal.hand, handTailFraction)
+	drawHand(p, cx, cy, hands.Minute, faceR*minuteLengthFraction, max(minuteWidth*1.15*u, 2.0), pal.hand, handTailFraction)
+	drawHand(p, cx, cy, hands.Second, faceR*secondLengthFraction, max(secondWidth*1.1*u, 1.1), pal.second, secondTailFraction)
 
-	if background != nil {
-		var hubHalo ui.Path
-		hubHalo.Circle(cx, cy, max(hubRadius*0.95*u, 2.0)+haloPad)
-		p.FillPath(&hubHalo, halo)
-	}
 	var hub ui.Path
 	hub.Circle(cx, cy, max(hubRadius*0.95*u, 2.0))
 	p.FillPath(&hub, pal.hand)
 
 	var pin ui.Path
 	pin.Circle(cx, cy, max(secondPinRadius*u, 1.3))
-	if background != nil {
-		p.StrokePath(&pin, max(secondPinWidth*u, 1.0)+2*haloPad*0.6, halo)
-	}
 	p.StrokePath(&pin, max(secondPinWidth*u, 1.0), pal.second)
 }

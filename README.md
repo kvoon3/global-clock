@@ -24,10 +24,8 @@ A small desktop clock widget for macOS and Windows, written in pure Go with
   dropper.
 - Twelve embedded Unsplash photo backgrounds selectable from a thumbnail grid
   (six landscapes plus six architecture, minimal, and moody presets), plus
-  custom background images (PNG, JPEG, WebP, BMP, GIF). Analog dials render the
-  photo inside the circular dial with a theme wash and contrast halos so ticks,
-  numerals, and hands stay crisp; flip and handwritten text fill the rounded
-  window behind the face.
+  custom background images (PNG, JPEG, WebP, BMP, GIF) that fill the rounded
+  window behind the current face.
 - A hover toolbar with time zone, face, settings, pin on top, and close.
   Settings open as a wider borderless popup with a solid pure black surface,
   a custom minimize, fullscreen, and close header, and an adaptive height
