@@ -70,8 +70,8 @@ func (s *settingsWindow) header(c *ui.Context) {
 		})
 		s.windowButton(c, "settings-win-close", w.lang.tr("close"), true, s.close, func(p *ui.Painter, cx, cy float32, col ui.Color) {
 			d := float32(4.5)
-			p.Line(cx-d, cy-d, cx+d, cy+d, 1.6, col)
-			p.Line(cx+d, cy-d, cx-d, cy+d, 1.6, col)
+			p.StrokePolyline([][2]float32{{cx - d, cy - d}, {cx + d, cy + d}}, 1.6, col)
+			p.StrokePolyline([][2]float32{{cx + d, cy - d}, {cx - d, cy + d}}, 1.6, col)
 		})
 	})
 }
