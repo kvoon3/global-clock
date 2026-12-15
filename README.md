@@ -26,6 +26,11 @@ A small desktop clock widget for macOS and Windows, written in pure Go with
   (six landscapes plus six architecture, minimal, and moody presets), plus
   custom background images (PNG, JPEG, WebP, BMP, GIF) that fill the rounded
   window behind the current face.
+- Procedural live wallpapers rendered by GPU shaders (with a CPU fallback):
+  Aurora Flow, Night Drift, Water Light, and a time-synced Day Cycle scene
+  that follows the selected time zone through night, dawn, day, and dusk.
+  Backgrounds can be single or rotate through a chosen pool every 5 minutes
+  to 1 day; animations pause while the window is hidden and refresh at 30 fps.
 - A hover toolbar with time zone, face, settings, pin on top, and close.
   Settings open as a wider borderless popup with a solid pure black surface,
   a custom minimize, fullscreen, and close header, and an adaptive height
@@ -44,7 +49,9 @@ A small desktop clock widget for macOS and Windows, written in pure Go with
   with `--lang en|zh-Hans`.
 - System tray menu, automatic updates with a top-right pill.
 - One instance runs at a time; launches restore the existing clock. Settings,
-  window state and UI language persist in `settings.json`.
+  window state and UI language persist in `settings.json`; the versioned
+  schema migrates older files and writes atomically so updates keep existing
+  configuration.
 
 ## Build and run
 
@@ -92,5 +99,5 @@ name, test, or the docs instead.
 in [ROADMAP.md](ROADMAP.md). The bundled fonts under `resources/fonts` use the
 SIL Open Font License; their licenses are in `resources/fonts/licenses`. The
 bundled background photos are from Unsplash under the Unsplash License; their
-sources are listed in `resources/backgrounds/CREDITS.md`. Dynamic backgrounds
-are noted as a future direction in `ROADMAP.md`.
+sources are listed in `resources/backgrounds/CREDITS.md`. Further dynamic
+background ideas are noted in `ROADMAP.md`.

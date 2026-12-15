@@ -58,8 +58,8 @@ func TestBackgroundSetPersists(t *testing.T) {
 	if !w.setBackgroundImage("  " + path + "  ") {
 		t.Fatal("setBackgroundImage returned false for a valid PNG")
 	}
-	if w.backgroundPath != path {
-		t.Errorf("backgroundPath = %q, want %q", w.backgroundPath, path)
+	if w.wallpaper.Spec != path {
+		t.Errorf("backgroundPath = %q, want %q", w.wallpaper.Spec, path)
 	}
 	if w.background == nil {
 		t.Error("background bitmap is nil after setting a valid PNG")
@@ -67,7 +67,7 @@ func TestBackgroundSetPersists(t *testing.T) {
 	if w.backgroundErr {
 		t.Error("backgroundErr is true after setting a valid PNG")
 	}
-	if len(saved) != 1 || saved[0].Background != path {
+	if len(saved) != 1 || saved[0].Wallpaper.Spec != path {
 		t.Errorf("saved = %+v, want one record with background %q", saved, path)
 	}
 	if w.setBackgroundImage("   ") {
@@ -211,8 +211,8 @@ func TestBackgroundInvalidKeepsPreviousAndClear(t *testing.T) {
 	if w.setBackgroundImage(missing) {
 		t.Error("setBackgroundImage accepted a missing file")
 	}
-	if !w.backgroundErr || w.backgroundPath != good || w.background != green {
-		t.Errorf("after missing file: err=%v path=%q background preserved=%v", w.backgroundErr, w.backgroundPath, w.background == green)
+	if !w.backgroundErr || w.wallpaper.Spec != good || w.background != green {
+		t.Errorf("after missing file: err=%v path=%q background preserved=%v", w.backgroundErr, w.wallpaper.Spec, w.background == green)
 	}
 	if len(saved) != savedCount {
 		t.Errorf("failed background change saved prefs: %+v", saved)
@@ -223,8 +223,8 @@ func TestBackgroundInvalidKeepsPreviousAndClear(t *testing.T) {
 	if w.setBackgroundImage(corrupt) {
 		t.Error("setBackgroundImage accepted a corrupt file")
 	}
-	if !w.backgroundErr || w.backgroundPath != good || w.background != green {
-		t.Errorf("after corrupt file: err=%v path=%q background preserved=%v", w.backgroundErr, w.backgroundPath, w.background == green)
+	if !w.backgroundErr || w.wallpaper.Spec != good || w.background != green {
+		t.Errorf("after corrupt file: err=%v path=%q background preserved=%v", w.backgroundErr, w.wallpaper.Spec, w.background == green)
 	}
 	if err := os.Remove(good); err != nil {
 		t.Fatal(err)
@@ -233,10 +233,10 @@ func TestBackgroundInvalidKeepsPreviousAndClear(t *testing.T) {
 		t.Errorf("background pixel after deleting source file = %v, want green from memory", c)
 	}
 	w.clearBackground()
-	if w.backgroundPath != "" || w.background != nil || w.backgroundErr {
-		t.Errorf("after clear: path=%q background=%v err=%v, want cleared", w.backgroundPath, w.background, w.backgroundErr)
+	if w.wallpaper.Spec != "" || w.background != nil || w.backgroundErr {
+		t.Errorf("after clear: path=%q background=%v err=%v, want cleared", w.wallpaper.Spec, w.background, w.backgroundErr)
 	}
-	if len(saved) != savedCount+1 || saved[len(saved)-1].Background != "" {
+	if len(saved) != savedCount+1 || saved[len(saved)-1].Wallpaper.Spec != "" {
 		t.Errorf("saved after clear = %+v, want record with empty background", saved)
 	}
 	if c := pixelAt(renderWidgetImage(w, testSize, now), 160, 10); c.A != 0 {
@@ -253,15 +253,15 @@ func TestBackgroundInvalidKeepsPreviousAndClear(t *testing.T) {
 func TestBackgroundStartupLoad(t *testing.T) {
 	dir := t.TempDir()
 	path := writeTestPNG(t, dir, "green.png", color.RGBA{R: 0, G: 200, B: 0, A: 255})
-	w := &widget{backgroundPath: path}
-	if !w.loadBackground(w.backgroundPath) {
+	w := &widget{wallpaper: wallpaperConfig{Mode: wallpaperModeSingle, Spec: path}}
+	if !w.loadBackground(w.wallpaper.Spec) {
 		t.Fatal("loadBackground failed for a valid PNG")
 	}
-	if w.background == nil || w.backgroundErr || w.backgroundPath != path {
-		t.Errorf("after load: path=%q background=%v err=%v", w.backgroundPath, w.background, w.backgroundErr)
+	if w.background == nil || w.backgroundErr || w.wallpaper.Spec != path {
+		t.Errorf("after load: path=%q background=%v err=%v", w.wallpaper.Spec, w.background, w.backgroundErr)
 	}
-	bad := &widget{backgroundPath: filepath.Join(dir, "missing.png")}
-	if bad.loadBackground(bad.backgroundPath) {
+	bad := &widget{wallpaper: wallpaperConfig{Mode: wallpaperModeSingle, Spec: filepath.Join(dir, "missing.png")}}
+	if bad.loadBackground(bad.wallpaper.Spec) {
 		t.Error("loadBackground succeeded for a missing file")
 	}
 	if !bad.backgroundErr || bad.background != nil {
@@ -313,10 +313,10 @@ func TestBackgroundChooseAndRemoveFlow(t *testing.T) {
 	if pickedTitle != w.lang.tr("settings_background_pick_title") {
 		t.Errorf("picker title = %q, want %q", pickedTitle, w.lang.tr("settings_background_pick_title"))
 	}
-	if w.backgroundPath != imgPath || w.background == nil || w.backgroundErr {
-		t.Errorf("after choose: path=%q background=%v err=%v, want %q loaded", w.backgroundPath, w.background, w.backgroundErr, imgPath)
+	if w.wallpaper.Spec != imgPath || w.background == nil || w.backgroundErr {
+		t.Errorf("after choose: path=%q background=%v err=%v, want %q loaded", w.wallpaper.Spec, w.background, w.backgroundErr, imgPath)
 	}
-	if len(saved) != 1 || saved[0].Background != imgPath {
+	if len(saved) != 1 || saved[0].Wallpaper.Spec != imgPath {
 		t.Errorf("saved = %+v, want one record with background %q", saved, imgPath)
 	}
 	if refreshCalls == 0 {
@@ -335,10 +335,10 @@ func TestBackgroundChooseAndRemoveFlow(t *testing.T) {
 		t.Fatalf("clicking Remove: %v", err)
 	}
 	st.tt.Frame()
-	if w.backgroundPath != "" || w.background != nil || w.backgroundErr {
-		t.Errorf("after Remove: path=%q background=%v err=%v, want cleared", w.backgroundPath, w.background, w.backgroundErr)
+	if w.wallpaper.Spec != "" || w.background != nil || w.backgroundErr {
+		t.Errorf("after Remove: path=%q background=%v err=%v, want cleared", w.wallpaper.Spec, w.background, w.backgroundErr)
 	}
-	if len(saved) != 2 || saved[1].Background != "" {
+	if len(saved) != 2 || saved[1].Wallpaper.Spec != "" {
 		t.Errorf("saved after Remove = %+v, want record with empty background", saved)
 	}
 	if c := pixelAt(renderWidgetImage(w, testSize, now), 160, 10); c.A != 0 {
@@ -393,8 +393,8 @@ func TestBackgroundPickerCancelKeepsState(t *testing.T) {
 		t.Error("canceling the picker posted work to the main thread")
 	case <-time.After(50 * time.Millisecond):
 	}
-	if w.backgroundPath != "" || w.background != nil || w.backgroundErr {
-		t.Errorf("after cancel: path=%q background=%v err=%v, want untouched", w.backgroundPath, w.background, w.backgroundErr)
+	if w.wallpaper.Spec != "" || w.background != nil || w.backgroundErr {
+		t.Errorf("after cancel: path=%q background=%v err=%v, want untouched", w.wallpaper.Spec, w.background, w.backgroundErr)
 	}
 	w2 := &widget{face: faceClassic, lang: langEN}
 	w2.chooseBackground()
@@ -459,8 +459,8 @@ func TestBuiltinBackgroundPresets(t *testing.T) {
 		if w, h := p.Bitmap.Size(); w != tc.w || h != tc.h {
 			t.Errorf("preset %q bitmap size = %dx%d, want %dx%d", p.ID, w, h, tc.w, tc.h)
 		}
-		if got := normalizeBackground("  builtin:" + tc.id + "  "); got != "builtin:"+tc.id {
-			t.Errorf("normalizeBackground(builtin:%s) = %q", tc.id, got)
+		if got := normalizeWallpaperSpec("  builtin:" + tc.id + "  "); got != "builtin:"+tc.id {
+			t.Errorf("normalizeWallpaperSpec(builtin:%s) = %q", tc.id, got)
 		}
 		for _, lang := range []Lang{langEN, langZH} {
 			label := lang.tr(p.NameKey)
@@ -479,8 +479,8 @@ func TestBuiltinBackgroundPresets(t *testing.T) {
 			}
 		}
 	}
-	if got := normalizeBackground("builtin:nope"); got != "" {
-		t.Errorf("normalizeBackground(builtin:nope) = %q, want empty", got)
+	if got := normalizeWallpaperSpec("builtin:nope"); got != "" {
+		t.Errorf("normalizeWallpaperSpec(builtin:nope) = %q, want empty", got)
 	}
 	if b, err := readBackground("builtin:nope"); err == nil || b != nil {
 		t.Errorf("readBackground(builtin:nope) = %v, %v; want error", b, err)
@@ -502,13 +502,13 @@ func TestBuiltinBackgroundSetPersistsAndLoads(t *testing.T) {
 		t.Fatal("setBuiltinBackground(beach) returned false")
 	}
 	beach, _ := lookupBuiltinBackground("beach")
-	if w.backgroundPath != "builtin:beach" {
-		t.Errorf("backgroundPath = %q, want builtin:beach", w.backgroundPath)
+	if w.wallpaper.Spec != "builtin:beach" {
+		t.Errorf("backgroundPath = %q, want builtin:beach", w.wallpaper.Spec)
 	}
 	if w.background != beach.Bitmap || w.backgroundErr {
 		t.Errorf("after setBuiltinBackground: bitmap=%v err=%v, want preset bitmap and no error", w.background == beach.Bitmap, w.backgroundErr)
 	}
-	if len(saved) != 1 || saved[0].Background != "builtin:beach" {
+	if len(saved) != 1 || saved[0].Wallpaper.Spec != "builtin:beach" {
 		t.Errorf("saved = %+v, want one record with builtin:beach", saved)
 	}
 	if refreshCalls == 0 {
@@ -517,30 +517,30 @@ func TestBuiltinBackgroundSetPersistsAndLoads(t *testing.T) {
 	if w.setBuiltinBackground("nope") {
 		t.Error("setBuiltinBackground(nope) returned true")
 	}
-	if w.backgroundPath != "builtin:beach" || w.background != beach.Bitmap || w.backgroundErr {
-		t.Errorf("invalid builtin mutated state: path=%q bitmap=%v err=%v", w.backgroundPath, w.background == beach.Bitmap, w.backgroundErr)
+	if w.wallpaper.Spec != "builtin:beach" || w.background != beach.Bitmap || w.backgroundErr {
+		t.Errorf("invalid builtin mutated state: path=%q bitmap=%v err=%v", w.wallpaper.Spec, w.background == beach.Bitmap, w.backgroundErr)
 	}
 	if len(saved) != 1 {
 		t.Errorf("invalid builtin saved prefs: %+v", saved)
 	}
 	w.clearBackground()
-	if w.backgroundPath != "" || w.background != nil || w.backgroundErr {
-		t.Errorf("after clear: path=%q background=%v err=%v, want cleared", w.backgroundPath, w.background, w.backgroundErr)
+	if w.wallpaper.Spec != "" || w.background != nil || w.backgroundErr {
+		t.Errorf("after clear: path=%q background=%v err=%v, want cleared", w.wallpaper.Spec, w.background, w.backgroundErr)
 	}
-	if len(saved) != 2 || saved[1].Background != "" {
+	if len(saved) != 2 || saved[1].Wallpaper.Spec != "" {
 		t.Errorf("saved after clear = %+v, want empty background record", saved)
 	}
 	for _, p := range builtinBackgrounds {
-		lw := &widget{backgroundPath: "builtin:" + p.ID}
-		if !lw.loadBackground(lw.backgroundPath) {
+		lw := &widget{wallpaper: wallpaperConfig{Mode: wallpaperModeSingle, Spec: "builtin:" + p.ID}}
+		if !lw.loadBackground(lw.wallpaper.Spec) {
 			t.Fatalf("loadBackground(builtin:%s) returned false", p.ID)
 		}
-		if lw.background != p.Bitmap || lw.backgroundErr || lw.backgroundPath != "builtin:"+p.ID {
-			t.Errorf("loadBackground(builtin:%s): path=%q bitmap=%v err=%v", p.ID, lw.backgroundPath, lw.background == p.Bitmap, lw.backgroundErr)
+		if lw.background != p.Bitmap || lw.backgroundErr || lw.wallpaper.Spec != "builtin:"+p.ID {
+			t.Errorf("loadBackground(builtin:%s): path=%q bitmap=%v err=%v", p.ID, lw.wallpaper.Spec, lw.background == p.Bitmap, lw.backgroundErr)
 		}
 	}
-	bad := &widget{backgroundPath: "builtin:nope"}
-	if bad.loadBackground(bad.backgroundPath) {
+	bad := &widget{wallpaper: wallpaperConfig{Mode: wallpaperModeSingle, Spec: "builtin:nope"}}
+	if bad.loadBackground(bad.wallpaper.Spec) {
 		t.Error("loadBackground(builtin:nope) succeeded")
 	}
 	if !bad.backgroundErr || bad.background != nil {

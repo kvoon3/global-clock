@@ -5,6 +5,7 @@ import (
 	"errors"
 	"image"
 	"math"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -1276,10 +1277,10 @@ func TestSettingsBackgroundPresetSelection(t *testing.T) {
 		t.Fatalf("Beach sunset labels before selection = %d, want 1 tile label", got)
 	}
 	st.click("Beach sunset")
-	if w.backgroundPath != "builtin:beach" || w.background == nil || w.backgroundErr {
-		t.Errorf("after Beach sunset: path=%q background=%v err=%v", w.backgroundPath, w.background != nil, w.backgroundErr)
+	if w.wallpaper.Spec != "builtin:beach" || w.background == nil || w.backgroundErr {
+		t.Errorf("after Beach sunset: path=%q background=%v err=%v", w.wallpaper.Spec, w.background != nil, w.backgroundErr)
 	}
-	if len(saved) == 0 || saved[len(saved)-1].Background != "builtin:beach" {
+	if len(saved) == 0 || saved[len(saved)-1].Wallpaper.Spec != "builtin:beach" {
 		t.Errorf("saved = %+v, want background builtin:beach", saved)
 	}
 	if refreshCalls == 0 {
@@ -1299,10 +1300,10 @@ func TestSettingsBackgroundPresetSelection(t *testing.T) {
 	edgeY := int(starryRect.Y) + 1
 	beforeEdge := pixelAt(st.tt.Image(), edgeX, edgeY)
 	st.click("Starry peak")
-	if w.backgroundPath != "builtin:night-peak" {
-		t.Errorf("backgroundPath = %q after Starry peak, want builtin:night-peak", w.backgroundPath)
+	if w.wallpaper.Spec != "builtin:night-peak" {
+		t.Errorf("backgroundPath = %q after Starry peak, want builtin:night-peak", w.wallpaper.Spec)
 	}
-	if len(saved) == 0 || saved[len(saved)-1].Background != "builtin:night-peak" {
+	if len(saved) == 0 || saved[len(saved)-1].Wallpaper.Spec != "builtin:night-peak" {
 		t.Errorf("saved = %+v, want background builtin:night-peak", saved)
 	}
 	if got := countSettingsText(st.tt, "Starry peak"); got != 2 {
@@ -1322,10 +1323,10 @@ func TestSettingsBackgroundPresetSelection(t *testing.T) {
 		t.Errorf("selected tile center pixel = %v, want visible thumbnail image", c)
 	}
 	st.click("Remove")
-	if w.backgroundPath != "" || w.background != nil || w.backgroundErr {
-		t.Errorf("after Remove: path=%q background=%v err=%v, want cleared", w.backgroundPath, w.background != nil, w.backgroundErr)
+	if w.wallpaper.Spec != "" || w.background != nil || w.backgroundErr {
+		t.Errorf("after Remove: path=%q background=%v err=%v, want cleared", w.wallpaper.Spec, w.background != nil, w.backgroundErr)
 	}
-	if len(saved) == 0 || saved[len(saved)-1].Background != "" {
+	if len(saved) == 0 || saved[len(saved)-1].Wallpaper.Spec != "" {
 		t.Errorf("saved after Remove = %+v, want empty background", saved)
 	}
 	if got := countSettingsText(st.tt, "No image"); got != 1 {
@@ -1371,10 +1372,10 @@ func TestSettingsBackgroundPresetChinese(t *testing.T) {
 		t.Fatalf("海滩日落 labels before selection = %d, want 1 tile label", got)
 	}
 	st.click("海滩日落")
-	if w.backgroundPath != "builtin:beach" {
-		t.Errorf("backgroundPath = %q after 海滩日落, want builtin:beach", w.backgroundPath)
+	if w.wallpaper.Spec != "builtin:beach" {
+		t.Errorf("backgroundPath = %q after 海滩日落, want builtin:beach", w.wallpaper.Spec)
 	}
-	if len(saved) == 0 || saved[len(saved)-1].Background != "builtin:beach" {
+	if len(saved) == 0 || saved[len(saved)-1].Wallpaper.Spec != "builtin:beach" {
 		t.Errorf("saved = %+v, want background builtin:beach", saved)
 	}
 	if got := countSettingsText(st.tt, "海滩日落"); got != 2 {
@@ -1384,8 +1385,8 @@ func TestSettingsBackgroundPresetChinese(t *testing.T) {
 		t.Errorf("status label rect = %+v ok=%v, want full-width preset name", r, ok)
 	}
 	st.click("移除")
-	if w.backgroundPath != "" || w.background != nil || w.backgroundErr {
-		t.Errorf("after 移除: path=%q background=%v err=%v, want cleared", w.backgroundPath, w.background != nil, w.backgroundErr)
+	if w.wallpaper.Spec != "" || w.background != nil || w.backgroundErr {
+		t.Errorf("after 移除: path=%q background=%v err=%v, want cleared", w.wallpaper.Spec, w.background != nil, w.backgroundErr)
 	}
 	if got := countSettingsText(st.tt, "未设置"); got != 1 {
 		t.Errorf("未设置 labels after 移除 = %d, want 1", got)
@@ -1422,8 +1423,8 @@ func TestSettingsDesiredHeights(t *testing.T) {
 		{"script-general", scriptGeneral, 306},
 		{"text-color", textColor, 306},
 		{"handwriting", handwriting, 316},
-		{"background", background, 446},
-		{"background-error", backgroundErr, 465},
+		{"background", background, 688},
+		{"background-error", backgroundErr, 707},
 		{"text-color-picker", scriptPicker, 556},
 	}
 	for _, tc := range cases {
@@ -1431,15 +1432,15 @@ func TestSettingsDesiredHeights(t *testing.T) {
 			t.Errorf("%s: settingsDesiredHeight = %d, want %d", tc.name, got, tc.want)
 		}
 	}
-	if !(settingsDesiredHeight(general) < settingsDesiredHeight(textColor) && settingsDesiredHeight(textColor) < settingsDesiredHeight(handwriting) && settingsDesiredHeight(handwriting) < settingsDesiredHeight(background) && settingsDesiredHeight(background) < settingsDesiredHeight(scriptPicker)) {
-		t.Errorf("desired heights not ordered: general=%d text-color=%d handwriting=%d background=%d picker=%d", settingsDesiredHeight(general), settingsDesiredHeight(textColor), settingsDesiredHeight(handwriting), settingsDesiredHeight(background), settingsDesiredHeight(scriptPicker))
+	if !(settingsDesiredHeight(general) <= settingsDesiredHeight(scriptGeneral) && settingsDesiredHeight(scriptGeneral) <= settingsDesiredHeight(textColor) && settingsDesiredHeight(textColor) <= settingsDesiredHeight(handwriting) && settingsDesiredHeight(handwriting) < settingsDesiredHeight(scriptPicker) && settingsDesiredHeight(scriptPicker) < settingsDesiredHeight(background)) {
+		t.Errorf("desired heights not ordered: general=%d script-general=%d text-color=%d handwriting=%d picker=%d background=%d", settingsDesiredHeight(general), settingsDesiredHeight(scriptGeneral), settingsDesiredHeight(textColor), settingsDesiredHeight(handwriting), settingsDesiredHeight(scriptPicker), settingsDesiredHeight(background))
 	}
 	big := settingsTestWorkArea
 	if got := settingsWindowHeightFor(about, big); got != settingsMinH {
 		t.Errorf("clamped about height = %d, want minimum %d", got, settingsMinH)
 	}
-	if got := settingsWindowHeightFor(background, big); got != 446 {
-		t.Errorf("background tab height = %d, want desired 446", got)
+	if got := settingsWindowHeightFor(background, big); got != 688 {
+		t.Errorf("background tab height = %d, want desired 688", got)
 	}
 	if got := settingsWindowHeightFor(scriptPicker, big); got != 556 {
 		t.Errorf("script picker height = %d, want desired 556", got)
@@ -1658,8 +1659,8 @@ func TestSettingsAboutPinnedToSidebarBottom(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			w := &widget{pinned: defaultPinned, face: tc.face, lang: langEN, settingsTab: settingsTabBackground}
 			height := settingsWindowHeightFor(w, settingsTestWorkArea)
-			if height != 446 {
-				t.Fatalf("%s Background tab height = %d, want 446", tc.name, height)
+			if height != 688 {
+				t.Fatalf("%s Background tab height = %d, want 688", tc.name, height)
 			}
 			st := newSettingsTesterAt(t, w, settingsWindowW, height, now)
 			prevCenter := float32(-100)
@@ -1766,5 +1767,138 @@ func TestSettingsMaxHeightScrollsOverflow(t *testing.T) {
 	}
 	if scrolled.Y >= choose.Y {
 		t.Errorf("Choose Image… did not move up after scrolling: %.1f -> %.1f", choose.Y, scrolled.Y)
+	}
+}
+
+func TestSettingsDynamicWallpapersAndRotation(t *testing.T) {
+	now := defaultSettingsNow()
+	fixed := func(time.Time) time.Time { return now }
+	var saved []prefs
+	w := &widget{
+		pinned:   defaultPinned,
+		face:     faceClassic,
+		lang:     langEN,
+		now:      fixed,
+		saveLook: func(p prefs) { saved = append(saved, p) },
+		refresh:  func() {},
+	}
+	st := newSettingsTester(t, w, now)
+	st.switchTab("Background")
+	assertSettingsLabelsInside(t, st.tt, []string{
+		"Mode", "Single", "Rotate", "Background",
+		"Dynamic", "Aurora Flow", "Night Drift", "Water Light", "Day Cycle",
+		"Choose Image…", "Mountain dusk", "Lone streetlight",
+	}, st.width, st.height)
+	st.click("Aurora Flow")
+	st.settle()
+	if w.wallpaper.Mode != wallpaperModeSingle || w.wallpaper.Spec != "live:aurora" || w.background != nil {
+		t.Fatalf("after Aurora Flow: wallpaper=%+v bitmap=%v", w.wallpaper, w.background != nil)
+	}
+	if len(saved) == 0 || saved[len(saved)-1].Wallpaper.Spec != "live:aurora" {
+		t.Errorf("Aurora Flow not saved: %+v", saved)
+	}
+	st.frame()
+	if got := countSettingsText(st.tt, "Aurora Flow"); got != 2 {
+		t.Errorf("Aurora Flow labels after selection = %d, want status and tile", got)
+	}
+	st.click("Day Cycle")
+	st.settle()
+	if w.wallpaper.Spec != dayCycleSpec {
+		t.Errorf("after Day Cycle spec = %q", w.wallpaper.Spec)
+	}
+	if len(saved) == 0 || saved[len(saved)-1].Wallpaper.Spec != dayCycleSpec {
+		t.Errorf("Day Cycle not saved: %+v", saved)
+	}
+	st.frame()
+	if got := countSettingsText(st.tt, "Day Cycle"); got != 2 {
+		t.Errorf("Day Cycle labels after selection = %d, want status and tile", got)
+	}
+	st.click("Rotate")
+	st.settle()
+	if w.wallpaper.Mode != wallpaperModeRotation || !reflect.DeepEqual(w.wallpaper.Pool, []string{dayCycleSpec}) || w.wallpaper.IntervalMinutes != defaultRotationMinutes {
+		t.Fatalf("rotation enabled wallpaper = %+v", w.wallpaper)
+	}
+	if len(saved) == 0 || !reflect.DeepEqual(saved[len(saved)-1].Wallpaper, w.wallpaper) {
+		t.Errorf("rotation config not saved: %+v", saved)
+	}
+	if got := settingsDesiredHeight(w); got != 717 {
+		t.Errorf("rotation background height = %d, want 717", got)
+	}
+	rot := newSettingsTesterAt(t, w, settingsWindowW, settingsDesiredHeight(w), now)
+	assertSettingsLabelsInside(t, rot.tt, []string{
+		"Mode", "Single", "Rotate", "Rotating · Day Cycle",
+		"Every", "5 min", "15 min", "30 min", "1 hour", "1 day",
+		"Dynamic", "Aurora Flow", "Day Cycle", "Choose Image…",
+	}, rot.width, rot.height)
+	if _, ok := rot.tt.Find("Remove"); ok {
+		t.Error("rotation mode shows Remove button")
+	}
+	rot.click("Aurora Flow")
+	rot.settle()
+	if !reflect.DeepEqual(w.wallpaper.Pool, []string{dayCycleSpec, "live:aurora"}) {
+		t.Errorf("rotation pool after adding Aurora = %v", w.wallpaper.Pool)
+	}
+	rot.click("Aurora Flow")
+	rot.settle()
+	if !reflect.DeepEqual(w.wallpaper.Pool, []string{dayCycleSpec}) {
+		t.Errorf("rotation pool after removing Aurora = %v", w.wallpaper.Pool)
+	}
+	rot.click("30 min")
+	rot.settle()
+	if w.wallpaper.IntervalMinutes != 30 {
+		t.Errorf("interval after 30 min = %d", w.wallpaper.IntervalMinutes)
+	}
+	if len(saved) == 0 || saved[len(saved)-1].Wallpaper.IntervalMinutes != 30 {
+		t.Errorf("interval change not saved: %+v", saved)
+	}
+	rot.click("Single")
+	rot.settle()
+	if w.wallpaper.Mode != wallpaperModeSingle || w.wallpaper.Spec != dayCycleSpec || len(w.wallpaper.Pool) != 0 {
+		t.Errorf("back to single wallpaper = %+v", w.wallpaper)
+	}
+}
+
+func TestSettingsDynamicWallpapersChinese(t *testing.T) {
+	now := defaultSettingsNow()
+	fixed := func(time.Time) time.Time { return now }
+	var saved []prefs
+	w := &widget{
+		pinned:   defaultPinned,
+		face:     faceHandwritten,
+		lang:     langZH,
+		now:      fixed,
+		saveLook: func(p prefs) { saved = append(saved, p) },
+		refresh:  func() {},
+	}
+	st := newSettingsTester(t, w, now)
+	st.switchTab("背景图片")
+	assertSettingsLabelsInside(t, st.tt, []string{
+		"模式", "单张", "轮换", "动态壁纸",
+		"极光流影", "星夜微光", "水光微澜", "四时轮转",
+		"选择图片…", "雪山云海", "孤灯",
+	}, st.width, st.height)
+	st.click("极光流影")
+	st.settle()
+	if w.wallpaper.Spec != "live:aurora" {
+		t.Errorf("spec after 极光流影 = %q", w.wallpaper.Spec)
+	}
+	if len(saved) == 0 || saved[len(saved)-1].Wallpaper.Spec != "live:aurora" {
+		t.Errorf("极光流影 not saved: %+v", saved)
+	}
+	st.click("轮换")
+	st.settle()
+	if w.wallpaper.Mode != wallpaperModeRotation {
+		t.Fatalf("mode after 轮换 = %+v", w.wallpaper)
+	}
+	rot := newSettingsTesterAt(t, w, settingsWindowW, settingsDesiredHeight(w), now)
+	assertSettingsLabelsInside(t, rot.tt, []string{
+		"模式", "单张", "轮换", "轮换中 · 极光流影",
+		"间隔", "5 分钟", "15 分钟", "30 分钟", "1 小时", "1 天",
+		"动态壁纸", "极光流影", "四时轮转", "选择图片…",
+	}, rot.width, rot.height)
+	rot.click("1 小时")
+	rot.settle()
+	if w.wallpaper.IntervalMinutes != 60 {
+		t.Errorf("interval after 1 小时 = %d", w.wallpaper.IntervalMinutes)
 	}
 }

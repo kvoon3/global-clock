@@ -47,7 +47,8 @@ Open choice: six-tube HH:MM:SS with leading blank hour and blinking
 separators, or four-tube HH:MM; cathode shapes; glow and flicker curve.
 ## Dynamic backgrounds
 
-Beyond static photo presets, consider lightweight animated backgrounds that
-stay quiet behind the clock: slow gradient drift, drifting fog/particles, or
-subtle day/night sky transitions. Keep CPU/GPU cost low, respect reduced
-motion preferences, and make sure dials and script text stay readable.
+First wave shipped: procedural shader wallpapers (Aurora Flow, Night Drift,
+Water Light), a time-synced Day Cycle scene, and timed rotation pools. Further
+ideas: more procedural scenes (fog, contour maps), optional per-wallpaper
+speed/palette controls, weather or real sunrise/sunset sync, and lightweight
+photo-motion variants.

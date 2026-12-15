@@ -9,35 +9,40 @@ import (
 	"global-clock/clock"
 )
 
-const settingsFile = "settings.json"
+const (
+	settingsFile       = "settings.json"
+	prefsSchemaVersion = 2
+)
 
 type prefs struct {
-	Face        int      `json:"face"`
-	Theme       string   `json:"theme,omitempty"`
-	Hour12      bool     `json:"hour12"`
-	Zone        string   `json:"zone,omitempty"`
-	Pinned      []string `json:"pinned"`
-	Language    string   `json:"language,omitempty"`
-	Font        string   `json:"font,omitempty"`
-	ScriptColor string   `json:"scriptColor,omitempty"`
-	Background  string   `json:"background,omitempty"`
+	Face        int             `json:"face"`
+	Theme       string          `json:"theme,omitempty"`
+	Hour12      bool            `json:"hour12"`
+	Zone        string          `json:"zone,omitempty"`
+	Pinned      []string        `json:"pinned"`
+	Language    string          `json:"language,omitempty"`
+	Font        string          `json:"font,omitempty"`
+	ScriptColor string          `json:"scriptColor,omitempty"`
+	Wallpaper   wallpaperConfig `json:"wallpaper"`
 }
 
 type storedPrefs struct {
-	Face        int      `json:"face"`
-	Dark        *bool    `json:"dark,omitempty"`
-	Theme       string   `json:"theme,omitempty"`
-	Hour12      bool     `json:"hour12"`
-	Zone        string   `json:"zone,omitempty"`
-	Pinned      []string `json:"pinned"`
-	Language    string   `json:"language,omitempty"`
-	Font        string   `json:"font,omitempty"`
-	ScriptColor string   `json:"scriptColor,omitempty"`
-	Background  string   `json:"background,omitempty"`
+	Version     int              `json:"version,omitempty"`
+	Face        int              `json:"face"`
+	Dark        *bool            `json:"dark,omitempty"`
+	Theme       string           `json:"theme,omitempty"`
+	Hour12      bool             `json:"hour12"`
+	Zone        string           `json:"zone,omitempty"`
+	Pinned      []string         `json:"pinned"`
+	Language    string           `json:"language,omitempty"`
+	Font        string           `json:"font,omitempty"`
+	ScriptColor string           `json:"scriptColor,omitempty"`
+	Background  string           `json:"background,omitempty"`
+	Wallpaper   *wallpaperConfig `json:"wallpaper,omitempty"`
 }
 
 func defaultPrefs() prefs {
-	return prefs{Pinned: defaultPinnedPlaces()}
+	return prefs{Pinned: defaultPinnedPlaces(), Wallpaper: defaultWallpaperConfig()}
 }
 
 func normalizeTheme(s string) string {
@@ -86,6 +91,13 @@ func normalizePinned(ids []string) []string {
 	return out
 }
 
+func storedWallpaper(st storedPrefs) wallpaperConfig {
+	if st.Wallpaper != nil {
+		return *st.Wallpaper
+	}
+	return wallpaperConfig{Mode: wallpaperModeSingle, Spec: st.Background}
+}
+
 func loadPrefs(path string) prefs {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -108,7 +120,7 @@ func loadPrefs(path string) prefs {
 		Language:    normalizeLanguage(st.Language),
 		Font:        normalizeHandFont(st.Font),
 		ScriptColor: normalizeScriptColor(st.ScriptColor),
-		Background:  normalizeBackground(st.Background),
+		Wallpaper:   normalizeWallpaperConfig(storedWallpaper(st)),
 	}
 	if p.Face < 0 || p.Face >= faceCount {
 		p.Face = faceClassic
@@ -123,7 +135,7 @@ func loadPrefs(path string) prefs {
 	return p
 }
 
-func savePrefs(path string, p prefs) error {
+func normalizePrefs(p prefs) prefs {
 	if p.Face < 0 || p.Face >= faceCount {
 		p.Face = faceClassic
 	}
@@ -139,8 +151,15 @@ func savePrefs(path string, p prefs) error {
 	p.Language = normalizeLanguage(p.Language)
 	p.Font = normalizeHandFont(p.Font)
 	p.ScriptColor = normalizeScriptColor(p.ScriptColor)
-	p.Background = normalizeBackground(p.Background)
+	p.Wallpaper = normalizeWallpaperConfig(p.Wallpaper)
+	return p
+}
+
+func savePrefs(path string, p prefs) error {
+	p = normalizePrefs(p)
+	cfg := p.Wallpaper
 	st := storedPrefs{
+		Version:     prefsSchemaVersion,
 		Face:        p.Face,
 		Theme:       p.Theme,
 		Hour12:      p.Hour12,
@@ -149,14 +168,38 @@ func savePrefs(path string, p prefs) error {
 		Language:    p.Language,
 		Font:        p.Font,
 		ScriptColor: p.ScriptColor,
-		Background:  p.Background,
+		Wallpaper:   &cfg,
 	}
 	data, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(path, append(data, '\n'), 0o644)
+	tmp, err := os.CreateTemp(dir, ".settings-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	if _, err := tmp.Write(append(data, '\n')); err != nil {
+		tmp.Close()
+		os.Remove(tmpPath)
+		return err
+	}
+	if err := tmp.Chmod(0o644); err != nil {
+		tmp.Close()
+		os.Remove(tmpPath)
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(tmpPath)
+		return err
+	}
+	if err := os.Rename(tmpPath, path); err != nil {
+		os.Remove(tmpPath)
+		return err
+	}
+	return nil
 }

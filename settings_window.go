@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	settingsTabGeneral     = iota
+	settingsTabGeneral = iota
 	settingsTabClock
 	settingsTabHandwriting
 	settingsTabTextColor
@@ -43,12 +43,14 @@ const (
 	settingsFontCellH      = 42
 	settingsFontGridGap    = 6
 	settingsBgTileH        = 64
+	settingsLiveTileH      = 78
 	settingsBgGridGap      = 8
 	settingsSectionPad     = 10
 	settingsSectionGap     = 5
 	settingsLoginErrGap    = 3
 	settingsPickerGap      = 8
 	settingsSectionTitleH  = settingsLine10
+	settingsPageGap        = 10
 	settingsDotH           = 30
 	settingsPickerRowH     = 24
 	settingsPickerPreviewH = 84
@@ -157,6 +159,10 @@ func settingsBgGridH() int {
 	return rows*settingsBgTileH + (rows-1)*settingsBgGridGap
 }
 
+func settingsDynamicGridH() int {
+	return 2*settingsLiveTileH + settingsBgGridGap
+}
+
 func settingsGeneralContentH() int {
 	return settingsSectionH(settingsChoiceH, settingsChoiceH)
 }
@@ -180,12 +186,16 @@ func settingsTextColorContentH(pickerOpen bool) int {
 	return settingsSectionH(settingsDotH)
 }
 
-func settingsBackgroundContentH(backgroundErr bool) int {
-	h := settingsSectionH(settingsLine11, settingsBgGridH(), settingsButtonH)
-	if backgroundErr {
-		h += settingsSectionGap + settingsLine10
+func settingsBackgroundContentH(w *widget) int {
+	children := []int{settingsChoiceH, settingsLine11}
+	if w.wallpaper.Mode == wallpaperModeRotation {
+		children = append(children, settingsChoiceH)
 	}
-	return h
+	if w.backgroundErr {
+		children = append(children, settingsLine10)
+	}
+	children = append(children, settingsBgGridH(), settingsButtonH)
+	return settingsSectionH(children...) + settingsPageGap + settingsSectionH(settingsDynamicGridH())
 }
 
 func settingsAboutContentH() int {
@@ -206,7 +216,7 @@ func settingsContentH(w *widget) int {
 	case settingsTabTextColor:
 		return settingsTextColorContentH(w.pickerOpen)
 	case settingsTabBackground:
-		return settingsBackgroundContentH(w.backgroundErr)
+		return settingsBackgroundContentH(w)
 	case settingsTabAbout:
 		return settingsAboutContentH()
 	default:

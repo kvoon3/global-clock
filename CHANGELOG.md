@@ -8,6 +8,8 @@
 - Smooth transitions across the UI: face switches crossfade with blur and scale, dropdown flyouts scale/fade in and out, place rows slide when pinned, and tabs, switches, choices, buttons, menus, and toolbar hover colors animate.
 - Twelve embedded Unsplash photo backgrounds selectable from a thumbnail grid in the Face tab (six landscapes plus six brutalist, concrete, dune, fog, dusk-cliff, and streetlight presets), plus custom background images; selections persist in settings.
 - Handwritten text horizontally centers its visible ink bounds, fixing small-size off-center rendering for script fonts such as Caveat.
+- Procedural live wallpapers using MyGo shaders: Aurora Flow, Night Drift, Water Light, and a time-synced Day Cycle scene that changes smoothly with the selected zone's local time. The Background tab has Single and Rotate modes with a selectable rotation pool and 5 minute to 1 day intervals; dynamic rendering pauses when hidden and refreshes at 30 fps.
+- Settings persistence upgrades to schema version 2 with legacy `background` migration, wallpaper pool/interval normalization, and atomic temp-file replacement so updates preserve existing configuration.
 - Toolbar reduced to time zone, face, settings, pin, and close; theme and 12/24-hour time stay in settings. The face picker icon is fixed, and widget chrome uses slightly translucent pure black without outer borders.
 - Chinese 12-hour handwritten text drops the 上午/下午 suffix; the flip clock date badge uses a fixed 13 px font that no longer scales with the window.
 - Flip clock light theme; themes work on every face.

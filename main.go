@@ -84,9 +84,12 @@ type widget struct {
 	sampleColor        colorSampler
 	makeEyedropPreview func() eyedropPreview
 	onMain             func(func())
-	backgroundPath     string
+	wallpaper          wallpaperConfig
 	background         *ui.Bitmap
+	backgroundSpec     string
+	backgroundCache    map[string]*ui.Bitmap
 	backgroundErr      bool
+	wallpaperEpoch     time.Time
 	backgroundPicker   func(title string, parent *mygo.Window) (string, error)
 	backgroundParent   func() *mygo.Window
 }
@@ -306,7 +309,7 @@ func (w *widget) rememberLook() {
 	if w.saveLook != nil {
 		pins := make([]string, len(w.pinnedPlaces))
 		copy(pins, w.pinnedPlaces)
-		w.saveLook(prefs{Face: w.face, Theme: w.theme, Hour12: w.hour12, Zone: w.place().ID, Pinned: pins, Language: w.langPref, Font: w.handFont, ScriptColor: w.scriptColor, Background: w.backgroundPath})
+		w.saveLook(prefs{Face: w.face, Theme: w.theme, Hour12: w.hour12, Zone: w.place().ID, Pinned: pins, Language: w.langPref, Font: w.handFont, ScriptColor: w.scriptColor, Wallpaper: normalizeWallpaperConfig(w.wallpaper)})
 	}
 }
 
@@ -602,12 +605,28 @@ func (w *widget) view(c *ui.Context) {
 	if wSize > 0 {
 		cyFraction = 0.5 + inset/(2*wSize)
 	}
+	activeWallpaper := w.activeWallpaperSpec(now)
+	var staticBitmap *ui.Bitmap
+	if isStaticWallpaperSpec(activeWallpaper) {
+		staticBitmap = w.bitmapForWallpaper(activeWallpaper)
+	}
+	showDynamic := isDynamicWallpaperSpec(activeWallpaper)
+	wallpaperHour := dayCycleHour(now)
+	wallpaperTime := liveWallpaperElapsed(rawNow, &w.wallpaperEpoch)
 	ui.Box(c).Grow(1).Draw(func(p *ui.Painter, r ui.Rect) {
-		if w.background != nil {
-			p.Clip(r, 18, func() {
-				p.Image(w.background, r, ui.Cover)
-			})
+		if activeWallpaper == "" {
+			return
 		}
+		p.Clip(r, 18, func() {
+			if showDynamic {
+				if drawDynamicWallpaper(p, r, activeWallpaper, wallpaperHour, wallpaperTime, 0) {
+					return
+				}
+			}
+			if staticBitmap != nil {
+				p.Image(staticBitmap, r, ui.Cover)
+			}
+		})
 	}).Children(func() {
 		faceDraw := func(face int, faceAnim faceAnim) func(p *ui.Painter, r ui.Rect) {
 			return func(p *ui.Painter, r ui.Rect) {
@@ -648,11 +667,18 @@ func (w *widget) view(c *ui.Context) {
 	if w.now != nil {
 		return
 	}
-	if anim.Active || trans.Active || faceSwitching {
+	activeMotion := anim.Active || trans.Active || faceSwitching
+	if activeMotion {
 		c.AnimationFrame()
 	}
 	next := now.Truncate(time.Second).Add(time.Second)
-	c.After(next.Sub(now))
+	delay := next.Sub(now)
+	if !activeMotion && showDynamic && !c.WindowHidden() {
+		if d := time.Second / 30; d < delay {
+			delay = d
+		}
+	}
+	c.After(delay)
 }
 
 func (w *widget) faceAnimation(animNow, now time.Time) faceAnim {
@@ -1177,9 +1203,8 @@ func main() {
 		w.face, w.hour12, w.handFont = p.Face, p.Hour12, p.Font
 		w.scriptColor = p.ScriptColor
 		w.theme = normalizeTheme(p.Theme)
-		w.backgroundPath = p.Background
-		if w.backgroundPath != "" && !w.loadBackground(w.backgroundPath) {
-			log.Printf("global-clock: loading background %q: failed", w.backgroundPath)
+		if !w.loadWallpaperConfig(p.Wallpaper) {
+			log.Printf("global-clock: loading wallpaper %q: failed", p.Wallpaper.Spec)
 		}
 		if *darkFlag {
 			w.theme = "dark"

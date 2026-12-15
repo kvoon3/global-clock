@@ -1,24 +1,15 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
-
-func normalizeBackground(s string) string {
-	s = strings.TrimSpace(s)
-	if strings.HasPrefix(s, builtinBackgroundPrefix) {
-		if b, ok := builtinBackgroundFromSpec(s); ok {
-			return builtinBackgroundPrefix + b.ID
-		}
-		return ""
-	}
-	return s
-}
 
 func readBackground(spec string) (*ui.Bitmap, error) {
 	spec = strings.TrimSpace(spec)
@@ -29,6 +20,9 @@ func readBackground(spec string) (*ui.Bitmap, error) {
 		}
 		return b.Bitmap, nil
 	}
+	if isDynamicWallpaperSpec(spec) {
+		return nil, errors.New("dynamic wallpaper has no static bitmap")
+	}
 	data, err := os.ReadFile(spec)
 	if err != nil {
 		return nil, err
@@ -36,35 +30,112 @@ func readBackground(spec string) (*ui.Bitmap, error) {
 	return ui.DecodeBitmapScaled(data, 1600)
 }
 
+func isStaticWallpaperSpec(spec string) bool {
+	return spec != "" && !isDynamicWallpaperSpec(spec)
+}
+
 func (w *widget) loadBackground(spec string) bool {
+	raw := strings.TrimSpace(spec)
+	spec = normalizeWallpaperSpec(raw)
+	if raw != "" && spec == "" {
+		w.wallpaper = wallpaperConfig{Mode: wallpaperModeSingle}
+		w.background = nil
+		w.backgroundSpec = ""
+		w.backgroundErr = true
+		return false
+	}
+	w.wallpaper = wallpaperConfig{Mode: wallpaperModeSingle, Spec: spec}
+	if spec == "" {
+		w.background = nil
+		w.backgroundSpec = ""
+		w.backgroundErr = false
+		return true
+	}
+	if isDynamicWallpaperSpec(spec) {
+		w.background = nil
+		w.backgroundSpec = spec
+		w.backgroundErr = false
+		return true
+	}
 	b, err := readBackground(spec)
 	if err != nil {
 		w.background = nil
+		w.backgroundSpec = spec
 		w.backgroundErr = true
 		return false
 	}
 	w.background = b
+	w.backgroundSpec = spec
 	w.backgroundErr = false
 	return true
 }
 
-func (w *widget) setBackgroundImage(path string) bool {
-	path = normalizeBackground(path)
-	if path == "" {
+func (w *widget) loadWallpaperConfig(cfg wallpaperConfig) bool {
+	cfg = normalizeWallpaperConfig(cfg)
+	w.wallpaper = cfg
+	w.backgroundErr = false
+	if cfg.Mode == wallpaperModeSingle {
+		if cfg.Spec == "" {
+			w.background = nil
+			w.backgroundSpec = ""
+			return true
+		}
+		if isDynamicWallpaperSpec(cfg.Spec) {
+			w.background = nil
+			w.backgroundSpec = cfg.Spec
+			return true
+		}
+		b, err := readBackground(cfg.Spec)
+		if err != nil {
+			w.background = nil
+			w.backgroundSpec = cfg.Spec
+			w.backgroundErr = true
+			return false
+		}
+		w.background = b
+		w.backgroundSpec = cfg.Spec
+		return true
+	}
+	w.background = nil
+	w.backgroundSpec = ""
+	return true
+}
+
+func (w *widget) setWallpaperSpec(spec string) bool {
+	spec = normalizeWallpaperSpec(spec)
+	if spec == "" {
 		return false
 	}
-	b, err := readBackground(path)
+	if isDynamicWallpaperSpec(spec) {
+		w.wallpaper = wallpaperConfig{Mode: wallpaperModeSingle, Spec: spec}
+		w.background = nil
+		w.backgroundSpec = spec
+		w.backgroundErr = false
+		w.rememberLook()
+		w.notifyChanged()
+		return true
+	}
+	b, err := readBackground(spec)
 	if err != nil {
 		w.backgroundErr = true
 		w.notifyChanged()
 		return false
 	}
-	w.backgroundPath = path
+	w.wallpaper = wallpaperConfig{Mode: wallpaperModeSingle, Spec: spec}
 	w.background = b
+	w.backgroundSpec = spec
 	w.backgroundErr = false
 	w.rememberLook()
 	w.notifyChanged()
 	return true
+}
+
+func (w *widget) setBackgroundImage(path string) bool {
+	path = normalizeWallpaperSpec(path)
+	if path == "" {
+		return false
+	}
+	return w.setWallpaperSpec(path)
 }
 
 func (w *widget) setBuiltinBackground(id string) bool {
@@ -72,23 +143,184 @@ func (w *widget) setBuiltinBackground(id string) bool {
 	if !ok || b.Bitmap == nil {
 		return false
 	}
-	w.backgroundPath = builtinBackgroundPrefix + b.ID
-	w.background = b.Bitmap
+	return w.setWallpaperSpec(builtinBackgroundPrefix + b.ID)
+}
+
+func (w *widget) clearBackground() {
+	if w.wallpaper.Mode == wallpaperModeSingle && w.wallpaper.Spec == "" && w.background == nil && !w.backgroundErr {
+		return
+	}
+	w.wallpaper = defaultWallpaperConfig()
+	w.background = nil
+	w.backgroundSpec = ""
+	w.backgroundErr = false
+	w.rememberLook()
+	w.notifyChanged()
+}
+
+func (w *widget) setRotationMode(on bool) {
+	if on == (w.wallpaper.Mode == wallpaperModeRotation) {
+		return
+	}
+	cfg := w.wallpaper
+	if on {
+		cfg.Mode = wallpaperModeRotation
+		if len(cfg.Pool) == 0 {
+			if cfg.Spec != "" {
+				cfg.Pool = []string{cfg.Spec}
+			} else {
+				for _, preset := range builtinBackgrounds {
+					cfg.Pool = append(cfg.Pool, builtinBackgroundPrefix+preset.ID)
+				}
+			}
+		}
+		if cfg.IntervalMinutes == 0 {
+			cfg.IntervalMinutes = defaultRotationMinutes
+		}
+	} else {
+		spec := cfg.Spec
+		if spec == "" && len(cfg.Pool) > 0 {
+			spec = cfg.Pool[0]
+		}
+		cfg = wallpaperConfig{Mode: wallpaperModeSingle, Spec: spec}
+	}
+	cfg = normalizeWallpaperConfig(cfg)
+	if cfg.Mode == wallpaperModeRotation {
+		w.wallpaper = cfg
+		w.background = nil
+		w.backgroundSpec = ""
+		w.backgroundErr = false
+	} else {
+		w.wallpaper = cfg
+		if cfg.Spec != "" && !isDynamicWallpaperSpec(cfg.Spec) {
+			b, err := readBackground(cfg.Spec)
+			if err != nil {
+				w.background = nil
+				w.backgroundSpec = cfg.Spec
+				w.backgroundErr = true
+			} else {
+				w.background = b
+				w.backgroundSpec = cfg.Spec
+				w.backgroundErr = false
+			}
+		} else {
+			w.background = nil
+			w.backgroundSpec = cfg.Spec
+			w.backgroundErr = false
+		}
+	}
+	w.rememberLook()
+	w.notifyChanged()
+}
+
+func (w *widget) toggleRotationItem(spec string) bool {
+	spec = normalizeWallpaperSpec(spec)
+	if spec == "" || w.wallpaper.Mode != wallpaperModeRotation {
+		return false
+	}
+	cfg := w.wallpaper
+	next := make([]string, 0, len(cfg.Pool)+1)
+	found := false
+	for _, item := range cfg.Pool {
+		if item == spec {
+			found = true
+			continue
+		}
+		next = append(next, item)
+	}
+	if !found {
+		next = append(next, spec)
+	}
+	cfg.Pool = next
+	cfg = normalizeWallpaperConfig(cfg)
+	w.wallpaper = cfg
+	w.backgroundErr = false
+	if cfg.Mode == wallpaperModeSingle {
+		w.background = nil
+		w.backgroundSpec = ""
+		if cfg.Spec != "" && !isDynamicWallpaperSpec(cfg.Spec) {
+			if b, err := readBackground(cfg.Spec); err == nil {
+				w.background = b
+				w.backgroundSpec = cfg.Spec
+			}
+		}
+	}
+	w.rememberLook()
+	w.notifyChanged()
+	return true
+}
+
+func (w *widget) addRotationWallpaper(path string) bool {
+	path = normalizeWallpaperSpec(path)
+	if path == "" || w.wallpaper.Mode != wallpaperModeRotation {
+		return false
+	}
+	if isStaticWallpaperSpec(path) {
+		if _, err := readBackground(path); err != nil {
+			w.backgroundErr = true
+			w.notifyChanged()
+			return false
+		}
+	}
+	cfg := w.wallpaper
+	if !wallpaperInRotationPool(cfg, path) {
+		cfg.Pool = append(cfg.Pool, path)
+	}
+	w.wallpaper = normalizeWallpaperConfig(cfg)
 	w.backgroundErr = false
 	w.rememberLook()
 	w.notifyChanged()
 	return true
 }
 
-func (w *widget) clearBackground() {
-	if w.backgroundPath == "" && w.background == nil && !w.backgroundErr {
+func (w *widget) setRotationInterval(minutes int) {
+	cfg := w.wallpaper
+	if cfg.Mode != wallpaperModeRotation {
 		return
 	}
-	w.backgroundPath = ""
-	w.background = nil
-	w.backgroundErr = false
+	cfg.IntervalMinutes = normalizeRotationInterval(minutes)
+	w.wallpaper = normalizeWallpaperConfig(cfg)
 	w.rememberLook()
 	w.notifyChanged()
+}
+
+func (w *widget) bitmapForWallpaper(spec string) *ui.Bitmap {
+	if !isStaticWallpaperSpec(spec) {
+		return nil
+	}
+	if w.background != nil && w.backgroundSpec == spec {
+		return w.background
+	}
+	if strings.HasPrefix(spec, builtinBackgroundPrefix) {
+		if b, ok := builtinBackgroundFromSpec(spec); ok && b.Bitmap != nil {
+			w.background = b.Bitmap
+			w.backgroundSpec = spec
+			return b.Bitmap
+		}
+		return nil
+	}
+	if w.backgroundCache != nil {
+		if b, ok := w.backgroundCache[spec]; ok {
+			w.background = b
+			w.backgroundSpec = spec
+			return b
+		}
+	}
+	b, err := readBackground(spec)
+	if err != nil {
+		return nil
+	}
+	if w.backgroundCache == nil {
+		w.backgroundCache = make(map[string]*ui.Bitmap)
+	}
+	w.backgroundCache[spec] = b
+	w.background = b
+	w.backgroundSpec = spec
+	return b
+}
+
+func (w *widget) activeWallpaperSpec(now time.Time) string {
+	return resolveWallpaperSpec(w.wallpaper, now)
 }
 
 func (w *widget) chooseBackground() {
@@ -107,6 +339,10 @@ func (w *widget) chooseBackground() {
 			return
 		}
 		w.runOnMain(func() {
+			if w.wallpaper.Mode == wallpaperModeRotation {
+				w.addRotationWallpaper(path)
+				return
+			}
 			w.setBackgroundImage(path)
 		})
 	}()
