@@ -3,10 +3,11 @@
 ## Unreleased
 
 - Classic and handwritten dials stay legible at small sizes with fading ticks and reduced numerals, minimum stroke widths, and a continuous face area that removes the 260 px resize jump. Wheel zoom stays anchored at the top center.
-- Handwritten text color palette with a theme-aware black/white default dot, solid color dots, a MyGo ColorPicker view, and a screen eyedropper (Windows) with a magnified color preview and dropper cursor.
-- Settings open from a toolbar dropdown instead of a separate window, with face-specific sections: the handwriting font picker and text color appear only on handwritten faces.
-- Toolbar reduced to time zone, face, settings, pin, and close; theme and 12/24-hour time stay in settings. The face picker icon is fixed, and widget chrome uses slightly translucent pure black.
-- Custom background image behind the face, persisted in settings.
+- Handwritten text color palette with a theme-aware black/white default dot, solid color dots, a MyGo ColorPicker view, and a screen eyedropper (Windows) with a magnified 11x11 color preview window and dropper cursor.
+- Settings open in a wider standalone borderless popup window centered on the clock display, capped to the work area, with custom minimize, fullscreen, and close controls and General, Face, and About tabs. Face-specific sections still appear only for the relevant faces.
+- Smooth transitions across the UI: face switches crossfade with blur and scale, dropdown flyouts scale/fade in and out, place rows slide when pinned, and tabs, switches, choices, buttons, menus, and toolbar hover colors animate.
+- Six embedded Unsplash photo backgrounds selectable from a thumbnail grid in the Face tab, plus custom background images; selections persist in settings.
+- Toolbar reduced to time zone, face, settings, pin, and close; theme and 12/24-hour time stay in settings. The face picker icon is fixed, and widget chrome uses slightly translucent pure black without outer borders.
 - Chinese 12-hour handwritten text drops the 上午/下午 suffix; the flip clock date badge uses a fixed 13 px font that no longer scales with the window.
 - Flip clock light theme; themes work on every face.
 - 12/24-hour time works on every face: 24-hour analogue dials and 12-hour handwritten text with AM/PM.
