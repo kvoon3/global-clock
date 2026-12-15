@@ -7,7 +7,7 @@ import (
 
 const (
 	settingsW          = 540
-	settingsH          = 600
+	settingsH          = 680
 	settingsPadX       = 24
 	settingsPadY       = 18
 	settingsContentW   = settingsW - 2*settingsPadX
@@ -28,7 +28,10 @@ type settingsWindow struct {
 }
 
 func (s *settingsWindow) open() {
+	s.w.refreshLoginState()
 	if s.win != nil {
+		s.win.SetTitle(s.w.lang.tr("settings_title"))
+		s.win.Invalidate()
 		s.win.Show()
 		s.win.Focus()
 		return
@@ -59,6 +62,7 @@ func (s *settingsWindow) open() {
 
 func (s *settingsWindow) invalidate() {
 	if s.win != nil {
+		s.win.SetTitle(s.w.lang.tr("settings_title"))
 		s.win.Invalidate()
 	}
 }
@@ -119,6 +123,13 @@ func (s *settingsWindow) appearanceSection(c *ui.Context) {
 			settingsChoice(c, "settings-theme-light", w.lang.tr("theme_light"), w.theme == "light", func() { w.setThemePreference("light") })
 			settingsChoice(c, "settings-theme-dark", w.lang.tr("theme_dark"), w.theme == "dark", func() { w.setThemePreference("dark") })
 		})
+		ui.Box(c).Height(1).Background(updBorder)
+		settingsFieldLabel(c, w.lang.tr("settings_language"), "")
+		ui.Row(c).Gap(8).Children(func() {
+			settingsChoice(c, "settings-lang-system", w.lang.tr("lang_system"), w.langPref == "", func() { w.setLanguagePref("") })
+			settingsChoice(c, "settings-lang-english", w.lang.tr("lang_english"), w.langPref == "en", func() { w.setLanguagePref("en") })
+			settingsChoice(c, "settings-lang-chinese", w.lang.tr("lang_chinese"), w.langPref == "zh-Hans", func() { w.setLanguagePref("zh-Hans") })
+		})
 	})
 }
 
@@ -139,6 +150,22 @@ func (s *settingsWindow) clockSection(c *ui.Context) {
 			}
 			settingsSwitch(c, "settings-pin", w.lang.tr(pinLabelKey), w.pinned, func() { w.setPinned(!w.pinned) })
 		})
+		ui.Box(c).Height(1).Background(updBorder)
+		ui.Column(c).Width(settingsCardInnerW).Gap(3).Children(func() {
+			ui.Row(c).Width(settingsCardInnerW).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, w.lang.tr("settings_start_at_login")).FontSize(13).FontWeight(600).TextColor(updInk).SingleLine()
+				loginLabelKey := "settings_start_at_login_off"
+				if w.startAtLogin {
+					loginLabelKey = "settings_start_at_login_on"
+				}
+				settingsSwitch(c, "settings-start-at-login", w.lang.tr(loginLabelKey), w.startAtLogin, func() {
+					w.setStartAtLogin(!w.startAtLogin)
+				})
+			})
+			if w.loginErr {
+				ui.Text(c, w.lang.tr("settings_login_failed")).FontSize(11).TextColor(pinActiveColor)
+			}
+		})
 	})
 }
 
@@ -156,11 +183,14 @@ func (s *settingsWindow) updatesSection(c *ui.Context) {
 			ui.Text(c, status).FontSize(12).FontWeight(600).TextColor(statusColor).SingleLine()
 		})
 		ui.Text(c, w.lang.tr("settings_update_auto")).FontSize(11).TextColor(updMuted).Width(settingsCardInnerW)
-		ui.Row(c).Children(func() {
+		ui.Row(c).Gap(8).Children(func() {
 			settingsButton(c, "settings-check-updates", w.lang.tr("btn_check_updates"), false, func() {
 				if w.checkUpdate != nil {
 					w.checkUpdate()
 				}
+			})
+			settingsButton(c, "settings-open-releases", w.lang.tr("btn_releases"), false, func() {
+				go mygo.Shell.OpenExternal(releasesURL)
 			})
 		})
 	})

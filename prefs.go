@@ -16,22 +16,24 @@ const settingsFile = "settings.json"
 // The system state is never stored, so returning to the system default
 // removes the override rather than writing a value that happens to match it.
 type prefs struct {
-	Face   int      `json:"face"`
-	Theme  string   `json:"theme,omitempty"`
-	Hour12 bool     `json:"hour12"`
-	Zone   string   `json:"zone,omitempty"`
-	Pinned []string `json:"pinned"`
+	Face     int      `json:"face"`
+	Theme    string   `json:"theme,omitempty"`
+	Hour12   bool     `json:"hour12"`
+	Zone     string   `json:"zone,omitempty"`
+	Pinned   []string `json:"pinned"`
+	Language string   `json:"language,omitempty"` // "", "en" or "zh-Hans"; empty follows the system
 }
 
 // storedPrefs reads the file, including the legacy "dark" boolean written by
 // 0.2.0. New saves write only theme (or omit it when following the system).
 type storedPrefs struct {
-	Face   int      `json:"face"`
-	Dark   *bool    `json:"dark,omitempty"`
-	Theme  string   `json:"theme,omitempty"`
-	Hour12 bool     `json:"hour12"`
-	Zone   string   `json:"zone,omitempty"`
-	Pinned []string `json:"pinned"`
+	Face     int      `json:"face"`
+	Dark     *bool    `json:"dark,omitempty"`
+	Theme    string   `json:"theme,omitempty"`
+	Hour12   bool     `json:"hour12"`
+	Zone     string   `json:"zone,omitempty"`
+	Pinned   []string `json:"pinned"`
+	Language string   `json:"language,omitempty"`
 }
 
 func defaultPrefs() prefs {
@@ -46,6 +48,22 @@ func normalizeTheme(s string) string {
 		return "light"
 	case "dark":
 		return "dark"
+	default:
+		return ""
+	}
+}
+
+// normalizeLanguage accepts "", "en" or "zh-Hans" (with common aliases);
+// anything else follows the system language.
+func normalizeLanguage(s string) string {
+	low := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(s), "_", "-"))
+	switch {
+	case low == "":
+		return ""
+	case low == "en" || strings.HasPrefix(low, "en-") || low == "english":
+		return "en"
+	case strings.HasPrefix(low, "zh") || low == "chinese" || low == "中文" || low == "简体中文":
+		return "zh-Hans"
 	default:
 		return ""
 	}
@@ -93,11 +111,12 @@ func loadPrefs(path string) prefs {
 		theme = "dark"
 	}
 	p := prefs{
-		Face:   st.Face,
-		Theme:  theme,
-		Hour12: st.Hour12,
-		Zone:   st.Zone,
-		Pinned: normalizePinned(st.Pinned),
+		Face:     st.Face,
+		Theme:    theme,
+		Hour12:   st.Hour12,
+		Zone:     st.Zone,
+		Pinned:   normalizePinned(st.Pinned),
+		Language: normalizeLanguage(st.Language),
 	}
 	if p.Face < 0 || p.Face >= faceCount {
 		p.Face = faceClassic
@@ -125,12 +144,14 @@ func savePrefs(path string, p prefs) error {
 	}
 	p.Theme = normalizeTheme(p.Theme)
 	p.Pinned = normalizePinned(p.Pinned)
+	p.Language = normalizeLanguage(p.Language)
 	st := storedPrefs{
-		Face:   p.Face,
-		Theme:  p.Theme,
-		Hour12: p.Hour12,
-		Zone:   p.Zone,
-		Pinned: p.Pinned,
+		Face:     p.Face,
+		Theme:    p.Theme,
+		Hour12:   p.Hour12,
+		Zone:     p.Zone,
+		Pinned:   p.Pinned,
+		Language: p.Language,
 	}
 	data, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {

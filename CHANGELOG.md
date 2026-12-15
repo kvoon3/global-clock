@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+
+- Add a Windows installer (NSIS): per-user install under `%LOCALAPPDATA%\Programs\Global Clock`, Start menu shortcut, optional desktop shortcut, uninstaller in Settings > Apps, and publisher/copyright metadata in the executable and installer.
+- Add a "Start with Windows" setting backed by the Windows Run entry; the installer's uninstall removes it.
+- Add a Language setting (System language / English / 简体中文) that switches the clock, menus, tray, Settings and notices live and persists in settings.
+- Enforce a single running instance; launching again restores and focuses the existing clock.
+- Add an Open Releases button to Settings > Updates, and relocalize the tray menu when the language changes.
+- Add an MIT license and self-signed Authenticode code signing for the executable, installer and uninstaller through `scripts/sign-windows.ps1` (certificate and password live outside the repository).
+
 ## 0.3.0
 
 - Add periodic update checks with a clickable "Update available · vX" pill in the clock's top-right corner that opens the Software Update window; update status and Check for Updates also live in Settings.

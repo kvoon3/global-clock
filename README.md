@@ -31,9 +31,14 @@ Check for Updates…, Pin on Top and Quit Global Clock.
 A separate **Settings** window (gear button in the toolbar, or tray menu) holds
 the detailed preferences: theme with three states (System / Light / Dark — a
 tri-state control is appropriate in a settings panel per the dark-mode
-article), 12-hour or 24-hour flip clock time, always on top, current version,
-update status and a Check for Updates button. Settings changes apply to the
-clock live and persist immediately.
+article), language (System language / English / 简体中文, applied live and
+persisted), 12-hour or 24-hour flip clock time, always on top, Start with
+Windows (per-user Run entry), current version, update status, Check for
+Updates and Open Releases. Settings changes apply to the clock live and persist
+immediately.
+
+Only one instance runs at a time: launching the app again restores and focuses
+the existing clock instead of opening a second copy.
 
 Updates are checked automatically 10 seconds after launch and once a day
 (hourly retry after a failed check), so a new release raises the notification
@@ -84,7 +89,7 @@ progress bar and cancel option, replaces the app in place and prompts to
 restart. Missing releases, offline networks and GitHub rate limits produce
 friendly messages with retry rather than raw errors. Signed builds also check
 in the background shortly after launch and once a day; when an update is
-available the toolbar button shows a red badge. Update checks require a signed
+available the top-right pill appears. Update checks require a signed
 `mygo build`; plain `go build` development binaries explain that updates are
 unavailable instead of erroring.
 
@@ -103,14 +108,57 @@ go build .
 go build -ldflags="-H=windowsgui" .
 .\global-clock.exe
 
-# Signed release build with updates enabled (Windows example)
+# Signed release build with updates and Windows installer (Windows example)
 # The private key was created by `go tool mygo keygen` and lives outside the
 # repository in the MyGo update-keys directory; pass it through the env var.
 MYGO_UPDATER_PRIVATE_KEY="$(cat ~/AppData/Roaming/mygo/update-keys/mygo-update.key)" \
-  go tool mygo build -platform windows/amd64 -skip-installer
-# Output: build/windows-amd64/Global Clock.exe, global-clock-<version>-windows-amd64.tar.gz,
+  go tool mygo build -platform windows/amd64
+# Output: build/windows-amd64/Global Clock.exe, global-clock-setup-<version>-amd64.exe,
+# global-clock-<version>-windows-amd64.tar.gz, delta archives, install.ps1,
 # update-windows-amd64.json, SHA256SUMS
 ```
+
+### Windows distribution
+
+The Windows build produces `global-clock-setup-<version>-amd64.exe` (NSIS,
+built automatically by `go tool mygo build` on Windows or with NSIS installed).
+It installs per user in `%LOCALAPPDATA%\Programs\Global Clock` without
+administrator rights, adds a Start menu shortcut and an optional desktop
+shortcut, registers an uninstaller in Settings > Apps, and removes the
+Start-with-Windows Run entry on uninstall. The executable, installer and
+uninstaller carry product name, publisher, copyright and version metadata from
+`mygo.json`.
+
+The project is released under the [MIT License](LICENSE).
+
+### Code signing
+
+`mygo.json` signs Windows builds through `scripts/sign-windows.ps1`. Until a
+commercial Authenticode certificate is purchased, the release uses a
+self-signed code-signing certificate generated on this machine and kept outside
+the repository:
+
+- `C:\Users\a1176\AppData\Roaming\mygo\codesign\global-clock-codesign.pfx`
+- `C:\Users\a1176\AppData\Roaming\mygo\codesign\global-clock-codesign.pwd`
+- `C:\Users\a1176\AppData\Roaming\mygo\codesign\global-clock-codesign.cer`
+  (public certificate; thumbprint `AE3ED398A783B5A244385E93F6EB902C55EEF675`)
+
+Signing a build requires the PFX path and password in the environment:
+
+```powershell
+$env:GLOBAL_CLOCK_CODESIGN_PFX = "$env:APPDATA\mygo\codesign\global-clock-codesign.pfx"
+$env:GLOBAL_CLOCK_CODESIGN_PASSWORD = (Get-Content "$env:APPDATA\mygo\codesign\global-clock-codesign.pwd" -Raw).Trim()
+go tool mygo build -platform windows/amd64
+```
+
+The public certificate was added to the current user's Trusted Publishers
+store for local testing; its root is not trusted by Windows by default, so
+`Get-AuthenticodeSignature` reports `UnknownError` (certificate chain not
+trusted) and SmartScreen may still warn. For public distribution, use a
+certificate from a trusted CA and configure `windows.certificate` or
+`windows.signCommand` accordingly. Never commit the PFX, its password, or the
+update signing key. In CI, set `GLOBAL_CLOCK_SKIP_SIGN=1` to build an unsigned
+installer without a certificate secret.
 
 On this machine the generated signing key pair is at
 `C:\Users\a1176\AppData\Roaming\mygo\update-keys\` (`mygo-update.key` is the
@@ -182,8 +230,10 @@ its time-zone database.
   background-less resize handle hover/pressed styles and clamping,
   release/update configuration, complete English/Chinese translations and
   localized update window states, top-right update notice pill click and text
-  centering, Settings window controls (theme tri-state, format, always on top,
-  update status/check, English/Chinese), tray menu actions and labels,
+  centering, Settings window controls (theme tri-state, language switching,
+  format, always on top, Start with Windows, update status/check,
+  English/Chinese), tray menu actions/labels/relocalization, single-instance
+  and login-item behavior, installer build and silent install/uninstall,
   wheel-zoom direction/clamping/symmetry and menu-scroll exclusion, default
   pinned place order, user pin/unpin toggling without changing the selected
   place, pinned-list persistence (including an explicit empty list),

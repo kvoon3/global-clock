@@ -9,7 +9,7 @@ import (
 
 func TestPrefsRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")
-	want := prefs{Face: faceHandwritten, Theme: "dark", Hour12: true, Zone: "tokyo", Pinned: []string{"tokyo", "belgrade"}}
+	want := prefs{Face: faceHandwritten, Theme: "dark", Hour12: true, Zone: "tokyo", Pinned: []string{"tokyo", "belgrade"}, Language: "zh-Hans"}
 	if err := savePrefs(path, want); err != nil {
 		t.Fatalf("savePrefs: %v", err)
 	}
@@ -73,6 +73,21 @@ func TestPrefsDefaultsAndBadData(t *testing.T) {
 	}
 	if got := loadPrefs(upperTheme); got.Theme != "dark" {
 		t.Fatalf("normalized theme = %q, want dark", got.Theme)
+	}
+	langCases := map[string]string{
+		"":           "",
+		"en":         "en",
+		"en-US":      "en",
+		"zh":         "zh-Hans",
+		"zh_CN":      "zh-Hans",
+		"zh-Hant":    "zh-Hans",
+		"klingon":    "",
+		"  English ": "en",
+	}
+	for in, want := range langCases {
+		if got := normalizeLanguage(in); got != want {
+			t.Errorf("normalizeLanguage(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -129,6 +130,88 @@ func TestSettingsWindowChinese(t *testing.T) {
 
 }
 
+func TestSettingsLanguageAndStartup(t *testing.T) {
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	var saved []prefs
+	loginOn := false
+	var loginCalls []bool
+	loginFail := false
+	w := &widget{
+		pinned:     defaultPinned,
+		lang:       langEN,
+		systemLang: langEN,
+		langPref:   "",
+		saveLook:   func(p prefs) { saved = append(saved, p) },
+		loginOpen:  func() bool { return loginOn },
+		loginSet: func(v bool) error {
+			loginCalls = append(loginCalls, v)
+			if loginFail {
+				return errTestLogin
+			}
+			loginOn = v
+			return nil
+		},
+	}
+	s := &settingsWindow{w: w}
+	tt := ui.NewTesterWith(s.view, settingsW, settingsH, ui.TesterOptions{Now: now})
+	tt.Frame()
+	for _, label := range []string{"Language", "System language", "English", "简体中文", "Start with Windows", "Start with Windows: Off", "Open Releases"} {
+		if _, ok := tt.Find(label); !ok {
+			t.Errorf("settings label %q not found", label)
+		}
+	}
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatalf("clicking %q: %v", label, err)
+		}
+		tt.Frame()
+	}
+	click("English")
+	if w.lang != langEN || w.langPref != "en" || saved[len(saved)-1].Language != "en" {
+		t.Errorf("English choice: lang=%q pref=%q saved=%+v", w.lang, w.langPref, saved[len(saved)-1])
+	}
+	click("简体中文")
+	if w.lang != langZH || w.langPref != "zh-Hans" || saved[len(saved)-1].Language != "zh-Hans" {
+		t.Errorf("Chinese choice: lang=%q pref=%q saved=%+v", w.lang, w.langPref, saved[len(saved)-1])
+	}
+	if _, ok := tt.Find("语言"); !ok {
+		t.Error("settings window did not relocalize to Chinese")
+	}
+	if _, ok := tt.Find("随 Windows 启动：关"); !ok {
+		t.Error("Chinese startup toggle label not found")
+	}
+	if _, ok := tt.Find("打开发布页"); !ok {
+		t.Error("Chinese Open Releases button not found")
+	}
+	// System language returns to the system-resolved language (English here).
+	click("跟随系统语言")
+	if w.lang != langEN || w.langPref != "" || saved[len(saved)-1].Language != "" {
+		t.Errorf("System language choice: lang=%q pref=%q saved=%+v", w.lang, w.langPref, saved[len(saved)-1])
+	}
+	// Start with Windows toggle calls the OS login-item setter and reflects state.
+	click("Start with Windows: Off")
+	if !w.startAtLogin || !loginOn || len(loginCalls) != 1 || !loginCalls[0] {
+		t.Errorf("startup toggle on: startAtLogin=%v loginOn=%v calls=%v", w.startAtLogin, loginOn, loginCalls)
+	}
+	if _, ok := tt.Find("Start with Windows: On"); !ok {
+		t.Error("startup toggle label did not switch to On")
+	}
+	click("Start with Windows: On")
+	if w.startAtLogin || loginOn || len(loginCalls) != 2 || loginCalls[1] {
+		t.Errorf("startup toggle off: startAtLogin=%v loginOn=%v calls=%v", w.startAtLogin, loginOn, loginCalls)
+	}
+	// A failure from the OS keeps the old state and shows the hint.
+	loginFail = true
+	click("Start with Windows: Off")
+	if w.startAtLogin || !w.loginErr {
+		t.Errorf("login failure: startAtLogin=%v loginErr=%v, want unchanged state and error", w.startAtLogin, w.loginErr)
+	}
+	if _, ok := tt.Find("Couldn't change the startup setting."); !ok {
+		t.Error("startup failure hint not shown")
+	}
+}
+
 func TestSettingsWindowUpToDateStatus(t *testing.T) {
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	w := &widget{pinned: defaultPinned, lang: langEN}
@@ -139,3 +222,5 @@ func TestSettingsWindowUpToDateStatus(t *testing.T) {
 		t.Error("up-to-date status not shown when no update is available")
 	}
 }
+
+var errTestLogin = errors.New("startup entry unavailable")

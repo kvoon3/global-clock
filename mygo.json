@@ -1,8 +1,14 @@
 {
   "name": "Global Clock",
+  "slug": "global-clock",
   "identifier": "com.globalclock.desktop",
-  "version": "0.3.0",
+  "version": "0.4.0",
+  "publisher": "kvoon3",
+  "copyright": "© 2026 kvoon3",
   "out": "build",
+  "windows": {
+    "signCommand": "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/sign-windows.ps1 %1"
+  },
   "ios": { "minimumSystemVersion": "17.0" },
   "android": { "minSdk": 26 },
   "updates": {

@@ -103,6 +103,17 @@ func (t *trayController) buildMenu() *mygo.Menu {
 	})
 }
 
+func (t *trayController) relocalize() {
+	if t == nil {
+		return
+	}
+	menu := t.buildMenu()
+	if t.tray != nil {
+		t.tray.SetMenu(menu)
+	}
+	t.refresh()
+}
+
 func (t *trayController) refresh() {
 	if t == nil {
 		return

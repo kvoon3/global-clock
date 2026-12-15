@@ -15,7 +15,7 @@ import (
 	"global-clock/clock"
 )
 
-const appVersion = "0.3.0"
+const appVersion = "0.4.0"
 
 type widget struct {
 	now             func(time.Time) time.Time
@@ -46,7 +46,14 @@ type widget struct {
 	pinChanged      func(bool)
 	settingsWin     *settingsWindow
 	tray            *trayController
+	present         func()
 	lang            Lang
+	systemLang      Lang
+	langPref        string // "", "en" or "zh-Hans"
+	loginOpen       func() bool
+	loginSet        func(bool) error
+	startAtLogin    bool
+	loginErr        bool
 	pinnedPlaces    []string // nil = default (China Shanghai, Serbia Belgrade); [] = none
 	zoneReady       bool
 	prevZone        int
@@ -156,6 +163,51 @@ func (w *widget) notifyChanged() {
 	}
 	if w.settingsWin != nil {
 		w.settingsWin.invalidate()
+	}
+}
+
+func languageForPref(pref string, system Lang) Lang {
+	switch normalizeLanguage(pref) {
+	case "en":
+		return langEN
+	case "zh-Hans":
+		return langZH
+	default:
+		return resolveLang(string(system))
+	}
+}
+
+func (w *widget) setLanguagePref(pref string) {
+	pref = normalizeLanguage(pref)
+	if w.langPref == pref {
+		return
+	}
+	w.langPref = pref
+	w.lang = languageForPref(pref, w.systemLang)
+	w.rememberLook()
+	w.notifyChanged()
+	if w.tray != nil {
+		w.tray.relocalize()
+	}
+}
+
+func (w *widget) setStartAtLogin(on bool) {
+	if w.loginSet == nil {
+		return
+	}
+	w.loginErr = false
+	if err := w.loginSet(on); err != nil {
+		w.loginErr = true
+		w.notifyChanged()
+		return
+	}
+	w.startAtLogin = on
+	w.notifyChanged()
+}
+
+func (w *widget) refreshLoginState() {
+	if w.loginOpen != nil {
+		w.startAtLogin = w.loginOpen()
 	}
 }
 
@@ -272,7 +324,7 @@ func (w *widget) rememberLook() {
 	if w.saveLook != nil {
 		pins := make([]string, len(w.pinnedIDs()))
 		copy(pins, w.pinnedIDs())
-		w.saveLook(prefs{Face: w.face, Theme: w.theme, Hour12: w.hour12, Zone: w.place().ID, Pinned: pins})
+		w.saveLook(prefs{Face: w.face, Theme: w.theme, Hour12: w.hour12, Zone: w.place().ID, Pinned: pins, Language: w.langPref})
 	}
 }
 
@@ -1179,11 +1231,19 @@ func main() {
 		mygo.App.SetVersion(appVersion)
 	}
 	mygo.App.SetLanguages("en", "zh-Hans")
+	w.systemLang = resolveLang(mygo.App.Locale())
+	w.lang = w.systemLang
 	if *langFlag != "" {
 		w.lang = resolveLang(*langFlag)
-	} else {
-		w.lang = resolveLang(mygo.App.Locale())
 	}
+	if !mygo.App.RequestSingleInstanceLock() {
+		return
+	}
+	mygo.App.OnSecondInstance(func([]string, string) {
+		if w.present != nil {
+			w.present()
+		}
+	})
 	mygo.App.WhenReady(func() {
 		p := prefs{}
 		path := ""
@@ -1191,6 +1251,14 @@ func main() {
 			path = filepath.Join(dir, settingsFile)
 			p = loadPrefs(path)
 		}
+		w.langPref = normalizeLanguage(p.Language)
+		w.lang = languageForPref(w.langPref, w.systemLang)
+		if *langFlag != "" {
+			w.lang = resolveLang(*langFlag)
+		}
+		w.loginOpen = mygo.App.OpenAtLogin
+		w.loginSet = mygo.App.SetOpenAtLogin
+		w.startAtLogin = mygo.App.OpenAtLogin()
 		if *zone == "" && p.Zone != "" {
 			if idx, ok := clock.FindPlace(p.Zone); ok {
 				w.zone = idx
@@ -1333,6 +1401,11 @@ func wireWindow(w *widget, win *mygo.Window) {
 	w.closeWin = win.Close
 	w.pin = win.SetAlwaysOnTop
 	w.refresh = win.Invalidate
+	w.present = func() {
+		win.Show()
+		win.Restore()
+		win.Focus()
+	}
 }
 
 func fixedTime(hhmmss string, place clock.Place) (time.Time, error) {

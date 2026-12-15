@@ -33,3 +33,8 @@ jobs:
           CGO_ENABLED: "0"
           GOOS: darwin
           GOARCH: arm64
+      - name: Build Windows installer
+        run: go tool mygo build -platform windows/amd64 -skip-build-command -o build/ci .
+        env:
+          CGO_ENABLED: "0"
+          GLOBAL_CLOCK_SKIP_SIGN: "1"

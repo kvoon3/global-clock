@@ -63,6 +63,20 @@ func TestTrayMenuActionsAndLabels(t *testing.T) {
 	}
 }
 
+func TestTrayRelocalize(t *testing.T) {
+	w := &widget{pinned: true, lang: langEN}
+	tr := &trayController{w: w, actions: trayActions{}}
+	tr.buildMenu()
+	if tr.toggleItem.Label != "Show / Hide Clock" {
+		t.Fatalf("initial tray label = %q", tr.toggleItem.Label)
+	}
+	w.lang = langZH
+	tr.relocalize()
+	if tr.toggleItem.Label != "显示/隐藏时钟" || tr.checkItem.Label != "检查更新…" || tr.pinItem.Label != "窗口置顶" {
+		t.Errorf("relocalized tray labels = %q %q %q", tr.toggleItem.Label, tr.checkItem.Label, tr.pinItem.Label)
+	}
+}
+
 func TestTrayCheckItemShowsUpdate(t *testing.T) {
 	w := &widget{pinned: true, lang: langEN, updateAvailable: "0.3.0"}
 	tr := &trayController{w: w, actions: trayActions{}}
