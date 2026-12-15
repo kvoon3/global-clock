@@ -174,12 +174,12 @@ func (w *widget) scriptInk(dark bool) ui.Color {
 func (w *widget) openColorPicker() {
 	w.pickerColor = w.scriptInk(w.isDark())
 	w.pickerOpen = true
-	w.refreshDropdown()
+	w.refreshSettings()
 }
 
 func (w *widget) closeColorPicker() {
 	w.pickerOpen = false
-	w.refreshDropdown()
+	w.refreshSettings()
 }
 
 func (w *widget) startEyedropper() {
@@ -187,29 +187,25 @@ func (w *widget) startEyedropper() {
 	if sample == nil {
 		return
 	}
-	w.closeDropdown()
+	if w.settingsWin != nil {
+		w.settingsWin.hide()
+	}
 	go func() {
 		col, ok := sample()
 		w.runOnMain(func() {
 			w.pickerOpen = true
-			if !ok {
-				if w.menu == dropdownSettings {
-					w.refreshDropdown()
-				} else {
-					w.openSettingsMenu()
+			if ok {
+				w.pickerColor = col
+				w.scriptColor = formatScriptColor(col)
+				w.rememberLook()
+				if w.refresh != nil {
+					w.refresh()
 				}
-				return
 			}
-			w.pickerColor = col
-			w.scriptColor = formatScriptColor(col)
-			w.rememberLook()
-			if w.refresh != nil {
-				w.refresh()
-			}
-			if w.menu != dropdownSettings {
-				w.openSettingsMenu()
-			} else {
-				w.refreshDropdown()
+			if w.settingsWin != nil {
+				w.settingsWin.show()
+			} else if w.openSettings != nil {
+				w.openSettings()
 			}
 		})
 	}()

@@ -277,12 +277,10 @@ func TestBackgroundChooseAndRemoveFlow(t *testing.T) {
 	var pickedTitle string
 	var saved []prefs
 	refreshCalls := 0
-	host := &fakeDropdownHost{}
 	w := &widget{
 		pinned:   true,
 		face:     faceClassic,
 		lang:     langEN,
-		menuHost: host,
 		saveLook: func(p prefs) { saved = append(saved, p) },
 		refresh:  func() { refreshCalls++ },
 		backgroundPicker: func(title string) (string, error) {
@@ -295,11 +293,12 @@ func TestBackgroundChooseAndRemoveFlow(t *testing.T) {
 		fn()
 		close(done)
 	}
-	tt := dropdownPanelTester(t, w, dropdownSettings, now)
-	if err := tt.Click("Choose Image…"); err != nil {
+	st := newSettingsTester(t, w, now)
+	st.switchTab("Face")
+	if err := st.tt.Click("Choose Image…"); err != nil {
 		t.Fatalf("clicking Choose Image…: %v", err)
 	}
-	tt.Frame()
+	st.tt.Frame()
 	select {
 	case <-picked:
 	case <-time.After(2 * time.Second):
@@ -319,22 +318,22 @@ func TestBackgroundChooseAndRemoveFlow(t *testing.T) {
 	if len(saved) != 1 || saved[0].Background != imgPath {
 		t.Errorf("saved = %+v, want one record with background %q", saved, imgPath)
 	}
-	if refreshCalls == 0 || host.refreshes == 0 {
-		t.Errorf("after choose: refresh=%d host refreshes=%d, want both", refreshCalls, host.refreshes)
+	if refreshCalls == 0 {
+		t.Errorf("after choose: refresh=%d, want main window refreshed", refreshCalls)
 	}
 	img := renderWidgetImage(w, testSize, now)
 	if c := pixelAt(img, 160, 10); !isBackgroundGreen(c) {
 		t.Errorf("background pixel after choose = %v, want green", c)
 	}
-	fresh := dropdownPanelTester(t, w, dropdownSettings, now)
-	assertSettingsLabelsInside(t, fresh, []string{"Background", "sky.png", "Choose Image…", "Remove"}, 344, 460)
-	if _, ok := fresh.Find("No image"); ok {
+	st.frame()
+	assertSettingsLabelsInside(t, st.tt, []string{"Background", "sky.png", "Choose Image…", "Remove"}, settingsWindowW, settingsWindowMaxH)
+	if _, ok := st.tt.Find("No image"); ok {
 		t.Error("panel still shows No image after choosing an image")
 	}
-	if err := fresh.Click("Remove"); err != nil {
+	if err := st.tt.Click("Remove"); err != nil {
 		t.Fatalf("clicking Remove: %v", err)
 	}
-	fresh.Frame()
+	st.tt.Frame()
 	if w.backgroundPath != "" || w.background != nil || w.backgroundErr {
 		t.Errorf("after Remove: path=%q background=%v err=%v, want cleared", w.backgroundPath, w.background, w.backgroundErr)
 	}
@@ -344,10 +343,10 @@ func TestBackgroundChooseAndRemoveFlow(t *testing.T) {
 	if c := pixelAt(renderWidgetImage(w, testSize, now), 160, 10); c.A != 0 {
 		t.Errorf("background pixel after Remove = %v, want transparent", c)
 	}
-	cleared := dropdownPanelTester(t, w, dropdownSettings, now)
-	assertSettingsLabelsInside(t, cleared, []string{"Background", "No image", "Choose Image…"}, 344, 460)
+	st.frame()
+	assertSettingsLabelsInside(t, st.tt, []string{"Background", "No image", "Choose Image…"}, settingsWindowW, settingsWindowMaxH)
 	for _, label := range []string{"Remove", "sky.png"} {
-		if _, ok := cleared.Find(label); ok {
+		if _, ok := st.tt.Find(label); ok {
 			t.Errorf("panel shows %q after Remove", label)
 		}
 	}
@@ -399,12 +398,9 @@ func TestBackgroundErrorFitsSettingsPanel(t *testing.T) {
 	if !w.backgroundErr {
 		t.Fatal("backgroundErr is false after a failed background change")
 	}
-	width, height := w.dropdownPanelSize(dropdownSettings)
-	if width != 344 || height != 460 {
-		t.Fatalf("classic settings panel size = %dx%d, want 344x460", width, height)
-	}
-	tt := dropdownPanelTester(t, w, dropdownSettings, now)
-	assertSettingsLabelsInside(t, tt, []string{
+	st := newSettingsTester(t, w, now)
+	st.switchTab("Face")
+	assertSettingsLabelsInside(t, st.tt, []string{
 		"Background", "green.png", "Couldn't load that image.", "Choose Image…", "Remove",
-	}, float32(width), float32(height))
+	}, settingsWindowW, settingsWindowMaxH)
 }

@@ -280,7 +280,7 @@ func (u *appUpdater) finishCheck(up *mygo.Update, err error) {
 		} else if u.mainWin != nil {
 			u.mainWin.Update(func() {
 				u.main.updateAvailable = version
-				u.main.refreshDropdown()
+				u.main.refreshSettings()
 				if u.main.tray != nil {
 					u.main.tray.refresh()
 				}

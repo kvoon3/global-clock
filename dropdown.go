@@ -14,7 +14,6 @@ const (
 	dropdownNone dropdownKind = iota
 	dropdownPlace
 	dropdownFace
-	dropdownSettings
 )
 
 type dropdownHost interface {
@@ -29,17 +28,6 @@ func (w *widget) dropdownPanelSize(kind dropdownKind) (int, int) {
 		return 248, 340
 	case dropdownFace:
 		return 176, 122
-	case dropdownSettings:
-		if w.face == faceScript {
-			if w.pickerOpen {
-				return 344, 560
-			}
-			return 344, 820
-		}
-		if faceUsesHandFont(w.face) {
-			return 344, 700
-		}
-		return 344, 460
 	}
 	return 0, 0
 }
@@ -70,9 +58,6 @@ func (w *widget) closeDropdown() {
 	if w.menu == dropdownNone {
 		return
 	}
-	if w.menu == dropdownSettings {
-		w.pickerOpen = false
-	}
 	w.menu = dropdownNone
 	if w.menuHost != nil {
 		w.menuHost.Close()
@@ -85,9 +70,6 @@ func (w *widget) closeDropdown() {
 func (w *widget) dropdownDismissed(kind dropdownKind) {
 	if w.menu != kind {
 		return
-	}
-	if kind == dropdownSettings {
-		w.pickerOpen = false
 	}
 	w.menu = dropdownNone
 	if w.refresh != nil {
@@ -109,14 +91,12 @@ func (w *widget) dropdownView(kind dropdownKind) func(*ui.Context) {
 			w.placeMenuView(c)
 		case dropdownFace:
 			w.faceMenuView(c)
-		case dropdownSettings:
-			w.settingsMenuView(c)
 		}
 	}
 }
 
 func (w *widget) placeMenuView(c *ui.Context) {
-	root := ui.Column(c).Fill().Background(pillColor).Border(1, pillBorder).Radius(12).Padding(4)
+	root := ui.Column(c).Fill().Background(pillColor).Radius(12).Padding(4)
 	root.Children(func() {
 		pinnedSet := map[string]bool{}
 		var pinned, others []int
@@ -212,7 +192,7 @@ func (w *widget) placeMenuView(c *ui.Context) {
 }
 
 func (w *widget) faceMenuView(c *ui.Context) {
-	root := ui.Column(c).Fill().Background(pillColor).Border(1, pillBorder).Radius(12).Padding(4)
+	root := ui.Column(c).Fill().Background(pillColor).Radius(12).Padding(4)
 	root.Children(func() {
 		for i := 0; i < faceCount; i++ {
 			label := w.lang.faceLabel(i)
@@ -238,6 +218,7 @@ func (w *widget) faceMenuView(c *ui.Context) {
 			b.OnClick(func() {
 				w.face = i
 				w.rememberLook()
+				w.refreshSettings()
 				w.closeDropdown()
 			})
 		}
@@ -277,7 +258,7 @@ func (f *flyoutDropdowns) Open(kind dropdownKind, anchor ui.Rect) {
 		Width:     width,
 		Height:    height,
 		Focusable: true,
-		Shadow:    true,
+		Shadow:    false,
 		Content:   ui.View(f.w.dropdownView(kind)),
 	})
 	f.fly = fl
@@ -305,10 +286,6 @@ func (f *flyoutDropdowns) Close() {
 func (f *flyoutDropdowns) Refresh() {
 	if f.fly == nil {
 		return
-	}
-	width, height := f.w.dropdownPanelSize(f.kind)
-	if b := f.fly.Bounds(); b.Width != width || b.Height != height {
-		f.fly.SetSize(width, height)
 	}
 	if !f.fly.IsVisible() {
 		f.fly.Show()

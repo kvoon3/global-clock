@@ -1,14 +1,85 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"image"
 	"math"
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
+
+var errTestLogin = errors.New("startup entry unavailable")
+
+func defaultSettingsNow() time.Time {
+	return time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+}
+
+type settingsTester struct {
+	t      *testing.T
+	w      *widget
+	s      *settingsWindow
+	tt     *ui.Tester
+	width  int
+	height int
+}
+
+func settleSettings(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	for i := 0; i < 10 && tt.FramePending(); i++ {
+		tt.Advance(250 * time.Millisecond)
+		tt.Frame()
+	}
+	if tt.FramePending() {
+		t.Fatal("settings animation did not settle")
+	}
+}
+
+func newSettingsTesterAt(t *testing.T, w *widget, width, height int, now time.Time) *settingsTester {
+	t.Helper()
+	s := newSettingsWindow(w, nil)
+	w.settingsWin = s
+	tt := ui.NewTesterWith(s.view, width, height, ui.TesterOptions{Now: now})
+	tt.Frame()
+	settleSettings(t, tt)
+	return &settingsTester{t: t, w: w, s: s, tt: tt, width: width, height: height}
+}
+
+func newSettingsTester(t *testing.T, w *widget, times ...time.Time) *settingsTester {
+	now := defaultSettingsNow()
+	if len(times) > 0 && !times[0].IsZero() {
+		now = times[0]
+	}
+	return newSettingsTesterAt(t, w, settingsWindowW, settingsWindowMaxH, now)
+}
+
+func (st *settingsTester) frame() {
+	st.tt.Frame()
+}
+
+func (st *settingsTester) settle() {
+	settleSettings(st.t, st.tt)
+}
+
+func (st *settingsTester) click(label string) {
+	st.t.Helper()
+	if err := st.tt.Click(label); err != nil {
+		st.t.Fatalf("clicking %q: %v", label, err)
+	}
+	st.tt.Frame()
+}
+
+func (st *settingsTester) switchTab(label string) {
+	st.t.Helper()
+	if err := st.tt.Click(label); err != nil {
+		st.t.Fatalf("clicking tab %q: %v", label, err)
+	}
+	st.tt.Frame()
+	settleSettings(st.t, st.tt)
+}
 
 func assertSettingsLabelsInside(t *testing.T, tt *ui.Tester, labels []string, width, height float32) {
 	t.Helper()
@@ -24,26 +95,22 @@ func assertSettingsLabelsInside(t *testing.T, tt *ui.Tester, labels []string, wi
 	}
 }
 
-func TestSettingsPanelClassicFace(t *testing.T) {
-	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+func TestSettingsGeneralTab(t *testing.T) {
+	now := defaultSettingsNow()
 	var saved []prefs
-	updateCalls := 0
 	pinCh := make(chan bool, 4)
 	refreshCalls := 0
 	loginOn := false
 	var loginCalls []bool
 	loginFail := false
-	host := &fakeDropdownHost{}
 	w := &widget{
 		pinned:          defaultPinned,
 		face:            faceClassic,
 		lang:            langEN,
 		systemLang:      langEN,
 		updateAvailable: "0.3.0",
-		menuHost:        host,
 		saveLook:        func(p prefs) { saved = append(saved, p) },
 		pin:             func(v bool) { pinCh <- v },
-		checkUpdate:     func() { updateCalls++ },
 		refresh:         func() { refreshCalls++ },
 		loginOpen:       func() bool { return loginOn },
 		loginSet: func(v bool) error {
@@ -55,23 +122,18 @@ func TestSettingsPanelClassicFace(t *testing.T) {
 			return nil
 		},
 	}
-	width, height := w.dropdownPanelSize(dropdownSettings)
-	if width != 344 || height != 460 {
-		t.Fatalf("classic settings panel size = %dx%d, want 344x460", width, height)
-	}
-	tt := dropdownPanelTester(t, w, dropdownSettings, now)
+	st := newSettingsTester(t, w, now)
+	tt := st.tt
 	assertSettingsLabelsInside(t, tt, []string{
-		"Settings", "Appearance", "Theme", "System", "Light", "Dark",
+		"Settings", "General", "Face", "About", "Minimize", "Fullscreen", "Close",
+		"Appearance", "Theme", "System", "Light", "Dark",
 		"Language", "System language", "English", "简体中文",
-		"Background", "No image", "Choose Image…",
 		"Clock", "Time format", "24-hour", "12-hour", "Always on top",
 		"Always on top: On", "Start with Windows", "Start with Windows: Off",
-		"Updates", "Version " + currentAppVersion(), "Update available: v0.3.0",
-		"Check for Updates", "Open Releases",
-	}, float32(width), float32(height))
-	for _, label := range []string{"Remove", "Handwriting", "Text color"} {
+	}, settingsWindowW, settingsWindowMaxH)
+	for _, label := range []string{"Remove", "Handwriting", "Text color", "Background", "Updates", "Check for Updates"} {
 		if _, ok := tt.Find(label); ok {
-			t.Errorf("classic settings panel shows %q, want none", label)
+			t.Errorf("General tab shows %q, want that only on other tabs", label)
 		}
 	}
 	click := func(label string) {
@@ -138,8 +200,8 @@ func TestSettingsPanelClassicFace(t *testing.T) {
 			t.Error("pin callback got false after re-pin, want true")
 		}
 	case <-time.After(time.Second):
-		t.Error("pin callback was not called on re-pin")
-	}
+			t.Error("pin callback was not called on re-pin")
+		}
 	click("Start with Windows: Off")
 	if !w.startAtLogin || !loginOn || len(loginCalls) != 1 || !loginCalls[0] {
 		t.Errorf("startup toggle on: startAtLogin=%v loginOn=%v calls=%v", w.startAtLogin, loginOn, loginCalls)
@@ -174,6 +236,11 @@ func TestSettingsPanelClassicFace(t *testing.T) {
 	if _, ok := tt.Find("设置"); !ok {
 		t.Error("settings panel did not relocalize to Chinese")
 	}
+	for _, label := range []string{"通用", "表盘", "关于", "最小化", "全屏", "关闭"} {
+		if _, ok := tt.Find(label); !ok {
+			t.Errorf("Chinese settings panel missing %q", label)
+		}
+	}
 	click("跟随系统语言")
 	if w.lang != langEN || w.langPref != "" || saved[len(saved)-1].Language != "" {
 		t.Errorf("System language choice after Chinese: lang=%q pref=%q saved=%+v", w.lang, w.langPref, saved[len(saved)-1])
@@ -181,133 +248,13 @@ func TestSettingsPanelClassicFace(t *testing.T) {
 	if _, ok := tt.Find("Settings"); !ok {
 		t.Error("settings panel did not relocalize back to English")
 	}
-	click("Check for Updates")
-	if updateCalls != 1 {
-		t.Errorf("update callback calls = %d, want 1", updateCalls)
-	}
 	if refreshCalls == 0 {
 		t.Error("settings changes did not request a main window refresh")
 	}
-	if host.refreshes == 0 {
-		t.Error("settings changes did not refresh the open dropdown")
-	}
 }
 
-func TestSettingsPanelHandwritingFaces(t *testing.T) {
-	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
-	for _, tc := range []struct {
-		name   string
-		face   int
-		height int
-	}{
-		{"handwritten", faceHandwritten, 700},
-		{"script", faceScript, 820},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			host := &fakeDropdownHost{}
-			var saved []prefs
-			w := &widget{
-				pinned:   defaultPinned,
-				face:     tc.face,
-				lang:     langEN,
-				menuHost: host,
-				saveLook: func(p prefs) { saved = append(saved, p) },
-			}
-			width, height := w.dropdownPanelSize(dropdownSettings)
-			if width != 344 || height != tc.height {
-				t.Fatalf("%s settings panel size = %dx%d, want 344x%d", tc.name, width, height, tc.height)
-			}
-			tt := dropdownPanelTester(t, w, dropdownSettings, now)
-			labels := []string{
-				"Settings", "Appearance", "Theme", "System", "Light", "Dark",
-				"Handwriting", "Used by the handwritten faces.", "System script",
-				"Caveat", "Shadows Into Light", "Indie Flower", "Sacramento", "Dancing Script", "Pacifico",
-				"Background", "No image", "Choose Image…",
-				"Clock", "Time format", "24-hour", "12-hour", "Always on top",
-				"Updates", "Version " + currentAppVersion(), "You're up to date.",
-				"Check for Updates", "Open Releases",
-			}
-			if tc.face == faceScript {
-				labels = append(labels,
-					"Text color", "Black / White", "White", "Black", "Gray", "Red", "Orange", "Yellow",
-					"Green", "Teal", "Blue", "Purple", "Pink", "Custom…",
-				)
-			}
-			assertSettingsLabelsInside(t, tt, labels, float32(width), float32(height))
-			if _, ok := tt.Find("Remove"); ok {
-				t.Errorf("%s settings panel shows Remove without a background", tc.name)
-			}
-			if tc.face == faceHandwritten {
-				for _, label := range []string{"Text color", "Black / White", "Custom…"} {
-					if _, ok := tt.Find(label); ok {
-						t.Errorf("handwritten settings panel shows %q, want no text color section", label)
-					}
-				}
-			}
-			if err := tt.Click("Caveat"); err != nil {
-				t.Fatalf("clicking Caveat: %v", err)
-			}
-			tt.Frame()
-			if w.handFont != "caveat" {
-				t.Errorf("handFont = %q after Caveat, want caveat", w.handFont)
-			}
-			if len(saved) == 0 || saved[len(saved)-1].Font != "caveat" {
-				t.Errorf("saved = %+v, want font caveat", saved)
-			}
-			if host.refreshes == 0 {
-				t.Error("choosing a font did not refresh the open dropdown")
-			}
-			if err := tt.Click("System script"); err != nil {
-				t.Fatalf("clicking System script: %v", err)
-			}
-			tt.Frame()
-			if w.handFont != "" {
-				t.Errorf("handFont = %q after System script, want empty", w.handFont)
-			}
-			if saved[len(saved)-1].Font != "" {
-				t.Errorf("saved font = %q after System script, want empty", saved[len(saved)-1].Font)
-			}
-			if err := tt.Click("Dark"); err != nil {
-				t.Fatalf("clicking Dark: %v", err)
-			}
-			tt.Frame()
-			if w.theme != "dark" {
-				t.Errorf("theme = %q after Dark, want dark", w.theme)
-			}
-		})
-	}
-}
-
-func TestSettingsPanelHidesHandwritingOnOtherFaces(t *testing.T) {
-	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
-	for _, face := range []int{faceClassic, faceFlip} {
-		w := &widget{pinned: defaultPinned, face: face, lang: langEN}
-		width, height := w.dropdownPanelSize(dropdownSettings)
-		if width != 344 || height != 460 {
-			t.Errorf("face %d settings panel size = %dx%d, want 344x460", face, width, height)
-		}
-		tt := dropdownPanelTester(t, w, dropdownSettings, now)
-		for _, label := range []string{"Handwriting", "System script", "Caveat", "Shadows Into Light", "Indie Flower", "Sacramento", "Dancing Script", "Pacifico", "Text color", "Black / White", "Custom…"} {
-			if _, ok := tt.Find(label); ok {
-				t.Errorf("face %d settings panel shows %q", face, label)
-			}
-		}
-		for _, label := range []string{"Background", "No image", "Choose Image…"} {
-			if _, ok := tt.Find(label); !ok {
-				t.Errorf("face %d settings panel missing %q", face, label)
-			}
-		}
-		if _, ok := tt.Find("Remove"); ok {
-			t.Errorf("face %d settings panel shows Remove without a background", face)
-		}
-		if _, ok := tt.Find("Clock"); !ok {
-			t.Errorf("face %d settings panel missing Clock section", face)
-		}
-	}
-}
-
-func TestSettingsPanelChinese(t *testing.T) {
-	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+func TestSettingsChineseTabs(t *testing.T) {
+	now := defaultSettingsNow()
 	w := &widget{
 		pinned:          defaultPinned,
 		face:            faceHandwritten,
@@ -315,68 +262,163 @@ func TestSettingsPanelChinese(t *testing.T) {
 		updateAvailable: "0.3.0",
 		checkUpdate:     func() {},
 	}
-	width, height := w.dropdownPanelSize(dropdownSettings)
-	if width != 344 || height != 700 {
-		t.Fatalf("Chinese handwritten settings panel size = %dx%d, want 344x700", width, height)
-	}
-	tt := dropdownPanelTester(t, w, dropdownSettings, now)
-	assertSettingsLabelsInside(t, tt, []string{
-		"设置", "外观", "主题", "跟随系统", "浅色", "深色",
+	st := newSettingsTester(t, w, now)
+	assertSettingsLabelsInside(t, st.tt, []string{
+		"设置", "通用", "表盘", "关于", "最小化", "全屏", "关闭",
+		"外观", "主题", "跟随系统", "浅色", "深色",
 		"语言", "跟随系统语言", "English", "简体中文",
-		"手写字体", "用于手写表盘和手写文字。", "系统手写", "Caveat", "Pacifico",
-		"背景图片", "未设置", "选择图片…",
 		"时钟", "时间格式", "24 小时制", "12 小时制", "窗口置顶", "窗口置顶：开",
 		"随 Windows 启动", "随 Windows 启动：关",
-		"更新", "版本 " + currentAppVersion(), "有可用更新：v0.3.0",
-		"检查更新", "打开发布页",
-	}, float32(width), float32(height))
-	if err := tt.Click("深色"); err != nil {
-		t.Fatalf("clicking 深色: %v", err)
-	}
-	tt.Frame()
+	}, settingsWindowW, settingsWindowMaxH)
+	st.click("深色")
 	if w.theme != "dark" {
 		t.Errorf("theme = %q, want dark after Chinese 深色", w.theme)
 	}
-	if err := tt.Click("Caveat"); err != nil {
-		t.Fatalf("clicking Caveat: %v", err)
-	}
-	tt.Frame()
+	st.switchTab("表盘")
+	assertSettingsLabelsInside(t, st.tt, []string{
+		"手写字体", "用于手写表盘和手写文字。", "系统手写", "Caveat", "Pacifico",
+		"背景图片", "未设置", "选择图片…",
+	}, settingsWindowW, settingsWindowMaxH)
+	st.click("Caveat")
 	if w.handFont != "caveat" {
 		t.Errorf("handFont = %q, want caveat after Chinese Caveat", w.handFont)
 	}
+	st.switchTab("关于")
+	assertSettingsLabelsInside(t, st.tt, []string{
+		"更新", "版本 " + currentAppVersion(), "有可用更新：v0.3.0",
+		"启动后自动检查，之后每天检查一次。", "检查更新", "打开发布页",
+	}, settingsWindowW, settingsWindowMaxH)
 	zw := &widget{pinned: defaultPinned, face: faceScript, lang: langZH}
-	zwidth, zheight := zw.dropdownPanelSize(dropdownSettings)
-	if zwidth != 344 || zheight != 820 {
-		t.Fatalf("Chinese script settings panel size = %dx%d, want 344x820", zwidth, zheight)
-	}
-	ztt := dropdownPanelTester(t, zw, dropdownSettings, now)
-	assertSettingsLabelsInside(t, ztt, []string{
+	zst := newSettingsTester(t, zw, now)
+	zst.switchTab("表盘")
+	assertSettingsLabelsInside(t, zst.tt, []string{
 		"文字颜色", "黑白", "白色", "黑色", "灰色", "红色", "橙色", "黄色", "绿色", "青色", "蓝色", "紫色", "粉色", "自定义…",
 		"背景图片", "未设置", "选择图片…",
-	}, float32(zwidth), float32(zheight))
-	if err := ztt.Click("自定义…"); err != nil {
-		t.Fatalf("clicking 自定义…: %v", err)
-	}
-	ztt.Frame()
-	pwidth, pheight := zw.dropdownPanelSize(dropdownSettings)
-	if pwidth != 344 || pheight != 560 {
-		t.Fatalf("Chinese script picker size = %dx%d, want 344x560", pwidth, pheight)
-	}
-	ptt := dropdownPanelTester(t, zw, dropdownSettings, now)
-	assertSettingsLabelsInside(t, ptt, []string{"返回", "完成", "从屏幕吸色", "文字颜色"}, float32(pwidth), float32(pheight))
+	}, settingsWindowW, settingsWindowMaxH)
+	zst.click("自定义…")
+	assertSettingsLabelsInside(t, zst.tt, []string{"返回", "完成", "从屏幕吸色", "文字颜色"}, settingsWindowW, settingsWindowMaxH)
 	for _, label := range []string{"背景图片", "未设置", "选择图片…"} {
-		if _, ok := ptt.Find(label); ok {
+		if _, ok := zst.tt.Find(label); ok {
 			t.Errorf("Chinese picker view shows background label %q", label)
 		}
 	}
 }
 
-func TestSettingsPanelUpToDateStatus(t *testing.T) {
-	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
-	w := &widget{pinned: defaultPinned, face: faceClassic, lang: langEN}
-	tt := dropdownPanelTester(t, w, dropdownSettings, now)
-	if _, ok := tt.Find("You're up to date."); !ok {
-		t.Error("up-to-date status not shown when no update is available")
+func TestSettingsFaceHandwritingFaces(t *testing.T) {
+	now := defaultSettingsNow()
+	for _, tc := range []struct {
+		name string
+		face int
+	}{
+		{"handwritten", faceHandwritten},
+		{"script", faceScript},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var saved []prefs
+			w := &widget{
+				pinned:   defaultPinned,
+				face:     tc.face,
+				lang:     langEN,
+				saveLook: func(p prefs) { saved = append(saved, p) },
+			}
+			st := newSettingsTester(t, w, now)
+			st.switchTab("Face")
+			labels := []string{
+				"Settings", "General", "Face", "About",
+				"Handwriting", "Used by the handwritten faces.", "System script",
+				"Caveat", "Shadows Into Light", "Indie Flower", "Sacramento", "Dancing Script", "Pacifico",
+				"Background", "No image", "Choose Image…",
+			}
+			if tc.face == faceScript {
+				labels = append(labels,
+					"Text color", "Black / White", "White", "Black", "Gray", "Red", "Orange", "Yellow",
+					"Green", "Teal", "Blue", "Purple", "Pink", "Custom…",
+				)
+			}
+			assertSettingsLabelsInside(t, st.tt, labels, settingsWindowW, settingsWindowMaxH)
+			if _, ok := st.tt.Find("Remove"); ok {
+				t.Errorf("%s settings panel shows Remove without a background", tc.name)
+			}
+			if tc.face == faceHandwritten {
+				for _, label := range []string{"Text color", "Black / White", "Custom…"} {
+					if _, ok := st.tt.Find(label); ok {
+						t.Errorf("handwritten settings panel shows %q, want no text color section", label)
+					}
+				}
+			}
+			st.click("Caveat")
+			if w.handFont != "caveat" {
+				t.Errorf("handFont = %q after Caveat, want caveat", w.handFont)
+			}
+			if len(saved) == 0 || saved[len(saved)-1].Font != "caveat" {
+				t.Errorf("saved = %+v, want font caveat", saved)
+			}
+			st.click("System script")
+			if w.handFont != "" {
+				t.Errorf("handFont = %q after System script, want empty", w.handFont)
+			}
+			if saved[len(saved)-1].Font != "" {
+				t.Errorf("saved font = %q after System script, want empty", saved[len(saved)-1].Font)
+			}
+			st.switchTab("General")
+			st.click("Dark")
+			if w.theme != "dark" {
+				t.Errorf("theme = %q after Dark, want dark", w.theme)
+			}
+		})
+	}
+}
+
+func TestSettingsFaceHidesHandwritingOnOtherFaces(t *testing.T) {
+	now := defaultSettingsNow()
+	for _, face := range []int{faceClassic, faceFlip} {
+		w := &widget{pinned: defaultPinned, face: face, lang: langEN}
+		st := newSettingsTester(t, w, now)
+		st.switchTab("Face")
+		for _, label := range []string{"Handwriting", "System script", "Caveat", "Shadows Into Light", "Indie Flower", "Sacramento", "Dancing Script", "Pacifico", "Text color", "Black / White", "Custom…", "Clock"} {
+			if _, ok := st.tt.Find(label); ok {
+				t.Errorf("face %d Face tab shows %q", face, label)
+			}
+		}
+		for _, label := range []string{"Background", "No image", "Choose Image…"} {
+			if _, ok := st.tt.Find(label); !ok {
+				t.Errorf("face %d Face tab missing %q", face, label)
+			}
+		}
+		if _, ok := st.tt.Find("Remove"); ok {
+			t.Errorf("face %d Face tab shows Remove without a background", face)
+		}
+	}
+}
+
+func TestSettingsAboutTab(t *testing.T) {
+	now := defaultSettingsNow()
+	updateCalls := 0
+	w := &widget{pinned: defaultPinned, face: faceClassic, lang: langEN, checkUpdate: func() { updateCalls++ }}
+	st := newSettingsTester(t, w, now)
+	st.switchTab("About")
+	assertSettingsLabelsInside(t, st.tt, []string{
+		"Settings", "General", "Face", "About",
+		"Updates", "Version " + currentAppVersion(), "You're up to date.",
+		"Checks automatically after launch and once a day.",
+		"Check for Updates", "Open Releases",
+	}, settingsWindowW, settingsWindowMaxH)
+	for _, label := range []string{"Appearance", "Background", "No image", "Handwriting"} {
+		if _, ok := st.tt.Find(label); ok {
+			t.Errorf("About tab shows %q, want that only on other tabs", label)
+		}
+	}
+	st.click("Check for Updates")
+	if updateCalls != 1 {
+		t.Errorf("update callback calls = %d, want 1", updateCalls)
+	}
+	w.updateAvailable = "0.3.0"
+	st.frame()
+	if _, ok := st.tt.Find("Update available: v0.3.0"); !ok {
+		t.Error("About tab does not show update available status")
+	}
+	if _, ok := st.tt.Find("You're up to date."); ok {
+		t.Error("About tab still shows up to date when an update is available")
 	}
 }
 
@@ -399,40 +441,52 @@ func brightRingPixels(img image.Image, r ui.Rect) int {
 	return n
 }
 
-func TestSettingsPanelScriptColorPalette(t *testing.T) {
-	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
-	host := &fakeDropdownHost{}
+func TestSettingsScriptColorPalette(t *testing.T) {
+	now := defaultSettingsNow()
 	var saved []prefs
 	refreshCalls := 0
 	w := &widget{
 		pinned:   defaultPinned,
 		face:     faceScript,
 		lang:     langEN,
-		menuHost: host,
 		saveLook: func(p prefs) { saved = append(saved, p) },
 		refresh:  func() { refreshCalls++ },
 	}
-	width, height := w.dropdownPanelSize(dropdownSettings)
-	if width != 344 || height != 820 {
-		t.Fatalf("script settings panel size = %dx%d, want 344x820", width, height)
-	}
-	tt := dropdownPanelTester(t, w, dropdownSettings, now)
+	st := newSettingsTester(t, w, now)
+	st.switchTab("Face")
+	tt := st.tt
 	assertSettingsLabelsInside(t, tt, []string{
-		"Settings", "Appearance", "Theme", "Handwriting", "Handwriting",
-		"Text color", "Black / White", "White", "Black", "Gray", "Red", "Orange", "Yellow",
+		"Settings", "General", "Face", "About",
+		"Handwriting", "Text color", "Black / White", "White", "Black", "Gray", "Red", "Orange", "Yellow",
 		"Green", "Teal", "Blue", "Purple", "Pink", "Custom…",
 		"Background", "No image", "Choose Image…",
-		"Clock", "Updates", "Check for Updates", "Open Releases",
-	}, float32(width), float32(height))
+	}, settingsWindowW, settingsWindowMaxH)
 	if _, ok := tt.Find("Remove"); ok {
 		t.Error("script settings panel shows Remove without a background")
 	}
 	handwriting, okH := tt.Find("Handwriting")
 	textColor, okT := tt.Find("Text color")
 	background, okB := tt.Find("Background")
-	clock, okC := tt.Find("Clock")
-	if !okH || !okT || !okB || !okC || !(handwriting.Y < textColor.Y && textColor.Y < background.Y && background.Y < clock.Y) {
-		t.Errorf("section order: Handwriting %v, Text color %v, Background %v, Clock %v", handwriting.Y, textColor.Y, background.Y, clock.Y)
+	if !okH || !okT || !okB || !(handwriting.Y < textColor.Y && textColor.Y < background.Y) {
+		t.Errorf("section order: Handwriting %v, Text color %v, Background %v", handwriting.Y, textColor.Y, background.Y)
+	}
+	var rowY float64
+	firstRow := true
+	for _, opt := range scriptColorOptions {
+		label := w.lang.tr(opt.LabelKey)
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("palette dot %q not found", label)
+		}
+		if r.X < settingsPad+14-1 || r.X+r.W > settingsWindowW-settingsPad-14+1 {
+			t.Errorf("palette dot %q spans x %.1f..%.1f outside card content", label, r.X, r.X+r.W)
+		}
+		y := float64(r.Y)
+		if firstRow {
+			rowY, firstRow = y, false
+		} else if math.Abs(y-rowY) > 1 {
+			t.Errorf("palette dot %q at y %.1f, want single row at %.1f", label, y, rowY)
+		}
 	}
 	redRect, ok := tt.Find("Red")
 	if !ok {
@@ -453,9 +507,6 @@ func TestSettingsPanelScriptColorPalette(t *testing.T) {
 	if len(saved) == 0 || saved[len(saved)-1].ScriptColor != "#ef4444" {
 		t.Errorf("saved = %+v, want script color #ef4444", saved)
 	}
-	if host.refreshes == 0 {
-		t.Error("choosing a color did not refresh the open dropdown")
-	}
 	if refreshCalls == 0 {
 		t.Error("choosing a color did not refresh the main window")
 	}
@@ -475,38 +526,30 @@ func TestSettingsPanelScriptColorPalette(t *testing.T) {
 	if n := brightRingPixels(tt.Image(), redRect); n != 0 {
 		t.Errorf("Red dot still has %d ring pixels after choosing Black / White", n)
 	}
-	beforeOpenRefreshes := host.refreshes
 	click("Custom…")
 	if !w.pickerOpen {
 		t.Fatal("Custom… did not open the color picker")
 	}
-	if pw, ph := w.dropdownPanelSize(dropdownSettings); pw != 344 || ph != 560 {
-		t.Fatalf("picker panel size = %dx%d, want 344x560", pw, ph)
-	}
 	if w.pickerColor != handwrittenPalette(false).hand {
 		t.Errorf("picker initial color = %v, want default light ink %v", w.pickerColor, handwrittenPalette(false).hand)
 	}
-	if host.refreshes <= beforeOpenRefreshes {
-		t.Error("opening the picker did not refresh the dropdown host")
-	}
-	ptt := dropdownPanelTester(t, w, dropdownSettings, now)
-	assertSettingsLabelsInside(t, ptt, []string{
+	tt.Frame()
+	assertSettingsLabelsInside(t, tt, []string{
 		"Back", "Text color", "Done", "Pick from Screen",
 		"Saturation and brightness", "Hue", "Opacity", "Hex", "Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Purple", "Pink", "Gray", "Black",
-	}, 344, 560)
+	}, settingsWindowW, settingsWindowMaxH)
 	for _, label := range []string{"Black / White", "Custom…", "Background", "No image", "Choose Image…"} {
-		if _, ok := ptt.Find(label); ok {
+		if _, ok := tt.Find(label); ok {
 			t.Errorf("picker view still shows palette label %q", label)
 		}
 	}
-	if _, ok := ptt.Find("#2f2b25"); !ok {
+	if _, ok := tt.Find("#2f2b25"); !ok {
 		t.Error("picker view does not show the initial hex color #2f2b25")
 	}
-	beforePickerRefreshes := host.refreshes
-	if err := ptt.Click("Red"); err != nil {
+	if err := tt.Click("Red"); err != nil {
 		t.Fatalf("clicking picker swatch Red: %v", err)
 	}
-	ptt.Frame()
+	tt.Frame()
 	if w.pickerColor != ui.Hex("#ef4444") {
 		t.Errorf("pickerColor = %v after Red swatch, want #ef4444", w.pickerColor)
 	}
@@ -516,64 +559,82 @@ func TestSettingsPanelScriptColorPalette(t *testing.T) {
 	if saved[len(saved)-1].ScriptColor != "#ef4444" {
 		t.Errorf("saved script color = %q after picker Red swatch, want #ef4444", saved[len(saved)-1].ScriptColor)
 	}
-	if host.refreshes <= beforePickerRefreshes {
-		t.Error("picker color change did not refresh the dropdown host")
-	}
-	if _, ok := ptt.Find("#ef4444"); !ok {
+	if _, ok := tt.Find("#ef4444"); !ok {
 		t.Error("picker view does not show updated hex #ef4444")
 	}
-	if err := ptt.Click("Done"); err != nil {
+	if err := tt.Click("Done"); err != nil {
 		t.Fatalf("clicking Done: %v", err)
 	}
-	ptt.Frame()
+	tt.Frame()
 	if w.pickerOpen {
 		t.Error("Done did not close the color picker view")
 	}
-	if pw, ph := w.dropdownPanelSize(dropdownSettings); pw != 344 || ph != 820 {
-		t.Fatalf("panel size after Done = %dx%d, want 344x820", pw, ph)
-	}
-	backTT := dropdownPanelTester(t, w, dropdownSettings, now)
-	if _, ok := backTT.Find("Back"); ok {
+	if _, ok := tt.Find("Back"); ok {
 		t.Error("palette view still shows Back after Done")
 	}
-	redRect, ok = backTT.Find("Red")
+	redRect, ok = tt.Find("Red")
 	if !ok {
 		t.Fatal("Red dot not found after Done")
 	}
-	if n := brightRingPixels(backTT.Image(), redRect); n < 8 {
+	if n := brightRingPixels(tt.Image(), redRect); n < 8 {
 		t.Errorf("selected Red dot ring pixels = %d after Done, want selection preserved", n)
 	}
-	beforeBackRefreshes := host.refreshes
-	if err := backTT.Click("Custom…"); err != nil {
-		t.Fatalf("clicking Custom… again: %v", err)
-	}
-	backTT.Frame()
+	click("Custom…")
 	if !w.pickerOpen {
 		t.Fatal("second Custom… did not open the picker")
 	}
-	picker2 := dropdownPanelTester(t, w, dropdownSettings, now)
-	if err := picker2.Click("Back"); err != nil {
+	tt.Frame()
+	if err := tt.Click("Back"); err != nil {
 		t.Fatalf("clicking Back: %v", err)
 	}
-	picker2.Frame()
+	tt.Frame()
 	if w.pickerOpen {
 		t.Error("Back did not close the color picker view")
 	}
-	if pw, ph := w.dropdownPanelSize(dropdownSettings); pw != 344 || ph != 820 {
-		t.Fatalf("panel size after Back = %dx%d, want 344x820", pw, ph)
+	redRect, ok = tt.Find("Red")
+	if !ok {
+		t.Fatal("Red dot not found after Back")
 	}
-	if host.refreshes <= beforeBackRefreshes {
-		t.Error("Back did not refresh the dropdown host")
+	if n := brightRingPixels(tt.Image(), redRect); n < 8 {
+		t.Errorf("selected Red dot ring pixels = %d after Back, want selection preserved", n)
 	}
 }
 
-func TestSettingsPanelScriptColorEyedropper(t *testing.T) {
+func TestSettingsPickerHiddenOnOtherTabs(t *testing.T) {
+	now := defaultSettingsNow()
+	w := &widget{pinned: defaultPinned, face: faceScript, lang: langEN}
+	st := newSettingsTester(t, w, now)
+	st.switchTab("Face")
+	st.click("Custom…")
+	if !w.pickerOpen {
+		t.Fatal("Custom… did not open the picker")
+	}
+	st.frame()
+	if _, ok := st.tt.Find("Pick from Screen"); !ok {
+		t.Fatal("picker not shown on Face tab")
+	}
+	st.switchTab("General")
+	if _, ok := st.tt.Find("Pick from Screen"); ok {
+		t.Error("picker still shown on General tab")
+	}
+	if _, ok := st.tt.Find("Appearance"); !ok {
+		t.Error("General tab content missing while picker open")
+	}
+	if !w.pickerOpen {
+		t.Error("switching tabs cleared pickerOpen")
+	}
+	st.switchTab("Face")
+	if _, ok := st.tt.Find("Pick from Screen"); !ok {
+		t.Error("picker did not return when switching back to Face tab")
+	}
+}
+
+func TestSettingsScriptColorEyedropper(t *testing.T) {
 	if !screenColorSupported {
 		t.Skip("screen eyedropper requires Windows")
 	}
-	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	now := defaultSettingsNow()
 	t.Run("picks screen color", func(t *testing.T) {
-		host := &fakeDropdownHost{}
 		var saved []prefs
 		refreshCalls := 0
 		sampled := make(chan struct{})
@@ -583,7 +644,6 @@ func TestSettingsPanelScriptColorEyedropper(t *testing.T) {
 			pinned:   defaultPinned,
 			face:     faceScript,
 			lang:     langEN,
-			menuHost: host,
 			saveLook: func(p prefs) { saved = append(saved, p) },
 			refresh:  func() { refreshCalls++ },
 		}
@@ -596,31 +656,31 @@ func TestSettingsPanelScriptColorEyedropper(t *testing.T) {
 			fn()
 			close(done)
 		}
-		w.openDropdown(dropdownSettings, ui.Rect{X: 10, Y: 10, W: 24, H: 24})
-		tt := dropdownPanelTester(t, w, dropdownSettings, now)
-		if err := tt.Click("Custom…"); err != nil {
-			t.Fatalf("clicking Custom…: %v", err)
-		}
-		tt.Frame()
-		picker := dropdownPanelTester(t, w, dropdownSettings, now)
+		st := newSettingsTester(t, w, now)
+		st.switchTab("Face")
+		st.click("Custom…")
+		st.frame()
 		beforeRefreshCalls := refreshCalls
-		if err := picker.Click("Pick from Screen"); err != nil {
+		if err := st.tt.Click("Pick from Screen"); err != nil {
 			t.Fatalf("clicking Pick from Screen: %v", err)
 		}
-		picker.Frame()
+		st.frame()
 		select {
 		case <-sampled:
 		case <-time.After(2 * time.Second):
 			t.Fatal("sampleColor was not called")
 		}
-		if w.menu != dropdownNone || host.closes != 1 {
-			t.Errorf("before sampling menu=%d closes=%d, want dropdown closed first", w.menu, host.closes)
+		if !st.s.hidden {
+			t.Error("settings window was not hidden while sampling the screen")
 		}
 		close(release)
 		select {
 		case <-done:
 		case <-time.After(2 * time.Second):
 			t.Fatal("eyedropper did not post back to the main thread")
+		}
+		if st.s.hidden {
+			t.Error("settings window stayed hidden after eyedropper")
 		}
 		if w.scriptColor != "#00ff00" {
 			t.Errorf("scriptColor = %q after eyedropper, want #00ff00", w.scriptColor)
@@ -631,26 +691,16 @@ func TestSettingsPanelScriptColorEyedropper(t *testing.T) {
 		if !w.pickerOpen {
 			t.Error("eyedropper did not keep the picker view open")
 		}
-		if w.menu != dropdownSettings {
-			t.Errorf("menu = %d after eyedropper, want settings reopen", w.menu)
-		}
-		if len(host.opens) != 2 || host.opens[1].kind != dropdownSettings {
-			t.Errorf("host opens = %+v, want settings reopened after eyedropper", host.opens)
-		}
 		if w.pickerColor != ui.RGB(0, 255, 0) {
 			t.Errorf("pickerColor = %v after eyedropper, want sample color", w.pickerColor)
 		}
 		if refreshCalls <= beforeRefreshCalls {
 			t.Error("eyedropper did not refresh the main window")
 		}
-		fresh := dropdownPanelTester(t, w, dropdownSettings, now)
-		if pw, ph := w.dropdownPanelSize(dropdownSettings); pw != 344 || ph != 560 {
-			t.Errorf("reopened panel size = %dx%d, want 344x560", pw, ph)
-		}
-		assertSettingsLabelsInside(t, fresh, []string{"Back", "Done", "Pick from Screen", "Text color", "#00ff00"}, 344, 560)
+		st.frame()
+		assertSettingsLabelsInside(t, st.tt, []string{"Back", "Done", "Pick from Screen", "Text color", "#00ff00"}, settingsWindowW, settingsWindowMaxH)
 	})
 	t.Run("cancel keeps previous color", func(t *testing.T) {
-		host := &fakeDropdownHost{}
 		var saved []prefs
 		sampled := make(chan struct{})
 		release := make(chan struct{})
@@ -660,7 +710,6 @@ func TestSettingsPanelScriptColorEyedropper(t *testing.T) {
 			face:        faceScript,
 			lang:        langEN,
 			scriptColor: "#ef4444",
-			menuHost:    host,
 			saveLook:    func(p prefs) { saved = append(saved, p) },
 		}
 		w.sampleColor = func() (ui.Color, bool) {
@@ -672,29 +721,33 @@ func TestSettingsPanelScriptColorEyedropper(t *testing.T) {
 			fn()
 			close(done)
 		}
-		w.openDropdown(dropdownSettings, ui.Rect{X: 10, Y: 10, W: 24, H: 24})
+		st := newSettingsTester(t, w, now)
+		st.switchTab("Face")
 		w.openColorPicker()
+		st.frame()
 		if w.pickerColor != ui.Hex("#ef4444") {
 			t.Fatalf("pickerColor = %v, want preset red", w.pickerColor)
 		}
-		picker := dropdownPanelTester(t, w, dropdownSettings, now)
-		if err := picker.Click("Pick from Screen"); err != nil {
+		if err := st.tt.Click("Pick from Screen"); err != nil {
 			t.Fatalf("clicking Pick from Screen: %v", err)
 		}
-		picker.Frame()
+		st.frame()
 		select {
 		case <-sampled:
 		case <-time.After(2 * time.Second):
 			t.Fatal("sampleColor was not called")
 		}
-		if w.menu != dropdownNone || host.closes != 1 {
-			t.Errorf("before sampling menu=%d closes=%d, want dropdown closed first", w.menu, host.closes)
+		if !st.s.hidden {
+			t.Error("settings window was not hidden while sampling the screen")
 		}
 		close(release)
 		select {
 		case <-done:
 		case <-time.After(2 * time.Second):
 			t.Fatal("eyedropper cancel did not post back to the main thread")
+		}
+		if st.s.hidden {
+			t.Error("settings window stayed hidden after canceled eyedropper")
 		}
 		if w.scriptColor != "#ef4444" {
 			t.Errorf("scriptColor = %q after canceled eyedropper, want #ef4444", w.scriptColor)
@@ -708,42 +761,280 @@ func TestSettingsPanelScriptColorEyedropper(t *testing.T) {
 		if w.pickerColor != ui.Hex("#ef4444") {
 			t.Errorf("pickerColor = %v after cancel, want #ef4444", w.pickerColor)
 		}
-		if w.menu != dropdownSettings {
-			t.Errorf("menu = %d after cancel, want settings reopened", w.menu)
-		}
-		if len(host.opens) != 2 || host.opens[1].kind != dropdownSettings {
-			t.Errorf("host opens = %+v, want settings reopened after cancel", host.opens)
-		}
-		fresh := dropdownPanelTester(t, w, dropdownSettings, now)
-		if pw, ph := w.dropdownPanelSize(dropdownSettings); pw != 344 || ph != 560 {
-			t.Errorf("reopened panel size = %dx%d, want 344x560", pw, ph)
-		}
-		assertSettingsLabelsInside(t, fresh, []string{"Back", "Done", "Pick from Screen", "#ef4444"}, 344, 560)
-		if _, ok := fresh.Find("Black / White"); ok {
+		st.frame()
+		assertSettingsLabelsInside(t, st.tt, []string{"Back", "Done", "Pick from Screen", "#ef4444"}, settingsWindowW, settingsWindowMaxH)
+		if _, ok := st.tt.Find("Black / White"); ok {
 			t.Error("canceled eyedropper reopened the palette view instead of the picker")
+		}
+	})
+	t.Run("opens settings when no window exists", func(t *testing.T) {
+		done := make(chan struct{})
+		opened := 0
+		w := &widget{pinned: defaultPinned, face: faceScript, lang: langEN}
+		w.sampleColor = func() (ui.Color, bool) { return ui.Color{}, false }
+		w.onMain = func(fn func()) {
+			fn()
+			close(done)
+		}
+		w.openSettings = func() { opened++ }
+		w.startEyedropper()
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			t.Fatal("eyedropper did not post back to the main thread")
+		}
+		if opened != 1 {
+			t.Errorf("openSettings calls = %d, want 1", opened)
+		}
+		if !w.pickerOpen {
+			t.Error("eyedropper did not open the picker view")
 		}
 	})
 }
 
-func TestClosingSettingsResetsColorPicker(t *testing.T) {
-	host := &fakeDropdownHost{}
-	w := &widget{face: faceScript, pickerOpen: true, menu: dropdownSettings, menuHost: host}
-	w.closeDropdown()
-	if w.pickerOpen {
-		t.Error("closeDropdown left pickerOpen true")
+func TestSettingsWindowControls(t *testing.T) {
+	now := defaultSettingsNow()
+	w := &widget{pinned: defaultPinned, face: faceClassic, lang: langEN}
+	st := newSettingsTester(t, w, now)
+	for _, label := range []string{"Minimize", "Fullscreen", "Close"} {
+		if _, ok := st.tt.Find(label); !ok {
+			t.Errorf("window control %q not found", label)
+		}
 	}
-	if host.closes != 1 {
-		t.Errorf("host closes = %d after closeDropdown, want 1", host.closes)
+	closeRect, _ := st.tt.Find("Close")
+	if closeRect.X+closeRect.W > settingsWindowW || closeRect.Y+closeRect.H > settingsWindowMaxH {
+		t.Errorf("close button outside window: %+v", closeRect)
 	}
-	w.menu = dropdownSettings
+	st.tt.Move(230, 340)
+	st.tt.Frame()
+	beforeIcon := snapshotRGBA(st.tt.Image())
+	if err := st.tt.Click("Fullscreen"); err != nil {
+		t.Fatalf("clicking Fullscreen: %v", err)
+	}
+	st.tt.Frame()
+	if !st.s.full {
+		t.Fatal("Fullscreen click did not set s.full")
+	}
+	if _, ok := st.tt.Find("Exit fullscreen"); !ok {
+		t.Error("fullscreen button did not relabel to Exit fullscreen")
+	}
+	if _, ok := st.tt.Find("Fullscreen"); ok {
+		t.Error("fullscreen label still shown after entering fullscreen")
+	}
+	fullRect, _ := st.tt.Find("Exit fullscreen")
+	changed := false
+	img := st.tt.Image()
+	for y := int(fullRect.Y); y < int(fullRect.Y+fullRect.H) && !changed; y++ {
+		for x := int(fullRect.X); x < int(fullRect.X+fullRect.W); x++ {
+			if pixelAt(beforeIcon, x, y) != pixelAt(img, x, y) {
+				changed = true
+				break
+			}
+		}
+	}
+	if !changed {
+		t.Error("fullscreen button icon did not change when fullscreen toggled")
+	}
+	if err := st.tt.Click("Exit fullscreen"); err != nil {
+		t.Fatalf("clicking Exit fullscreen: %v", err)
+	}
+	st.tt.Frame()
+	if st.s.full {
+		t.Error("Exit fullscreen click did not clear s.full")
+	}
+	if _, ok := st.tt.Find("Fullscreen"); !ok {
+		t.Error("fullscreen label not restored after leaving fullscreen")
+	}
+	st.s.minimize()
+	st.s.toggleFull()
+	st.s.toggleFull()
+	if _, ok := st.tt.Find("Minimize"); !ok {
+		t.Error("minimize button missing")
+	}
+	if err := st.tt.Click("Minimize"); err != nil {
+		t.Fatalf("clicking Minimize with nil window: %v", err)
+	}
+	st.tt.Frame()
 	w.pickerOpen = true
-	w.dropdownDismissed(dropdownSettings)
-	if w.pickerOpen {
-		t.Error("dropdownDismissed left pickerOpen true")
+	st.switchTab("Face")
+	if err := st.tt.Click("Close"); err != nil {
+		t.Fatalf("clicking Close with nil window: %v", err)
 	}
-	if w.menu != dropdownNone {
-		t.Errorf("menu = %d after dropdownDismissed, want none", w.menu)
+	if !st.s.closed {
+		t.Error("Close click with nil window did not mark closed")
+	}
+	if w.pickerOpen {
+		t.Error("Close click left pickerOpen true")
 	}
 }
 
-var errTestLogin = errors.New("startup entry unavailable")
+func TestSettingsWindowFullscreenLayout(t *testing.T) {
+	now := defaultSettingsNow()
+	w := &widget{pinned: defaultPinned, face: faceClassic, lang: langEN}
+	s := newSettingsWindow(w, nil)
+	s.full = true
+	w.settingsWin = s
+	tt := ui.NewTesterWith(s.view, 1000, 700, ui.TesterOptions{Now: now})
+	tt.Frame()
+	settleSettings(t, tt)
+	assertSettingsLabelsInside(t, tt, []string{"Settings", "General", "Face", "About", "Appearance", "Theme", "System", "Light", "Dark"}, 1000, 700)
+	appearance, ok := tt.Find("Appearance")
+	if !ok {
+		t.Fatal("Appearance label not found in fullscreen")
+	}
+	if appearance.X < 220 {
+		t.Errorf("fullscreen content starts at x=%.1f, want centered 560 wide content starting near 220", appearance.X)
+	}
+	aboutTab, ok := tt.Find("About")
+	if !ok {
+		t.Fatal("About tab not found in fullscreen")
+	}
+	if aboutTab.X+aboutTab.W > 780 {
+		t.Errorf("fullscreen About tab ends at x=%.1f, want within centered content", aboutTab.X+aboutTab.W)
+	}
+}
+
+func TestSettingsWindowHeightAndPosition(t *testing.T) {
+	cases := []struct {
+		work mygo.Rectangle
+		want int
+	}{
+		{mygo.Rectangle{Height: 1032}, 680},
+		{mygo.Rectangle{Height: 500}, 452},
+		{mygo.Rectangle{Height: 200}, 240},
+		{mygo.Rectangle{Height: 100}, 240},
+	}
+	for _, tc := range cases {
+		if got := settingsWindowHeight(tc.work); got != tc.want {
+			t.Errorf("settingsWindowHeight(%+v) = %d, want %d", tc.work, got, tc.want)
+		}
+	}
+	x, y := settingsWindowPosition(mygo.Rectangle{X: 0, Y: 0, Width: 1920, Height: 1080}, settingsWindowW, settingsWindowMaxH)
+	if x != 730 || y != 200 {
+		t.Errorf("primary work area position = (%d, %d), want (730, 200)", x, y)
+	}
+	x, y = settingsWindowPosition(mygo.Rectangle{X: 1920, Y: 40, Width: 1920, Height: 1040}, settingsWindowW, 600)
+	if x != 2650 || y != 260 {
+		t.Errorf("secondary work area position = (%d, %d), want (2650, 260)", x, y)
+	}
+}
+
+func TestSettingsRootHasNoOuterBorder(t *testing.T) {
+	now := defaultSettingsNow()
+	w := &widget{pinned: defaultPinned, face: faceClassic, lang: langEN}
+	st := newSettingsTester(t, w, now)
+	st.tt.Move(230, 55)
+	st.tt.Frame()
+	st.settle()
+	img := st.tt.Image()
+	if c := pixelAt(img, 0, 0); c.A != 0 {
+		t.Errorf("rounded corner pixel = %v, want transparent", c)
+	}
+	edge := pixelAt(img, 0, settingsWindowMaxH/2)
+	if edge.A == 0 || edge.R > 12 || edge.G > 12 || edge.B > 12 {
+		t.Errorf("left edge pixel = %v, want pure black translucent without gray border", edge)
+	}
+}
+
+func TestSettingsOpenAnimation(t *testing.T) {
+	now := defaultSettingsNow()
+	w := &widget{pinned: defaultPinned, face: faceClassic, lang: langEN}
+	s := newSettingsWindow(w, nil)
+	w.settingsWin = s
+	tt := ui.NewTesterWith(s.view, settingsWindowW, settingsWindowMaxH, ui.TesterOptions{Now: now})
+	first := snapshotRGBA(tt.Image())
+	if c := pixelAt(first, settingsWindowW/2, settingsWindowMaxH/2); c.A > 10 {
+		t.Errorf("first open frame center alpha = %d, want faded out", c.A)
+	}
+	if !tt.FramePending() {
+		t.Fatal("open animation not pending after first frame")
+	}
+	tt.Advance(220 * time.Millisecond)
+	tt.Frame()
+	settleSettings(t, tt)
+	settled := tt.Image()
+	if c := pixelAt(settled, settingsWindowW/2, settingsWindowMaxH/2); c.A < 100 {
+		t.Errorf("settled center alpha = %d, want opaque panel", c.A)
+	}
+	if bytes.Equal(first.Pix, settled.Pix) {
+		t.Error("first open frame equals settled frame; open pose did not animate")
+	}
+}
+
+func TestSettingsSwitchAnimates(t *testing.T) {
+	now := defaultSettingsNow()
+	w := &widget{pinned: defaultPinned, face: faceClassic, lang: langEN}
+	st := newSettingsTester(t, w, now)
+	rect, ok := st.tt.Find("Always on top: On")
+	if !ok {
+		t.Fatal("Always on top switch not found")
+	}
+	st.tt.Move(230, 340)
+	st.tt.Frame()
+	st.settle()
+	startImg := snapshotRGBA(st.tt.Image())
+	if err := st.tt.Click("Always on top: On"); err != nil {
+		t.Fatalf("clicking switch: %v", err)
+	}
+	st.tt.Frame()
+	start := snapshotRGBA(st.tt.Image())
+	if !st.tt.FramePending() {
+		t.Error("switch change did not request animation frames")
+	}
+	st.tt.Advance(80 * time.Millisecond)
+	st.tt.Frame()
+	mid := snapshotRGBA(st.tt.Image())
+	st.tt.Advance(140 * time.Millisecond)
+	st.tt.Frame()
+	settleSettings(t, st.tt)
+	end := snapshotRGBA(st.tt.Image())
+	if rectPixelsEqual(start, mid, rect) {
+		t.Error("switch mid frame matches start frame; knob did not animate")
+	}
+	if rectPixelsEqual(mid, end, rect) {
+		t.Error("switch mid frame matches settled frame; animation snapped")
+	}
+	if rectPixelsEqual(startImg, end, rect) {
+		t.Error("switch settled pixels match initial state; switch did not toggle visually")
+	}
+	if _, ok := st.tt.Find("Always on top: Off"); !ok {
+		t.Error("switch label did not update after click")
+	}
+}
+
+func TestSettingsTabTransition(t *testing.T) {
+	now := defaultSettingsNow()
+	w := &widget{pinned: defaultPinned, face: faceHandwritten, lang: langEN}
+	st := newSettingsTester(t, w, now)
+	start := snapshotRGBA(st.tt.Image())
+	if err := st.tt.Click("Face"); err != nil {
+		t.Fatalf("clicking Face tab: %v", err)
+	}
+	st.tt.Frame()
+	if w.settingsTab != 1 {
+		t.Fatalf("settingsTab = %d after Face click, want 1", w.settingsTab)
+	}
+	if !st.tt.FramePending() {
+		t.Fatal("tab switch did not request transition frames")
+	}
+	st.tt.Advance(100 * time.Millisecond)
+	st.tt.Frame()
+	mid := snapshotRGBA(st.tt.Image())
+	if !st.tt.FramePending() {
+		t.Fatal("tab transition settled too early at 100ms")
+	}
+	st.tt.Advance(160 * time.Millisecond)
+	st.tt.Frame()
+	settleSettings(t, st.tt)
+	settled := snapshotRGBA(st.tt.Image())
+	if bytes.Equal(mid.Pix, settled.Pix) {
+		t.Error("tab transition mid frame equals settled frame")
+	}
+	if bytes.Equal(start.Pix, settled.Pix) {
+		t.Error("tab switch did not change rendered page")
+	}
+	assertSettingsLabelsInside(t, st.tt, []string{"Handwriting", "Background", "Choose Image…"}, settingsWindowW, settingsWindowMaxH)
+	if _, ok := st.tt.Find("Appearance"); ok {
+		t.Error("General page still shown after switching to Face")
+	}
+}

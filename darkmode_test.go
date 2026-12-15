@@ -130,23 +130,23 @@ func TestDarkModeSystemDefaultRendersWithoutOverride(t *testing.T) {
 func TestDarkModeChineseSettingsLabels(t *testing.T) {
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	w := &widget{pinned: defaultPinned, lang: langZH, systemDark: false}
-	panel := dropdownPanelTester(t, w, dropdownSettings, now)
+	panel := newSettingsTester(t, w, now)
 	for _, label := range []string{"跟随系统", "浅色", "深色"} {
-		if _, ok := panel.Find(label); !ok {
+		if _, ok := panel.tt.Find(label); !ok {
 			t.Errorf("Chinese settings panel missing theme choice %q", label)
 		}
 	}
-	if err := panel.Click("浅色"); err != nil {
+	if err := panel.tt.Click("浅色"); err != nil {
 		t.Fatalf("clicking 浅色: %v", err)
 	}
-	panel.Frame()
+	panel.tt.Frame()
 	if w.theme != "light" || w.isDark() {
 		t.Errorf("after 浅色: theme=%q isDark=%v, want light", w.theme, w.isDark())
 	}
-	if err := panel.Click("跟随系统"); err != nil {
+	if err := panel.tt.Click("跟随系统"); err != nil {
 		t.Fatalf("clicking 跟随系统: %v", err)
 	}
-	panel.Frame()
+	panel.tt.Frame()
 	if w.theme != "" || w.isDark() {
 		t.Errorf("after 跟随系统: theme=%q isDark=%v, want system light", w.theme, w.isDark())
 	}

@@ -25,6 +25,7 @@ type widget struct {
 	systemDark       bool
 	hour12           bool
 	handFont         string
+	settingsTab      int
 	pinned           bool
 	dragging         bool
 	interacting      bool
@@ -49,7 +50,7 @@ type widget struct {
 	updateAvailable  string
 	refresh          func()
 	pinChanged       func(bool)
-	settingsAnchor   ui.Rect
+	settingsWin      *settingsWindow
 	tray             *trayController
 	present          func()
 	lang             Lang
@@ -159,6 +160,7 @@ func (w *widget) notifyChanged() {
 		w.refresh()
 	}
 	w.refreshDropdown()
+	w.refreshSettings()
 }
 
 func languageForPref(pref string, system Lang) Lang {
@@ -198,6 +200,12 @@ func (w *widget) setStartAtLogin(on bool) {
 	}
 	w.startAtLogin = on
 	w.notifyChanged()
+}
+
+func (w *widget) refreshSettings() {
+	if w.settingsWin != nil {
+		w.settingsWin.invalidate()
+	}
 }
 
 func (w *widget) refreshLoginState() {
@@ -699,15 +707,12 @@ func (w *widget) toolbar(c *ui.Context, shown bool, trans faceTransition) {
 			return
 		}
 		ui.Row(c).Fill().Center().Children(func() {
-			pill := ui.Row(c).Padding(padY, padX).Gap(m.gap).Radius(999).Background(pillColor).Border(1, pillBorder).Shadow(0, 2, 10, 0, pillShadow)
+			pill := ui.Row(c).Padding(padY, padX).Gap(m.gap).Radius(999).Background(pillColor).Shadow(0, 2, 10, 0, pillShadow)
 			pill.Children(func() {
 				w.placeTrigger(c, m, trans, compactToolbar(size))
 				w.faceTrigger(c, m, compactToolbar(size))
 				for _, spec := range w.toolbarControls(size) {
-					b := toolbarIconButton(c, spec, m.button)
-					if spec.icon == iconSettings {
-						w.settingsAnchor = b.Bounds()
-					}
+					toolbarIconButton(c, spec, m.button)
 				}
 			})
 		})
@@ -716,7 +721,9 @@ func (w *widget) toolbar(c *ui.Context, shown bool, trans faceTransition) {
 
 func (w *widget) toolbarControls(size float32) []toolbarControl {
 	settings := toolbarControl{icon: iconSettings, label: w.lang.tr("settings_title"), badge: w.updateAvailable != "" && compactToolbar(size), color: iconColor, hoverColor: iconHoverColor, hoverBg: controlHoverBg, onClick: func() {
-		w.toggleDropdown(dropdownSettings, w.settingsAnchor)
+		if w.openSettings != nil {
+			w.openSettings()
+		}
 	}}
 	pinColor, pinHover := iconColor, iconHoverColor
 	if w.pinned {
@@ -880,18 +887,6 @@ func toolbarIconButton(c *ui.Context, spec toolbarControl, size float32) ui.Elem
 	return b
 }
 
-func (w *widget) openSettingsMenu() {
-	anchor := w.settingsAnchor
-	if anchor.W <= 0 || anchor.H <= 0 {
-		side := w.windowSize
-		if side <= 0 {
-			side = defaultSize
-		}
-		anchor = ui.Rect{X: float32(side) - 32, Y: 4, W: 24, H: 24}
-	}
-	w.openDropdown(dropdownSettings, anchor)
-}
-
 func (w *widget) updateNotice(c *ui.Context) {
 	if w.updateAvailable == "" || w.now != nil || compactToolbar(float32(w.windowSize)) {
 		return
@@ -905,15 +900,13 @@ func (w *widget) updateNotice(c *ui.Context) {
 	b := ui.ButtonBase(c.Key("update-notice")).Label(accessible).Absolute().Right(12).Top(toolbarHeight + 8).Width(width).Height(28).Radius(999)
 	hovered := b.Hovered()
 	bg := pillColor
-	border := pillBorder
 	if hovered {
 		bg = ui.RGBA(18, 18, 18, 0.95)
-		border = ui.RGBA(255, 255, 255, 0.20)
 	}
 	if b.Pressed() {
 		bg = ui.RGBA(30, 30, 30, 0.96)
 	}
-	b.Background(bg).Border(1, border).Shadow(0, 2, 8, 0, ui.RGBA(0, 0, 0, 0.28))
+	b.Background(bg).Shadow(0, 2, 8, 0, ui.RGBA(0, 0, 0, 0.28))
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
 		cy := r.Y + r.H/2
 		var dot ui.Path
@@ -959,7 +952,6 @@ func (w *widget) resizeHandle(c *ui.Context, dragging bool) {
 		badge := ui.Box(c).Absolute().Right(inset).Bottom(zone + 2).Width(54).Height(20)
 		badge.Draw(func(p *ui.Painter, r ui.Rect) {
 			p.Fill(r, pillColor, 6)
-			p.Stroke(r, pillBorder, 6, 1)
 			span := ui.Span{Text: fmt.Sprintf("%d px", w.dragSide), Size: 10, Weight: 600, Color: uiTextColor}
 			tw, th := p.MeasureText(0, span)
 			p.RichText(r.X+(r.W-tw)/2, r.Y+(r.H-th)/2, 0, span)
@@ -1211,11 +1203,9 @@ func main() {
 		}
 		host := &flyoutDropdowns{w: w, win: win}
 		w.menuHost = host
-		w.openSettings = func() {
-			win.Show()
-			win.Focus()
-			w.openSettingsMenu()
-		}
+		settings := newSettingsWindow(w, win)
+		w.settingsWin = settings
+		w.openSettings = settings.open
 		wireWindow(w, win)
 		mygo.Theme.OnUpdated(func() {
 			w.setSystemDark(mygo.Theme.IsDark())
