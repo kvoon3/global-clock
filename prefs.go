@@ -18,6 +18,7 @@ type prefs struct {
 	Zone     string   `json:"zone,omitempty"`
 	Pinned   []string `json:"pinned"`
 	Language string   `json:"language,omitempty"`
+	Font     string   `json:"font,omitempty"`
 }
 
 type storedPrefs struct {
@@ -28,6 +29,7 @@ type storedPrefs struct {
 	Zone     string   `json:"zone,omitempty"`
 	Pinned   []string `json:"pinned"`
 	Language string   `json:"language,omitempty"`
+	Font     string   `json:"font,omitempty"`
 }
 
 func defaultPrefs() prefs {
@@ -100,6 +102,7 @@ func loadPrefs(path string) prefs {
 		Zone:     st.Zone,
 		Pinned:   normalizePinned(st.Pinned),
 		Language: normalizeLanguage(st.Language),
+		Font:     normalizeHandFont(st.Font),
 	}
 	if p.Face < 0 || p.Face >= faceCount {
 		p.Face = faceClassic
@@ -128,6 +131,7 @@ func savePrefs(path string, p prefs) error {
 	p.Theme = normalizeTheme(p.Theme)
 	p.Pinned = normalizePinned(p.Pinned)
 	p.Language = normalizeLanguage(p.Language)
+	p.Font = normalizeHandFont(p.Font)
 	st := storedPrefs{
 		Face:     p.Face,
 		Theme:    p.Theme,
@@ -135,6 +139,7 @@ func savePrefs(path string, p prefs) error {
 		Zone:     p.Zone,
 		Pinned:   p.Pinned,
 		Language: p.Language,
+		Font:     p.Font,
 	}
 	data, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {

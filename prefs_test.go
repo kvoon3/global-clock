@@ -9,9 +9,16 @@ import (
 
 func TestPrefsRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")
-	want := prefs{Face: faceHandwritten, Theme: "dark", Hour12: true, Zone: "tokyo", Pinned: []string{"tokyo", "belgrade"}, Language: "zh-Hans"}
+	want := prefs{Face: faceHandwritten, Theme: "dark", Hour12: true, Zone: "tokyo", Pinned: []string{"tokyo", "belgrade"}, Language: "zh-Hans", Font: "caveat"}
 	if err := savePrefs(path, want); err != nil {
 		t.Fatalf("savePrefs: %v", err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !containsString(string(raw), `"font": "caveat"`) {
+		t.Errorf("saved settings missing font: %s", raw)
 	}
 	if got := loadPrefs(path); !reflect.DeepEqual(got, want) {
 		t.Fatalf("loadPrefs = %+v, want %+v", got, want)
@@ -20,14 +27,62 @@ func TestPrefsRoundTrip(t *testing.T) {
 		t.Fatalf("savePrefs invalid face: %v", err)
 	}
 	got := loadPrefs(path)
-	if got.Face != faceClassic || got.Hour12 || got.Theme != "" || !reflect.DeepEqual(got.Pinned, defaultPinnedPlaces()) {
+	if got.Face != faceClassic || got.Hour12 || got.Theme != "" || got.Font != "" || !reflect.DeepEqual(got.Pinned, defaultPinnedPlaces()) {
 		t.Fatalf("invalid saved face loaded as %+v, want classic 24h system theme with default pinned places", got)
 	}
-	raw, _ := os.ReadFile(path)
-	for _, forbidden := range []string{`"theme"`, `"dark":`} {
+	raw, _ = os.ReadFile(path)
+	for _, forbidden := range []string{`"theme"`, `"dark":`, `"font"`} {
 		if containsString(string(raw), forbidden) {
 			t.Errorf("system-following settings should not contain %s: %s", forbidden, raw)
 		}
+	}
+}
+
+func TestPrefsFontNormalization(t *testing.T) {
+	dir := t.TempDir()
+	for name, raw := range map[string]string{
+		"invalid": `{"font": "comic-sans"}`,
+		"system":  `{"font": "system"}`,
+	} {
+		path := filepath.Join(dir, name+".json")
+		if err := os.WriteFile(path, []byte(raw), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := loadPrefs(path); got.Font != "" {
+			t.Errorf("%s stored font loaded as %q, want empty", name, got.Font)
+		}
+	}
+	normalized := filepath.Join(dir, "normalized.json")
+	if err := os.WriteFile(normalized, []byte(`{"font": " Caveat "}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadPrefs(normalized); got.Font != "caveat" {
+		t.Errorf("normalized stored font = %q, want caveat", got.Font)
+	}
+	invalidSave := filepath.Join(dir, "invalid-save.json")
+	if err := savePrefs(invalidSave, prefs{Face: faceClassic, Font: "comic-sans"}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(invalidSave)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if containsString(string(raw), `"font"`) {
+		t.Errorf("invalid font should be omitted on save: %s", raw)
+	}
+	validSave := filepath.Join(dir, "valid-save.json")
+	if err := savePrefs(validSave, prefs{Face: faceClassic, Font: " Dancing "}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err = os.ReadFile(validSave)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !containsString(string(raw), `"font": "dancing"`) {
+		t.Errorf("normalized font not saved: %s", raw)
+	}
+	if got := loadPrefs(validSave); got.Font != "dancing" {
+		t.Errorf("saved normalized font loaded as %q, want dancing", got.Font)
 	}
 }
 
