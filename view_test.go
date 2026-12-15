@@ -305,9 +305,9 @@ func TestResizeHandleDragRequestsSizes(t *testing.T) {
 	tt.Frame()
 	tt.Press(390, 390)
 	tt.Frame()
-	tt.Move(200, 390)
+	tt.Move(20, 390)
 	tt.Frame()
-	tt.Release(200, 390)
+	tt.Release(20, 390)
 	tt.Frame()
 	if len(sizes) != 1 || sizes[0] != minSide {
 		t.Fatalf("inward drag recorded %v, want [%d]", sizes, minSide)
@@ -615,16 +615,19 @@ func opaqueInCorner(img image.Image, size int) int {
 }
 
 func TestToolbarFitsAtEverySize(t *testing.T) {
+	tinyLabels := []string{"Choose time zone", "Choose face", "Settings", "Unpin", "Close"}
 	labels := []string{"Choose time zone", "Choose face", "Switch to 12-hour time", "Switch to dark face", "Settings", "Unpin", "Close"}
+	absentInTiny := []string{"Switch to 12-hour time", "Switch to dark face"}
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
-	for _, size := range []int{260, 300, 320, 359, 360, 400, 479, 480, 640, 800} {
+	check := func(size int, want, absent []string) {
+		t.Helper()
 		w := &widget{pinned: defaultPinned}
 		tt := ui.NewTesterWith(w.view, size, size, ui.TesterOptions{Now: now})
 		tt.Frame()
 		tt.Move(float32(size)/2, float32(size)*0.7)
 		tt.Frame()
 		top := toolbarHeightFor(float32(size))
-		for _, label := range labels {
+		for _, label := range want {
 			r, ok := tt.Find(label)
 			if !ok {
 				t.Errorf("size %d: %q not found in toolbar", size, label)
@@ -634,9 +637,20 @@ func TestToolbarFitsAtEverySize(t *testing.T) {
 				t.Errorf("size %d: %q spans x %.1f..%.1f y %.1f..%.1f, want inside 0..%d x 0..%.0f", size, label, r.X, r.X+r.W, r.Y, r.Y+r.H, size, top)
 			}
 		}
+		for _, label := range absent {
+			if _, ok := tt.Find(label); ok {
+				t.Errorf("size %d: %q shown in compact toolbar, want hidden", size, label)
+			}
+		}
 		if _, ok := tt.Find("Huizhou"); ok {
 			t.Errorf("size %d: unified Huizhou/Shenzhen zone still shows Huizhou", size)
 		}
+	}
+	for _, size := range []int{130, 140, 155, 159} {
+		check(size, tinyLabels, absentInTiny)
+	}
+	for _, size := range []int{160, 180, 259, 260, 300, 320, 640, 800} {
+		check(size, labels, nil)
 	}
 }
 
@@ -1012,8 +1026,8 @@ func TestCloseButtonCloses(t *testing.T) {
 
 func TestShotWindowIgnoresPersistedState(t *testing.T) {
 	live := windowOptions(&widget{})
-	if live.StateKey != "main-v4" {
-		t.Errorf("live window StateKey = %q, want main-v4", live.StateKey)
+	if live.StateKey != "main-v5" {
+		t.Errorf("live window StateKey = %q, want main-v5", live.StateKey)
 	}
 	fixed := time.Date(2026, 6, 15, 15, 4, 45, 0, clock.Belgrade)
 	shot := windowOptions(&widget{now: func(time.Time) time.Time { return fixed }})
@@ -1022,6 +1036,311 @@ func TestShotWindowIgnoresPersistedState(t *testing.T) {
 	}
 	if shot.Width != testSize || shot.Height != testSize {
 		t.Errorf("shot window size = %dx%d, want %dx%d", shot.Width, shot.Height, testSize, testSize)
+	}
+}
+
+func TestWindowDefaultsToMinimumSize(t *testing.T) {
+	if minSide != 130 {
+		t.Errorf("minSide = %d, want 130", minSide)
+	}
+	if defaultSize != minSide {
+		t.Errorf("defaultSize = %d, want minSide %d", defaultSize, minSide)
+	}
+	live := windowOptions(&widget{})
+	if live.Width != 130 || live.Height != 130 || live.StateKey != "main-v5" {
+		t.Errorf("live window = %dx%d StateKey %q, want 130x130 main-v5", live.Width, live.Height, live.StateKey)
+	}
+	fixed := time.Date(2026, 6, 15, 15, 4, 45, 0, clock.Belgrade)
+	shot := windowOptions(&widget{now: func(time.Time) time.Time { return fixed }})
+	if shot.Width != 320 || shot.Height != 320 || shot.StateKey != "" {
+		t.Errorf("shot window = %dx%d StateKey %q, want 320x320 with empty StateKey", shot.Width, shot.Height, shot.StateKey)
+	}
+}
+
+func TestCompactToolbarLayout(t *testing.T) {
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	tiny := []string{"Choose time zone", "Choose face", "Settings", "Unpin", "Close"}
+	full := []string{"Choose time zone", "Choose face", "Switch to 12-hour time", "Switch to dark face", "Settings", "Unpin", "Close"}
+	cases := []struct {
+		size   int
+		labels []string
+	}{
+		{130, tiny},
+		{140, tiny},
+		{159, tiny},
+		{160, full},
+		{200, full},
+		{259, full},
+		{260, full},
+	}
+	for _, tc := range cases {
+		w := &widget{pinned: defaultPinned}
+		tt := ui.NewTesterWith(w.view, tc.size, tc.size, ui.TesterOptions{Now: now})
+		tt.Frame()
+		tt.Move(float32(tc.size)/2, float32(tc.size)*0.7)
+		tt.Frame()
+		img := tt.Image()
+		minX, maxX := tc.size, -1
+		for y := 0; y < toolbarHeight; y++ {
+			for x := 0; x < tc.size; x++ {
+				c := pixelAt(img, x, y)
+				if c.A > 220 && c.R < 90 && c.G < 90 && c.B < 90 {
+					minX = min(minX, x)
+					maxX = max(maxX, x)
+				}
+			}
+		}
+		if maxX < minX {
+			t.Fatalf("size %d: no toolbar pill pixels found", tc.size)
+		}
+		pillW := maxX - minX + 1
+		if pillW >= tc.size {
+			t.Errorf("size %d: pill spans %d px, want narrower than the window", tc.size, pillW)
+		}
+		leftGap, rightGap := minX, tc.size-1-maxX
+		if diff := leftGap - rightGap; diff < -2 || diff > 2 {
+			t.Errorf("size %d: pill gaps left=%d right=%d, want centered", tc.size, leftGap, rightGap)
+		}
+		top := toolbarHeightFor(float32(tc.size))
+		for _, label := range tc.labels {
+			r, ok := tt.Find(label)
+			if !ok {
+				t.Errorf("size %d: %q not found in toolbar", tc.size, label)
+				continue
+			}
+			if r.X < 0 || r.X+r.W > float32(tc.size) || r.Y < 0 || r.Y+r.H > top {
+				t.Errorf("size %d: %q spans x %.1f..%.1f y %.1f..%.1f, want inside 0..%d x 0..%.0f", tc.size, label, r.X, r.X+r.W, r.Y, r.Y+r.H, tc.size, top)
+			}
+		}
+	}
+}
+
+func TestCompactFaceFillsWindow(t *testing.T) {
+	const size = 130
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	w := &widget{pinned: defaultPinned, hour12: true}
+	tt := ui.NewTesterWith(w.view, size, size, ui.TesterOptions{Now: now})
+	tt.Frame()
+	bounds := func(img image.Image, yMin int) (minX, maxX, minY, maxY, n int) {
+		minX, maxX, minY, maxY = size, -1, size, -1
+		for y := yMin; y < size; y++ {
+			for x := 0; x < size; x++ {
+				if pixelAt(img, x, y).A > 200 {
+					minX = min(minX, x)
+					maxX = max(maxX, x)
+					minY = min(minY, y)
+					maxY = max(maxY, y)
+					n++
+				}
+			}
+		}
+		return
+	}
+	minX, maxX, minY, maxY, n := bounds(tt.Image(), 0)
+	if n == 0 {
+		t.Fatal("idle compact face rendered no opaque pixels")
+	}
+	if minY > 16 || maxY < 113 || minX > 16 || maxX < 113 {
+		t.Errorf("idle face bounds x %d..%d y %d..%d, want filling most of the %d square", minX, maxX, minY, maxY, size)
+	}
+	cx := float64(minX+maxX) / 2
+	cy := float64(minY+maxY) / 2
+	if math.Abs(cx-65) > 2 || math.Abs(cy-65) > 2 {
+		t.Errorf("idle face center = (%.1f, %.1f), want near (65, 65)", cx, cy)
+	}
+
+	tt.Move(65, 65)
+	tt.Frame()
+	top := toolbarHeightFor(size)
+	for _, label := range []string{"Choose time zone", "Choose face", "Settings", "Unpin", "Close"} {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Errorf("hovered compact toolbar: %q not found", label)
+			continue
+		}
+		if r.X < 0 || r.X+r.W > size || r.Y < 0 || r.Y+r.H > top {
+			t.Errorf("hovered compact toolbar: %q spans x %.1f..%.1f y %.1f..%.1f, want inside 0..%d x 0..%.0f", label, r.X, r.X+r.W, r.Y, r.Y+r.H, size, top)
+		}
+	}
+	minX, maxX, _, maxY, n = bounds(tt.Image(), toolbarHeight)
+	if n == 0 {
+		t.Fatal("hovered compact face rendered no opaque pixels below the toolbar")
+	}
+	if minX > 16 || maxX < 113 || maxY < 113 {
+		t.Errorf("hovered face bounds x %d..%d maxY %d, want face still centered and filling the window", minX, maxX, maxY)
+	}
+	if fx := float64(minX+maxX) / 2; math.Abs(fx-65) > 2 {
+		t.Errorf("hovered face center x = %.1f, want near 65", fx)
+	}
+}
+
+func TestCompactToolbarMenus(t *testing.T) {
+	const size = 130
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	host := &fakeDropdownHost{}
+	var pinCalls []bool
+	closed := false
+	w := &widget{
+		pinned:   defaultPinned,
+		menuHost: host,
+		pin:      func(v bool) { pinCalls = append(pinCalls, v) },
+		closeWin: func() { closed = true },
+	}
+	tt := ui.NewTesterWith(w.view, size, size, ui.TesterOptions{Now: now})
+	tt.Frame()
+	tt.Move(65, 65)
+	tt.Frame()
+	cases := []struct {
+		label string
+		kind  dropdownKind
+	}{
+		{"Choose time zone", dropdownPlace},
+		{"Choose face", dropdownFace},
+		{"Settings", dropdownSettings},
+	}
+	for i, tc := range cases {
+		if _, ok := tt.Find(tc.label); !ok {
+			t.Fatalf("%q not found at compact size", tc.label)
+		}
+		if err := tt.Click(tc.label); err != nil {
+			t.Fatalf("clicking %q: %v", tc.label, err)
+		}
+		tt.Frame()
+		if w.menu != tc.kind {
+			t.Fatalf("%q click: menu = %d, want %d", tc.label, w.menu, tc.kind)
+		}
+		if len(host.opens) != i+1 {
+			t.Fatalf("%q click: host opens = %d, want %d", tc.label, len(host.opens), i+1)
+		}
+		opened := host.opens[len(host.opens)-1]
+		if opened.kind != tc.kind {
+			t.Errorf("%q click: host open kind = %d, want %d", tc.label, opened.kind, tc.kind)
+		}
+		if opened.anchor.W <= 0 || opened.anchor.H <= 0 {
+			t.Errorf("%q click: host open anchor = %+v, want nonzero", tc.label, opened.anchor)
+		}
+		if _, ok := tt.Find("Close"); !ok {
+			t.Errorf("%q menu open: toolbar disappeared", tc.label)
+		}
+		if n := countDarkInStrip(tt.Image()); n < 500 {
+			t.Errorf("%q menu open: toolbar strip has %d dark pixels, want visible pill", tc.label, n)
+		}
+		if err := tt.Click(tc.label); err != nil {
+			t.Fatalf("closing %q: %v", tc.label, err)
+		}
+		tt.Frame()
+		if w.menu != dropdownNone {
+			t.Fatalf("%q second click: menu = %d, want none", tc.label, w.menu)
+		}
+	}
+	if _, ok := tt.Find("Unpin"); !ok {
+		t.Fatal("Unpin button not found at compact size")
+	}
+	if err := tt.Click("Unpin"); err != nil {
+		t.Fatalf("clicking Unpin: %v", err)
+	}
+	tt.Frame()
+	if len(pinCalls) != 1 || pinCalls[0] != false {
+		t.Fatalf("pin calls = %v, want [false]", pinCalls)
+	}
+	if _, ok := tt.Find("Pin on top"); !ok {
+		t.Error("toolbar did not relabel pin action to Pin on top")
+	}
+	if err := tt.Click("Close"); err != nil {
+		t.Fatalf("clicking Close: %v", err)
+	}
+	tt.Frame()
+	if !closed {
+		t.Error("Close button did not call closeWin at compact size")
+	}
+}
+
+func TestCompactResizeHandle(t *testing.T) {
+	const size = 130
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	var sizes []int
+	w := &widget{resize: func(s int) { sizes = append(sizes, s) }}
+	tt := ui.NewTesterWith(w.view, size, size, ui.TesterOptions{Now: now})
+	tt.Frame()
+	countCorner := func(img image.Image) int {
+		n := 0
+		for y := size - 32; y < size; y++ {
+			for x := size - 32; x < size; x++ {
+				if pixelAt(img, x, y).A > 0 {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	idleCorner := countCorner(tt.Image())
+	tt.Move(65, 65)
+	tt.Frame()
+	hoverCorner := countCorner(tt.Image())
+	if hoverCorner <= idleCorner || hoverCorner < 40 {
+		t.Errorf("hover corner has %d pixels vs idle %d, want visible resize handle", hoverCorner, idleCorner)
+	}
+	tt.Press(128, 128)
+	tt.Frame()
+	tt.Move(170, 170)
+	tt.Frame()
+	tt.Release(170, 170)
+	tt.Frame()
+	if len(sizes) != 1 || sizes[0] != 172 {
+		t.Fatalf("outward drag recorded sizes %v, want [172]", sizes)
+	}
+
+	var inner []int
+	w2 := &widget{resize: func(s int) { inner = append(inner, s) }}
+	tt2 := ui.NewTesterWith(w2.view, 140, 140, ui.TesterOptions{Now: now})
+	tt2.Frame()
+	tt2.Move(70, 70)
+	tt2.Frame()
+	tt2.Press(138, 138)
+	tt2.Frame()
+	tt2.Move(20, 20)
+	tt2.Frame()
+	tt2.Release(20, 20)
+	tt2.Frame()
+	if len(inner) != 1 || inner[0] != minSide {
+		t.Fatalf("inward compact drag recorded %v, want [%d]", inner, minSide)
+	}
+
+	var wheelSizes []int
+	w3 := &widget{resize: func(s int) { wheelSizes = append(wheelSizes, s) }}
+	tt3 := ui.NewTesterWith(w3.view, size, size, ui.TesterOptions{Now: now})
+	tt3.Frame()
+	tt3.Move(65, 65)
+	tt3.Frame()
+	tt3.Wheel(65, 65, 0, 99)
+	tt3.Frame()
+	if len(wheelSizes) != 0 {
+		t.Errorf("wheel down at minimum requested %v, want no resize", wheelSizes)
+	}
+	tt3.Wheel(65, 65, 0, -99)
+	tt3.Frame()
+	if len(wheelSizes) != 1 || wheelSizes[0] <= size || wheelSizes[0] > maxSide {
+		t.Errorf("wheel up at minimum requested %v, want one enlarged size", wheelSizes)
+	}
+}
+
+func TestCompactUpdateBadge(t *testing.T) {
+	const size = 130
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	w := &widget{pinned: defaultPinned, updateAvailable: "0.3.0"}
+	tt := ui.NewTesterWith(w.view, size, size, ui.TesterOptions{Now: now})
+	tt.Frame()
+	tt.Move(65, 65)
+	tt.Frame()
+	if _, ok := tt.Find("Update available: 0.3.0"); ok {
+		t.Error("compact toolbar shows the wide update notice pill")
+	}
+	settings, ok := tt.Find("Settings")
+	if !ok {
+		t.Fatal("Settings control not found in compact toolbar")
+	}
+	if red := countRedInRect(tt.Image(), settings); red == 0 {
+		t.Error("compact settings control has no red update badge")
 	}
 }
 

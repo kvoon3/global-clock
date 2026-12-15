@@ -155,14 +155,14 @@ func handsFor(t time.Time, hour12 bool) clock.Hands {
 	return clock.HandsOf24(t)
 }
 
-func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Time, hands clock.Hands, anim faceAnim, lang Lang, trans faceTransition, handFamily string) {
+func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Time, hands clock.Hands, anim faceAnim, lang Lang, trans faceTransition, handFamily string, topInset float32) {
 	switch face {
 	case faceHandwritten:
 		drawHandwrittenFace(p, r, hands, dark, hour12, handFamily)
 	case faceFlip:
 		drawFlipFace(p, r, now, anim, hour12, lang, dark)
 	case faceScript:
-		drawScriptFace(p, r, now, trans, dark, hour12, lang, handFamily)
+		drawScriptFace(p, r, now, trans, dark, hour12, lang, handFamily, topInset)
 	default:
 		drawClassicFace(p, r, hands, dark, hour12)
 	}
@@ -189,11 +189,11 @@ func scriptTimeText(t time.Time, hour12 bool, lang Lang) string {
 	return fmt.Sprintf("%d:%02d %s", h, t.Minute(), start)
 }
 
-func drawScriptFace(p *ui.Painter, r ui.Rect, now time.Time, trans faceTransition, dark, hour12 bool, lang Lang, handFamily string) {
+func drawScriptFace(p *ui.Painter, r ui.Rect, now time.Time, trans faceTransition, dark, hour12 bool, lang Lang, handFamily string, topInset float32) {
 	pal := handwrittenPalette(dark)
 	_, _, faceR, _ := faceMetrics(r)
 	cx := r.X + r.W/2
-	cy := r.Y + r.H/2 - toolbarHeight/2
+	cy := r.Y + r.H/2 - topInset/2
 	text := scriptTimeText(now, hour12, lang)
 	spanFor := func(s string, size float32, color ui.Color) ui.Span {
 		return ui.Span{Text: s, Font: handFamily, Size: size, Weight: 600, Color: color}
