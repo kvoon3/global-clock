@@ -582,10 +582,6 @@ func (w *widget) view(c *ui.Context) {
 	if anim.Active || trans.Active || faceSwitching {
 		c.AnimationFrame()
 	}
-	// Every build arms the next boundary. A frame that schedules nothing
-	// clears the timer the previous build armed, so a rebuild between
-	// ticks would stop the clock. The runtime keeps one timer, and its
-	// earliest time wins, so this still arms each boundary once.
 	next := now.Truncate(time.Second).Add(time.Second)
 	c.After(next.Sub(now))
 }
@@ -1187,8 +1183,6 @@ func main() {
 	}
 
 	if mygo.App.Version() == "" {
-		// Plain go builds carry no package version; packaged mygo builds
-		// report the version from mygo.json instead.
 		mygo.App.SetVersion(appVersion)
 	}
 	mygo.App.SetLanguages("en", "zh-Hans")

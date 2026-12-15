@@ -399,8 +399,6 @@ func TestPlaceTransitionRapidRetargetStress(t *testing.T) {
 	if active < totalTicks-2 {
 		t.Errorf("active place-transition frames = %d/%d; transitions ended early", active, totalTicks)
 	}
-	// A retarget starts from the currently interpolated hands, so a frame at a
-	// switch may match the previous one. Allow two identical frames per switch.
 	switchCount := totalTicks / 10
 	sameAllowed := 2 * switchCount
 	if moved < active-sameAllowed {

@@ -38,8 +38,6 @@ func TestTrayMenuActionsAndLabels(t *testing.T) {
 	if showHide != 1 || settings != 1 || check != 1 || quit != 1 {
 		t.Errorf("tray actions = showHide %d settings %d check %d quit %d, want 1 each", showHide, settings, check, quit)
 	}
-	// Menu checkbox toggles its Checked state before Click; the widget is
-	// updated to match.
 	items[4].Checked = false
 	items[4].Click(items[4], nil)
 	if w.pinned {

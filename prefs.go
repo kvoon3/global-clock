@@ -90,10 +90,6 @@ func loadPrefs(path string) prefs {
 		return defaultPrefs()
 	}
 	theme := normalizeTheme(st.Theme)
-	// Migration from 0.2.0: its "dark": true was an explicit dark override.
-	// "dark": false was written on every save, including untouched defaults,
-	// so it cannot be distinguished from "never chose"; treat it as no
-	// override and follow the system.
 	if theme == "" && st.Dark != nil && *st.Dark {
 		theme = "dark"
 	}

@@ -1,5 +1,3 @@
-// Package clock holds the time arithmetic a clock face needs: the angles of
-// its hands, its tick marks, and the places it can show. It draws nothing.
 package clock
 
 import (
@@ -9,19 +7,12 @@ import (
 	_ "time/tzdata"
 )
 
-// Place is a city the clock can show, with its time zone.
 type Place struct {
-	// ID is the stable identifier stored in settings and passed to --zone.
-	ID string
-	// ZoneName is the IANA time zone name.
+	ID       string
 	ZoneName string
 	Zone     *time.Location
 }
 
-// Places are the time zones the clock can show. The first two are the
-// original Belgrade and Shanghai zones; the remaining places are listed in
-// menu order. Use MenuOrder for the display order, where China Shanghai and
-// Serbia Belgrade are pinned first.
 var Places = []Place{
 	mustPlace("belgrade", "Europe/Belgrade"),
 	mustPlace("shanghai", "Asia/Shanghai"),
@@ -79,15 +70,10 @@ var Places = []Place{
 	mustPlace("lima", "America/Lima"),
 }
 
-// Belgrade is the first place's zone.
 var Belgrade = Places[0].Zone
 
-// Shanghai is the second place's zone (Asia/Shanghai, also Shenzhen and
-// Huizhou).
 var Shanghai = Places[1].Zone
 
-// PinnedPlaceOrder is the display order of the pinned top places: China
-// Shanghai first, then Serbia Belgrade.
 var PinnedPlaceOrder = []string{"shanghai", "belgrade"}
 
 func mustPlace(id, zone string) Place {
@@ -98,7 +84,6 @@ func mustPlace(id, zone string) Place {
 	return Place{ID: id, ZoneName: zone, Zone: loc}
 }
 
-// FindPlace returns the index of the place with the given ID, ignoring case.
 func FindPlace(id string) (int, bool) {
 	for i, p := range Places {
 		if strings.EqualFold(p.ID, id) {
@@ -108,8 +93,6 @@ func FindPlace(id string) (int, bool) {
 	return 0, false
 }
 
-// MenuOrder returns the place indices in dropdown order: the pinned China
-// Shanghai and Serbia Belgrade items first, then every other place.
 func MenuOrder() []int {
 	order := make([]int, 0, len(Places))
 	seen := make(map[int]bool, len(Places))
@@ -127,18 +110,12 @@ func MenuOrder() []int {
 	return order
 }
 
-// Hands are the angles of a clock's hands, in radians, measured clockwise
-// from 12 o'clock.
 type Hands struct {
 	Hour   float64
 	Minute float64
 	Second float64
 }
 
-// HandsOf returns the hand angles at t. It reads the fields of t as given,
-// so convert t into its place's zone first. The second hand steps once per
-// whole second, and the hour and minute hands follow the minute and second
-// fields for the slow motion a quartz clock shows between steps.
 func HandsOf(t time.Time) Hands {
 	hour := float64(t.Hour()%12) + float64(t.Minute())/60 + float64(t.Second())/3600
 	minute := float64(t.Minute()) + float64(t.Second())/60
@@ -149,13 +126,11 @@ func HandsOf(t time.Time) Hands {
 	}
 }
 
-// Tick is one of the 60 marks around the face.
 type Tick struct {
 	Angle float64
 	Major bool
 }
 
-// Ticks returns the face's marks, one per minute, with every fifth major.
 func Ticks() [60]Tick {
 	var ticks [60]Tick
 	for i := range ticks {
@@ -164,9 +139,6 @@ func Ticks() [60]Tick {
 	return ticks
 }
 
-// Endpoint returns the point at length along angle from (cx, cy), for an
-// angle measured clockwise from straight up. A negative length points the
-// other way, which is where a hand's tail goes.
 func Endpoint(cx, cy, angle, length float64) (float64, float64) {
 	return cx + math.Sin(angle)*length, cy - math.Cos(angle)*length
 }

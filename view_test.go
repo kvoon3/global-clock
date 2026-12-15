@@ -162,9 +162,6 @@ func TestArmsNextSecondOnRebuild(t *testing.T) {
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: start})
 	tt.Frame()
 
-	// A rebuild between boundaries must keep the timer armed. MyGo's
-	// armTimer clears the host timer on any build that schedules none,
-	// so skipping the re-arm would freeze the clock at :42.
 	tt.Advance(500 * time.Millisecond)
 	tt.Frame()
 	if tt.FramePending() {
