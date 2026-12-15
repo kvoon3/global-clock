@@ -33,10 +33,13 @@ var (
 	procDestroyCursor        = screenUser32.NewProc("DestroyCursor")
 	procSetSystemCursor      = screenUser32.NewProc("SetSystemCursor")
 	procSystemParametersInfo = screenUser32.NewProc("SystemParametersInfoW")
-	procGetPixel             = screenGdi32.NewProc("GetPixel")
 	procCreateDIBSection     = screenGdi32.NewProc("CreateDIBSection")
 	procCreateBitmap         = screenGdi32.NewProc("CreateBitmap")
 	procDeleteObject         = screenGdi32.NewProc("DeleteObject")
+	procCreateCompatibleDC   = screenGdi32.NewProc("CreateCompatibleDC")
+	procSelectObject         = screenGdi32.NewProc("SelectObject")
+	procBitBlt               = screenGdi32.NewProc("BitBlt")
+	procDeleteDC             = screenGdi32.NewProc("DeleteDC")
 )
 
 type screenPoint struct {
@@ -171,6 +174,69 @@ func restoreSystemCursors() {
 	procSystemParametersInfo.Call(0x0057, 0, 0, 0)
 }
 
+type gridCapturer struct {
+	hdc   uintptr
+	memDC uintptr
+	hbm   uintptr
+	old   uintptr
+	bits  unsafe.Pointer
+}
+
+func newGridCapturer(hdc uintptr) *gridCapturer {
+	g := &gridCapturer{hdc: hdc}
+	g.memDC, _, _ = procCreateCompatibleDC.Call(hdc)
+	if g.memDC == 0 {
+		return g
+	}
+	bi := bitmapInfo{}
+	bi.Header.Size = uint32(unsafe.Sizeof(bi.Header))
+	bi.Header.Width = 11
+	bi.Header.Height = -11
+	bi.Header.Planes = 1
+	bi.Header.BitCount = 32
+	bi.Header.Compression = 0
+	g.hbm, _, _ = procCreateDIBSection.Call(g.memDC, uintptr(unsafe.Pointer(&bi)), 0, uintptr(unsafe.Pointer(&g.bits)), 0, 0)
+	if g.hbm == 0 {
+		procDeleteDC.Call(g.memDC)
+		g.memDC = 0
+		return g
+	}
+	g.old, _, _ = procSelectObject.Call(g.memDC, g.hbm)
+	return g
+}
+
+func (g *gridCapturer) close() {
+	if g.memDC != 0 {
+		if g.old != 0 {
+			procSelectObject.Call(g.memDC, g.old)
+		}
+		if g.hbm != 0 {
+			procDeleteObject.Call(g.hbm)
+		}
+		procDeleteDC.Call(g.memDC)
+	}
+	procReleaseDC.Call(0, g.hdc)
+}
+
+func (g *gridCapturer) capture(cx, cy int) [11][11]ui.Color {
+	var grid [11][11]ui.Color
+	if g.memDC == 0 || g.bits == nil {
+		return grid
+	}
+	ok, _, _ := procBitBlt.Call(g.memDC, 0, 0, 11, 11, g.hdc, uintptr(int32(cx-5)), uintptr(int32(cy-5)), uintptr(0x40cc0020))
+	if ok == 0 {
+		return grid
+	}
+	pix := unsafe.Slice((*byte)(g.bits), 11*11*4)
+	for gy := 0; gy < 11; gy++ {
+		for gx := 0; gx < 11; gx++ {
+			off := (gy*11 + gx) * 4
+			grid[gy][gx] = ui.RGB(pix[off+2], pix[off+1], pix[off])
+		}
+	}
+	return grid
+}
+
 func sampleScreenColor(publish func(eyedropPreviewFrame)) (ui.Color, bool) {
 	restored := false
 	defer func() {
@@ -191,7 +257,8 @@ func sampleScreenColor(publish func(eyedropPreviewFrame)) (ui.Color, bool) {
 	if hdc == 0 {
 		return ui.Color{}, false
 	}
-	defer procReleaseDC.Call(0, hdc)
+	capturer := newGridCapturer(hdc)
+	defer capturer.close()
 	var lastPublish time.Time
 	var lastX, lastY int
 	haveLast := false
@@ -205,17 +272,7 @@ func sampleScreenColor(publish func(eyedropPreviewFrame)) (ui.Color, bool) {
 			return ui.Color{}, false
 		}
 		cx, cy := int(pt.X), int(pt.Y)
-		var grid [11][11]ui.Color
-		for gy := 0; gy < 11; gy++ {
-			for gx := 0; gx < 11; gx++ {
-				pixel, _, _ := procGetPixel.Call(hdc, uintptr(int32(cx+gx-5)), uintptr(int32(cy+gy-5)))
-				if pixel == 0xffffffff {
-					grid[gy][gx] = ui.RGB(0, 0, 0)
-					continue
-				}
-				grid[gy][gx] = ui.RGB(uint8(pixel&0xff), uint8((pixel>>8)&0xff), uint8((pixel>>16)&0xff))
-			}
-		}
+		grid := capturer.capture(cx, cy)
 		center := grid[5][5]
 		if publish != nil {
 			now := time.Now()
