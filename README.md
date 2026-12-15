@@ -55,6 +55,11 @@ go test ./...       # headless pixel tests + committed screenshot verification
 go tool mygo vet .
 ```
 
+Comments are default-deny. `tools/nocomment` rejects any comment that is not a
+`//go:` directive, an external URL, a doc comment on the importable `clock`
+package's API, or an entry in its allowlist. `go test ./...` and CI both run
+it. To add a comment, add its text to the allowlist with the reason it exists.
+
 ## License
 
 [MIT](LICENSE). Release notes in [CHANGELOG.md](CHANGELOG.md); deferred faces
