@@ -80,6 +80,8 @@ func settleSettings(t *testing.T, tt *ui.Tester) {
 	}
 }
 
+var settingsTestWorkArea = mygo.Rectangle{X: 0, Y: 0, Width: 1920, Height: 1080}
+
 func newSettingsTesterAt(t *testing.T, w *widget, width, height int, now time.Time) *settingsTester {
 	t.Helper()
 	s := newSettingsWindow(w, nil)
@@ -95,10 +97,19 @@ func newSettingsTester(t *testing.T, w *widget, times ...time.Time) *settingsTes
 	if len(times) > 0 && !times[0].IsZero() {
 		now = times[0]
 	}
-	return newSettingsTesterAt(t, w, settingsWindowW, settingsWindowMaxH, now)
+	return newSettingsTesterAt(t, w, settingsWindowW, settingsWindowHeightFor(w, settingsTestWorkArea), now)
+}
+
+func (st *settingsTester) syncSize() {
+	h := settingsWindowHeightFor(st.w, settingsTestWorkArea)
+	if h != st.height {
+		st.tt.SetSize(settingsWindowW, h)
+		st.height = h
+	}
 }
 
 func (st *settingsTester) frame() {
+	st.syncSize()
 	st.tt.Frame()
 }
 
@@ -111,6 +122,7 @@ func (st *settingsTester) click(label string) {
 	if err := st.tt.Click(label); err != nil {
 		st.t.Fatalf("clicking %q: %v", label, err)
 	}
+	st.syncSize()
 	st.tt.Frame()
 }
 
@@ -119,11 +131,12 @@ func (st *settingsTester) switchTab(label string) {
 	if err := st.tt.Click(label); err != nil {
 		st.t.Fatalf("clicking tab %q: %v", label, err)
 	}
+	st.syncSize()
 	st.tt.Frame()
 	settleSettings(st.t, st.tt)
 }
 
-func assertSettingsLabelsInside(t *testing.T, tt *ui.Tester, labels []string, width, height float32) {
+func assertSettingsLabelsInside(t *testing.T, tt *ui.Tester, labels []string, width, height int) {
 	t.Helper()
 	for _, label := range labels {
 		r, ok := tt.Find(label)
@@ -131,8 +144,8 @@ func assertSettingsLabelsInside(t *testing.T, tt *ui.Tester, labels []string, wi
 			t.Errorf("%q not found in settings panel", label)
 			continue
 		}
-		if r.X < 0 || r.Y < 0 || r.X+r.W > width || r.Y+r.H > height {
-			t.Errorf("%q at %.1f..%.1f x %.1f..%.1f outside %.0fx%.0f settings panel", label, r.X, r.X+r.W, r.Y, r.Y+r.H, width, height)
+		if r.X < 0 || r.Y < 0 || r.X+r.W > float32(width) || r.Y+r.H > float32(height) {
+			t.Errorf("%q at %.1f..%.1f x %.1f..%.1f outside %dx%d settings panel", label, r.X, r.X+r.W, r.Y, r.Y+r.H, width, height)
 		}
 	}
 }
@@ -182,7 +195,7 @@ func TestSettingsGeneralTab(t *testing.T) {
 		"Language", "System language", "English", "简体中文",
 		"Clock", "Time format", "24-hour", "12-hour", "Always on top",
 		"Always on top: On", "Start with Windows", "Start with Windows: Off",
-	}, settingsWindowW, settingsWindowMaxH)
+	}, st.width, st.height)
 	for _, label := range []string{"Remove", "Handwriting", "Text color", "Background", "Updates", "Check for Updates"} {
 		if _, ok := tt.Find(label); ok {
 			t.Errorf("General tab shows %q, want that only on other tabs", label)
@@ -321,7 +334,7 @@ func TestSettingsChineseTabs(t *testing.T) {
 		"语言", "跟随系统语言", "English", "简体中文",
 		"时钟", "时间格式", "24 小时制", "12 小时制", "窗口置顶", "窗口置顶：开",
 		"随 Windows 启动", "随 Windows 启动：关",
-	}, settingsWindowW, settingsWindowMaxH)
+	}, st.width, st.height)
 	st.click("深色")
 	if w.theme != "dark" {
 		t.Errorf("theme = %q, want dark after Chinese 深色", w.theme)
@@ -330,7 +343,7 @@ func TestSettingsChineseTabs(t *testing.T) {
 	assertSettingsLabelsInside(t, st.tt, []string{
 		"手写字体", "用于手写表盘和手写文字。", "系统手写", "Caveat", "Pacifico",
 		"背景图片", "未设置", "选择图片…",
-	}, settingsWindowW, settingsWindowMaxH)
+	}, st.width, st.height)
 	st.click("Caveat")
 	if w.handFont != "caveat" {
 		t.Errorf("handFont = %q, want caveat after Chinese Caveat", w.handFont)
@@ -339,16 +352,16 @@ func TestSettingsChineseTabs(t *testing.T) {
 	assertSettingsLabelsInside(t, st.tt, []string{
 		"更新", "版本 " + currentAppVersion(), "有可用更新：v0.3.0",
 		"启动后自动检查，之后每天检查一次。", "检查更新", "打开发布页",
-	}, settingsWindowW, settingsWindowMaxH)
+	}, st.width, st.height)
 	zw := &widget{pinned: defaultPinned, face: faceScript, lang: langZH}
 	zst := newSettingsTester(t, zw, now)
 	zst.switchTab("表盘")
 	assertSettingsLabelsInside(t, zst.tt, []string{
 		"文字颜色", "黑白", "白色", "黑色", "灰色", "红色", "橙色", "黄色", "绿色", "青色", "蓝色", "紫色", "粉色", "自定义…",
 		"背景图片", "未设置", "选择图片…",
-	}, settingsWindowW, settingsWindowMaxH)
+	}, zst.width, zst.height)
 	zst.click("自定义…")
-	assertSettingsLabelsInside(t, zst.tt, []string{"返回", "完成", "从屏幕吸色", "文字颜色"}, settingsWindowW, settingsWindowMaxH)
+	assertSettingsLabelsInside(t, zst.tt, []string{"返回", "完成", "从屏幕吸色", "文字颜色"}, zst.width, zst.height)
 	for _, label := range []string{"背景图片", "未设置", "选择图片…"} {
 		if _, ok := zst.tt.Find(label); ok {
 			t.Errorf("Chinese picker view shows background label %q", label)
@@ -387,7 +400,7 @@ func TestSettingsFaceHandwritingFaces(t *testing.T) {
 					"Green", "Teal", "Blue", "Purple", "Pink", "Custom…",
 				)
 			}
-			assertSettingsLabelsInside(t, st.tt, labels, settingsWindowW, settingsWindowMaxH)
+			assertSettingsLabelsInside(t, st.tt, labels, st.width, st.height)
 			if _, ok := st.tt.Find("Remove"); ok {
 				t.Errorf("%s settings panel shows Remove without a background", tc.name)
 			}
@@ -454,7 +467,7 @@ func TestSettingsAboutTab(t *testing.T) {
 		"Updates", "Version " + currentAppVersion(), "You're up to date.",
 		"Checks automatically after launch and once a day.",
 		"Check for Updates", "Open Releases",
-	}, settingsWindowW, settingsWindowMaxH)
+	}, st.width, st.height)
 	for _, label := range []string{"Appearance", "Background", "No image", "Handwriting"} {
 		if _, ok := st.tt.Find(label); ok {
 			t.Errorf("About tab shows %q, want that only on other tabs", label)
@@ -512,7 +525,7 @@ func TestSettingsScriptColorPalette(t *testing.T) {
 		"Handwriting", "Text color", "Black / White", "White", "Black", "Gray", "Red", "Orange", "Yellow",
 		"Green", "Teal", "Blue", "Purple", "Pink", "Custom…",
 		"Background", "No image", "Choose Image…",
-	}, settingsWindowW, settingsWindowMaxH)
+	}, st.width, st.height)
 	if _, ok := tt.Find("Remove"); ok {
 		t.Error("script settings panel shows Remove without a background")
 	}
@@ -530,8 +543,10 @@ func TestSettingsScriptColorPalette(t *testing.T) {
 		if !ok {
 			t.Fatalf("palette dot %q not found", label)
 		}
-		if r.X < settingsPad+14-1 || r.X+r.W > settingsWindowW-settingsPad-14+1 {
-			t.Errorf("palette dot %q spans x %.1f..%.1f outside card content", label, r.X, r.X+r.W)
+		cardMinX := float32(settingsPad + settingsSidebarW + settingsBodyGap + 14)
+		cardMaxX := float32(settingsWindowW - settingsPad - 14)
+		if r.X < cardMinX-1 || r.X+r.W > cardMaxX+1 {
+			t.Errorf("palette dot %q spans x %.1f..%.1f outside card content %.0f..%.0f", label, r.X, r.X+r.W, cardMinX, cardMaxX)
 		}
 		y := float64(r.Y)
 		if firstRow {
@@ -589,7 +604,7 @@ func TestSettingsScriptColorPalette(t *testing.T) {
 	assertSettingsLabelsInside(t, tt, []string{
 		"Back", "Text color", "Done", "Pick from Screen",
 		"Saturation and brightness", "Hue", "Opacity", "Hex", "Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Purple", "Pink", "Gray", "Black",
-	}, settingsWindowW, settingsWindowMaxH)
+	}, st.width, st.height)
 	for _, label := range []string{"Black / White", "Custom…", "Background", "No image", "Choose Image…"} {
 		if _, ok := tt.Find(label); ok {
 			t.Errorf("picker view still shows palette label %q", label)
@@ -770,7 +785,7 @@ func TestSettingsScriptColorEyedropper(t *testing.T) {
 			t.Error("eyedropper did not refresh the main window")
 		}
 		st.frame()
-		assertSettingsLabelsInside(t, st.tt, []string{"Back", "Done", "Pick from Screen", "Text color", "#00ff00"}, settingsWindowW, settingsWindowMaxH)
+		assertSettingsLabelsInside(t, st.tt, []string{"Back", "Done", "Pick from Screen", "Text color", "#00ff00"}, st.width, st.height)
 	})
 	t.Run("cancel keeps previous color", func(t *testing.T) {
 		var saved []prefs
@@ -844,7 +859,7 @@ func TestSettingsScriptColorEyedropper(t *testing.T) {
 			t.Errorf("pickerColor = %v after cancel, want #ef4444", w.pickerColor)
 		}
 		st.frame()
-		assertSettingsLabelsInside(t, st.tt, []string{"Back", "Done", "Pick from Screen", "#ef4444"}, settingsWindowW, settingsWindowMaxH)
+		assertSettingsLabelsInside(t, st.tt, []string{"Back", "Done", "Pick from Screen", "#ef4444"}, st.width, st.height)
 		if _, ok := st.tt.Find("Black / White"); ok {
 			t.Error("canceled eyedropper reopened the palette view instead of the picker")
 		}
@@ -896,10 +911,10 @@ func TestSettingsWindowControls(t *testing.T) {
 		}
 	}
 	closeRect, _ := st.tt.Find("Close")
-	if closeRect.X+closeRect.W > settingsWindowW || closeRect.Y+closeRect.H > settingsWindowMaxH {
+	if closeRect.X+closeRect.W > settingsWindowW || closeRect.Y+closeRect.H > float32(st.height) {
 		t.Errorf("close button outside window: %+v", closeRect)
 	}
-	st.tt.Move(230, 340)
+	st.tt.Move(settingsWindowW/2, float32(st.height)-settingsPad/2)
 	st.tt.Frame()
 	beforeIcon := snapshotRGBA(st.tt.Image())
 	if err := st.tt.Click("Fullscreen"); err != nil {
@@ -972,19 +987,28 @@ func TestSettingsWindowFullscreenLayout(t *testing.T) {
 	tt.Frame()
 	settleSettings(t, tt)
 	assertSettingsLabelsInside(t, tt, []string{"Settings", "General", "Face", "About", "Appearance", "Theme", "System", "Light", "Dark"}, 1000, 700)
+	origin := settingsPad + (float32(1000)-2*settingsPad-float32(settingsSidebarW+settingsBodyGap+560))/2
+	general, ok := tt.Find("General")
+	if !ok {
+		t.Fatal("General tab not found in fullscreen")
+	}
+	if general.X < origin+settingsSidebarPad-2 || general.X+general.W > origin+settingsSidebarW+2 {
+		t.Errorf("fullscreen sidebar tab spans x=%.1f..%.1f, want inside sidebar block at %.0f..%.0f", general.X, general.X+general.W, origin+settingsSidebarPad, origin+settingsSidebarW)
+	}
 	appearance, ok := tt.Find("Appearance")
 	if !ok {
 		t.Fatal("Appearance label not found in fullscreen")
 	}
-	if appearance.X < 220 {
-		t.Errorf("fullscreen content starts at x=%.1f, want centered 560 wide content starting near 220", appearance.X)
+	contentMin := origin + settingsSidebarW + settingsBodyGap + 14
+	if appearance.X < contentMin {
+		t.Errorf("fullscreen content starts at x=%.1f, want right of sidebar past x=%.0f", appearance.X, contentMin)
 	}
 	aboutTab, ok := tt.Find("About")
 	if !ok {
 		t.Fatal("About tab not found in fullscreen")
 	}
-	if aboutTab.X+aboutTab.W > 780 {
-		t.Errorf("fullscreen About tab ends at x=%.1f, want within centered content", aboutTab.X+aboutTab.W)
+	if aboutTab.X < general.X || aboutTab.X+aboutTab.W > origin+settingsSidebarW+2 {
+		t.Errorf("fullscreen About tab spans x=%.1f..%.1f, want inside sidebar", aboutTab.X, aboutTab.X+aboutTab.W)
 	}
 }
 
@@ -1003,13 +1027,13 @@ func TestSettingsWindowHeightAndPosition(t *testing.T) {
 			t.Errorf("settingsWindowHeight(%+v) = %d, want %d", tc.work, got, tc.want)
 		}
 	}
-	x, y := settingsWindowPosition(mygo.Rectangle{X: 0, Y: 0, Width: 1920, Height: 1080}, settingsWindowW, settingsWindowMaxH)
-	if x != 730 || y != 200 {
-		t.Errorf("primary work area position = (%d, %d), want (730, 200)", x, y)
+	x, y := settingsWindowPosition(mygo.Rectangle{X: 0, Y: 0, Width: 1920, Height: 1080}, settingsWindowW, 680)
+	if x != 680 || y != 200 {
+		t.Errorf("primary work area position = (%d, %d), want (680, 200)", x, y)
 	}
 	x, y = settingsWindowPosition(mygo.Rectangle{X: 1920, Y: 40, Width: 1920, Height: 1040}, settingsWindowW, 600)
-	if x != 2650 || y != 260 {
-		t.Errorf("secondary work area position = (%d, %d), want (2650, 260)", x, y)
+	if x != 2600 || y != 260 {
+		t.Errorf("secondary work area position = (%d, %d), want (2600, 260)", x, y)
 	}
 }
 
@@ -1024,9 +1048,37 @@ func TestSettingsRootHasNoOuterBorder(t *testing.T) {
 	if c := pixelAt(img, 0, 0); c.A != 0 {
 		t.Errorf("rounded corner pixel = %v, want transparent", c)
 	}
-	edge := pixelAt(img, 0, settingsWindowMaxH/2)
-	if edge.A == 0 || edge.R > 12 || edge.G > 12 || edge.B > 12 {
-		t.Errorf("left edge pixel = %v, want pure black translucent without gray border", edge)
+	edge := pixelAt(img, 0, st.height/2)
+	if edge.A != 255 || edge.R > 4 || edge.G > 4 || edge.B > 4 {
+		t.Errorf("left edge pixel = %v, want opaque pure black without gray border", edge)
+	}
+	interior := pixelAt(img, settingsPad+settingsSidebarW+settingsBodyGap/2, st.height/2)
+	if interior.A != 255 || interior.R != 0 || interior.G != 0 || interior.B != 0 {
+		t.Errorf("root interior pixel = %v, want fully opaque pure black", interior)
+	}
+}
+
+func TestSettingsRootOpaqueOverBrightBackdrop(t *testing.T) {
+	now := defaultSettingsNow()
+	w := &widget{pinned: defaultPinned, face: faceClassic, lang: langEN}
+	s := newSettingsWindow(w, nil)
+	w.settingsWin = s
+	height := settingsWindowHeightFor(w, settingsTestWorkArea)
+	backdrop := func(c *ui.Context) {
+		s.view(c)
+		c.Root().Background(ui.RGB(255, 64, 32))
+	}
+	tt := ui.NewTesterWith(backdrop, settingsWindowW, height, ui.TesterOptions{Now: now})
+	tt.Frame()
+	settleSettings(t, tt)
+	img := tt.Image()
+	gap := pixelAt(img, settingsPad+settingsSidebarW+settingsBodyGap/2, height/2)
+	if gap.A != 255 || gap.R != 0 || gap.G != 0 || gap.B != 0 {
+		t.Errorf("root interior over red backdrop = %v, want opaque black that hides the backdrop", gap)
+	}
+	bottom := pixelAt(img, settingsWindowW/2, height-settingsPad/2)
+	if bottom.A != 255 || bottom.R > 4 || bottom.G > 4 || bottom.B > 4 {
+		t.Errorf("bottom padding pixel = %v, want opaque pure black", bottom)
 	}
 }
 
@@ -1035,9 +1087,10 @@ func TestSettingsOpenAnimation(t *testing.T) {
 	w := &widget{pinned: defaultPinned, face: faceClassic, lang: langEN}
 	s := newSettingsWindow(w, nil)
 	w.settingsWin = s
-	tt := ui.NewTesterWith(s.view, settingsWindowW, settingsWindowMaxH, ui.TesterOptions{Now: now})
+	height := settingsWindowHeightFor(w, settingsTestWorkArea)
+	tt := ui.NewTesterWith(s.view, settingsWindowW, height, ui.TesterOptions{Now: now})
 	first := snapshotRGBA(tt.Image())
-	if c := pixelAt(first, settingsWindowW/2, settingsWindowMaxH/2); c.A > 10 {
+	if c := pixelAt(first, settingsWindowW/2, height/2); c.A > 10 {
 		t.Errorf("first open frame center alpha = %d, want faded out", c.A)
 	}
 	if !tt.FramePending() {
@@ -1047,8 +1100,8 @@ func TestSettingsOpenAnimation(t *testing.T) {
 	tt.Frame()
 	settleSettings(t, tt)
 	settled := tt.Image()
-	if c := pixelAt(settled, settingsWindowW/2, settingsWindowMaxH/2); c.A < 100 {
-		t.Errorf("settled center alpha = %d, want opaque panel", c.A)
+	if c := pixelAt(settled, settingsWindowW/2, height/2); c.A != 255 {
+		t.Errorf("settled center alpha = %d, want fully opaque panel", c.A)
 	}
 	if bytes.Equal(first.Pix, settled.Pix) {
 		t.Error("first open frame equals settled frame; open pose did not animate")
@@ -1063,7 +1116,7 @@ func TestSettingsSwitchAnimates(t *testing.T) {
 	if !ok {
 		t.Fatal("Always on top switch not found")
 	}
-	st.tt.Move(230, 340)
+	st.tt.Move(settingsWindowW/2, float32(st.height)-settingsPad/2)
 	st.tt.Frame()
 	st.settle()
 	startImg := snapshotRGBA(st.tt.Image())
@@ -1099,7 +1152,7 @@ func TestSettingsSwitchAnimates(t *testing.T) {
 func TestSettingsTabTransition(t *testing.T) {
 	now := defaultSettingsNow()
 	w := &widget{pinned: defaultPinned, face: faceHandwritten, lang: langEN}
-	st := newSettingsTester(t, w, now)
+	st := newSettingsTesterAt(t, w, settingsWindowW, settingsWindowMaxH, now)
 	start := snapshotRGBA(st.tt.Image())
 	if err := st.tt.Click("Face"); err != nil {
 		t.Fatalf("clicking Face tab: %v", err)
@@ -1127,7 +1180,7 @@ func TestSettingsTabTransition(t *testing.T) {
 	if bytes.Equal(start.Pix, settled.Pix) {
 		t.Error("tab switch did not change rendered page")
 	}
-	assertSettingsLabelsInside(t, st.tt, []string{"Handwriting", "Background", "Choose Image…"}, settingsWindowW, settingsWindowMaxH)
+	assertSettingsLabelsInside(t, st.tt, []string{"Handwriting", "Background", "Choose Image…"}, st.width, st.height)
 	if _, ok := st.tt.Find("Appearance"); ok {
 		t.Error("General page still shown after switching to Face")
 	}
@@ -1136,14 +1189,14 @@ func TestSettingsTabTransition(t *testing.T) {
 func TestSettingsBackgroundPresetGrid(t *testing.T) {
 	now := defaultSettingsNow()
 	presetLabels := []string{"Mountain dusk", "Beach sunset", "Forest light", "Misty ridge", "Starry peak", "Emerald lake"}
-	innerW := float32(settingsWindowW - 2*settingsPad - 28)
+	innerW := float32(settingsContentW - 28)
 	tileW := (innerW - 16) / 3
 	for _, face := range []int{faceClassic, faceScript} {
 		w := &widget{pinned: defaultPinned, face: face, lang: langEN}
 		st := newSettingsTester(t, w, now)
 		st.switchTab("Face")
 		labels := append([]string{"Background", "No image", "Choose Image…"}, presetLabels...)
-		assertSettingsLabelsInside(t, st.tt, labels, settingsWindowW, settingsWindowMaxH)
+		assertSettingsLabelsInside(t, st.tt, labels, st.width, st.height)
 		var rects [6]ui.Rect
 		for i, label := range presetLabels {
 			r, ok := st.tt.Find(label)
@@ -1288,7 +1341,7 @@ func TestSettingsBackgroundPresetChinese(t *testing.T) {
 	}
 	st := newSettingsTester(t, w, now)
 	st.switchTab("表盘")
-	assertSettingsLabelsInside(t, st.tt, append([]string{"背景图片", "未设置", "选择图片…"}, names...), settingsWindowW, settingsWindowMaxH)
+	assertSettingsLabelsInside(t, st.tt, append([]string{"背景图片", "未设置", "选择图片…"}, names...), st.width, st.height)
 	if got := countSettingsText(st.tt, "海滩日落"); got != 1 {
 		t.Fatalf("海滩日落 labels before selection = %d, want 1 tile label", got)
 	}
@@ -1311,5 +1364,262 @@ func TestSettingsBackgroundPresetChinese(t *testing.T) {
 	}
 	if got := countSettingsText(st.tt, "未设置"); got != 1 {
 		t.Errorf("未设置 labels after 移除 = %d, want 1", got)
+	}
+}
+
+func TestSettingsDesiredHeights(t *testing.T) {
+	newW := func(mutate func(*widget)) *widget {
+		w := &widget{pinned: defaultPinned, face: faceClassic, lang: langEN}
+		if mutate != nil {
+			mutate(w)
+		}
+		return w
+	}
+	about := newW(func(w *widget) { w.settingsTab = 2 })
+	general := newW(nil)
+	generalErr := newW(func(w *widget) { w.loginErr = true })
+	faceClassicW := newW(func(w *widget) { w.settingsTab = 1 })
+	faceHand := newW(func(w *widget) { w.settingsTab = 1; w.face = faceHandwritten })
+	script := newW(func(w *widget) { w.settingsTab = 1; w.face = faceScript })
+	scriptErr := newW(func(w *widget) { w.settingsTab = 1; w.face = faceScript; w.backgroundErr = true })
+	scriptPicker := newW(func(w *widget) { w.settingsTab = 1; w.face = faceScript; w.pickerOpen = true })
+	cases := []struct {
+		name string
+		w    *widget
+		want int
+	}{
+		{"about", about, 192},
+		{"general", general, 287},
+		{"general-login-error", generalErr, 304},
+		{"face-classic", faceClassicW, 302},
+		{"face-handwritten", faceHand, 556},
+		{"face-script", script, 635},
+		{"face-script-background-error", scriptErr, 654},
+		{"face-script-picker", scriptPicker, 556},
+	}
+	for _, tc := range cases {
+		if got := settingsDesiredHeight(tc.w); got != tc.want {
+			t.Errorf("%s: settingsDesiredHeight = %d, want %d", tc.name, got, tc.want)
+		}
+	}
+	if !(settingsDesiredHeight(about) < settingsDesiredHeight(general) && settingsDesiredHeight(general) < settingsDesiredHeight(script)) {
+		t.Errorf("desired heights not ordered: about=%d general=%d script=%d", settingsDesiredHeight(about), settingsDesiredHeight(general), settingsDesiredHeight(script))
+	}
+	big := settingsTestWorkArea
+	if got := settingsWindowHeightFor(about, big); got != settingsMinH {
+		t.Errorf("clamped about height = %d, want minimum %d", got, settingsMinH)
+	}
+	if got := settingsWindowHeightFor(script, big); got != 635 {
+		t.Errorf("script face height = %d, want desired 635", got)
+	}
+	if got := settingsWindowHeightFor(scriptPicker, big); got != 556 {
+		t.Errorf("script picker height = %d, want desired 556", got)
+	}
+	if got := settingsWindowHeightFor(script, mygo.Rectangle{Width: 1200, Height: 500}); got != 452 {
+		t.Errorf("script face on small work area = %d, want max clamp 452", got)
+	}
+}
+
+func TestSettingsRenderAtDesiredHeights(t *testing.T) {
+	now := defaultSettingsNow()
+	sidebar := []string{"General", "Face", "About"}
+	cases := []struct {
+		name   string
+		mutate func(*widget)
+		labels []string
+	}{
+		{"general", nil, append(sidebar, "Appearance", "Theme", "System", "Language", "简体中文", "Clock", "Time format", "Always on top", "Start with Windows")},
+		{"face-classic", func(w *widget) { w.settingsTab = 1 }, append(sidebar, "Background", "No image", "Choose Image…", "Mountain dusk", "Emerald lake")},
+		{"face-handwritten", func(w *widget) { w.settingsTab = 1; w.face = faceHandwritten }, append(sidebar, "Handwriting", "Used by the handwritten faces.", "System script", "Caveat", "Pacifico", "Background", "Choose Image…")},
+		{"face-script", func(w *widget) { w.settingsTab = 1; w.face = faceScript }, append(sidebar, "Text color", "Black / White", "White", "Custom…", "Background", "Choose Image…")},
+		{"face-script-picker", func(w *widget) { w.settingsTab = 1; w.face = faceScript; w.pickerOpen = true }, append(sidebar, "Back", "Done", "Pick from Screen", "Saturation and brightness", "Hue", "Opacity")},
+		{"about", func(w *widget) { w.settingsTab = 2 }, append(sidebar, "Updates", "Check for Updates", "Open Releases")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := &widget{pinned: defaultPinned, face: faceClassic, lang: langEN}
+			if tc.mutate != nil {
+				tc.mutate(w)
+			}
+			height := settingsWindowHeightFor(w, settingsTestWorkArea)
+			st := newSettingsTesterAt(t, w, settingsWindowW, height, now)
+			assertSettingsLabelsInside(t, st.tt, tc.labels, settingsWindowW, st.height)
+		})
+	}
+}
+
+func whiteCapsuleBounds(img image.Image, x0, y0, x1, y1 int) (ui.Rect, bool) {
+	minX, minY, maxX, maxY := 1<<30, 1<<30, -1, -1
+	for y := y0; y <= y1; y++ {
+		for x := x0; x <= x1; x++ {
+			c := pixelAt(img, x, y)
+			if c.A >= 250 && c.R >= 250 && c.G >= 250 && c.B >= 250 {
+				if x < minX {
+					minX = x
+				}
+				if y < minY {
+					minY = y
+				}
+				if x > maxX {
+					maxX = x
+				}
+				if y > maxY {
+					maxY = y
+				}
+			}
+		}
+	}
+	if maxX < 0 {
+		return ui.Rect{}, false
+	}
+	return ui.Rect{X: float32(minX), Y: float32(minY), W: float32(maxX - minX + 1), H: float32(maxY - minY + 1)}, true
+}
+
+func capsuleScanRegion(height int) (int, int, int, int) {
+	x0 := settingsPad
+	x1 := settingsPad + settingsSidebarW + 1
+	y0 := settingsPad + settingsHeaderH + settingsRootGap
+	y1 := height - 1
+	return x0, y0, x1, y1
+}
+
+func checkCapsuleAt(t *testing.T, img image.Image, height int, wantCenter float32, label string) ui.Rect {
+	t.Helper()
+	x0, y0, x1, y1 := capsuleScanRegion(height)
+	bounds, ok := whiteCapsuleBounds(img, x0, y0, x1, y1)
+	if !ok {
+		t.Fatalf("%s: no white capsule found in the sidebar", label)
+	}
+	inner := float32(settingsSidebarW - 2*settingsSidebarPad)
+	if math.Abs(float64(bounds.W-inner)) > 3 || math.Abs(float64(bounds.H-settingsTabItemH)) > 3 {
+		t.Errorf("%s: capsule size %.0fx%.0f, want pill about %.0fx%d", label, bounds.W, bounds.H, inner, settingsTabItemH)
+	}
+	center := bounds.Y + bounds.H/2
+	if math.Abs(float64(center-wantCenter)) > 2 {
+		t.Errorf("%s: capsule center y = %.1f, want row center %.1f", label, center, wantCenter)
+	}
+	corner := pixelAt(img, int(bounds.X)+1, int(bounds.Y)+1)
+	if corner.R > 120 || corner.G > 120 || corner.B > 120 {
+		t.Errorf("%s: capsule top-left corner pixel = %v, want rounded corner showing sidebar background", label, corner)
+	}
+	edge := pixelAt(img, int(bounds.X)+2, int(center))
+	if edge.A < 250 || edge.R < 250 || edge.G < 250 || edge.B < 250 {
+		t.Errorf("%s: capsule left edge pixel = %v, want white pill fill", label, edge)
+	}
+	return bounds
+}
+
+func TestSettingsSidebarCapsuleSlides(t *testing.T) {
+	now := defaultSettingsNow()
+	w := &widget{pinned: defaultPinned, face: faceClassic, lang: langEN}
+	st := newSettingsTester(t, w, now)
+	tt := st.tt
+	tt.Move(settingsWindowW/2, float32(st.height)-settingsPad/2)
+	tt.Frame()
+	st.settle()
+	genR, ok := tt.Find("General")
+	if !ok {
+		t.Fatal("General tab label not found")
+	}
+	faceR, ok := tt.Find("Face")
+	if !ok {
+		t.Fatal("Face tab label not found")
+	}
+	aboutR, ok := tt.Find("About")
+	if !ok {
+		t.Fatal("About tab label not found")
+	}
+	genC := genR.Y + genR.H/2
+	faceC := faceR.Y + faceR.H/2
+	aboutC := aboutR.Y + aboutR.H/2
+	img := tt.Image()
+	idle := checkCapsuleAt(t, img, st.height, genC, "settled General")
+	for _, sample := range []struct{ x float32 }{{settingsPad + 14}, {settingsPad + settingsSidebarW - settingsSidebarPad - 6}} {
+		c := pixelAt(img, int(sample.x), int(faceC))
+		if c.R > 20 || c.G > 20 || c.B > 20 {
+			t.Errorf("unselected Face row pixel at x=%.0f = %v, want plain sidebar background with no button surface", sample.x, c)
+		}
+	}
+	if err := tt.Click("Face"); err != nil {
+		t.Fatalf("clicking Face tab: %v", err)
+	}
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("capsule slide did not request animation frames")
+	}
+	tt.Advance(80 * time.Millisecond)
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("capsule slide finished before 80ms; capsule snapped")
+	}
+	sx0, sy0, sx1, sy1 := capsuleScanRegion(st.height)
+	mid, ok := whiteCapsuleBounds(tt.Image(), sx0, sy0, sx1, sy1)
+	if !ok {
+		t.Fatal("no white capsule in mid-slide frame")
+	}
+	midC := mid.Y + mid.H/2
+	if !(midC > genC+2 && midC < faceC-2) {
+		t.Errorf("mid capsule center y = %.1f, want strictly between General %.1f and Face %.1f while sliding", midC, genC, faceC)
+	}
+	if math.Abs(float64(mid.W-idle.W)) > 1 {
+		t.Errorf("mid capsule width %.0f changed from settled %.0f; capsule should only slide vertically", mid.W, idle.W)
+	}
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	st.settle()
+	checkCapsuleAt(t, tt.Image(), st.height, faceC, "settled Face")
+	if err := tt.Click("About"); err != nil {
+		t.Fatalf("clicking About tab: %v", err)
+	}
+	tt.Frame()
+	tt.Advance(80 * time.Millisecond)
+	tt.Frame()
+	mid2, ok := whiteCapsuleBounds(tt.Image(), sx0, sy0, sx1, sy1)
+	if !ok {
+		t.Fatal("no white capsule mid-slide toward About")
+	}
+	mid2C := mid2.Y + mid2.H/2
+	if !(mid2C > faceC+2 && mid2C < aboutC-2) {
+		t.Errorf("mid capsule center y = %.1f, want strictly between Face %.1f and About %.1f while sliding", mid2C, faceC, aboutC)
+	}
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	st.settle()
+	checkCapsuleAt(t, tt.Image(), st.height, aboutC, "settled About")
+}
+
+func TestSettingsMaxHeightScrollsOverflow(t *testing.T) {
+	now := defaultSettingsNow()
+	w := &widget{pinned: defaultPinned, face: faceScript, lang: langEN, settingsTab: 1}
+	work := mygo.Rectangle{X: 0, Y: 0, Width: 1200, Height: 500}
+	height := settingsWindowHeightFor(w, work)
+	if height != 452 {
+		t.Fatalf("window height on small work area = %d, want 452", height)
+	}
+	st := newSettingsTesterAt(t, w, settingsWindowW, height, now)
+	tt := st.tt
+	choose, ok := tt.Find("Choose Image…")
+	if !ok {
+		t.Fatal("Choose Image… label not found")
+	}
+	if choose.Y+choose.H <= float32(st.height) {
+		t.Fatalf("Choose Image… at %.1f..%.1f already inside %d-high window; content does not overflow", choose.Y, choose.Y+choose.H, st.height)
+	}
+	genBefore, _ := tt.Find("General")
+	tt.Scroll(340, float32(st.height)/2, 0, 240)
+	tt.Frame()
+	genAfter, _ := tt.Find("General")
+	if genBefore != genAfter {
+		t.Errorf("sidebar moved while scrolling: %+v -> %+v, want fixed sidebar", genBefore, genAfter)
+	}
+	scrolled, ok := tt.Find("Choose Image…")
+	if !ok {
+		t.Fatal("Choose Image… label not found after scrolling")
+	}
+	if scrolled.Y+scrolled.H > float32(st.height) || scrolled.Y < settingsPad+settingsHeaderH+settingsRootGap-2 {
+		t.Errorf("Choose Image… at %.1f..%.1f still clipped in %d-high window after scrolling", scrolled.Y, scrolled.Y+scrolled.H, st.height)
+	}
+	if scrolled.Y >= choose.Y {
+		t.Errorf("Choose Image… did not move up after scrolling: %.1f -> %.1f", choose.Y, scrolled.Y)
 	}
 }

@@ -539,7 +539,7 @@ func TestBackgroundChooseAndRemoveFlow(t *testing.T) {
 		t.Errorf("top pixel after choose = %v, want transparent outside the classic dial", c)
 	}
 	st.frame()
-	assertSettingsLabelsInside(t, st.tt, []string{"Background", "sky.png", "Choose Image…", "Remove"}, settingsWindowW, settingsWindowMaxH)
+	assertSettingsLabelsInside(t, st.tt, []string{"Background", "sky.png", "Choose Image…", "Remove"}, st.width, st.height)
 	if _, ok := st.tt.Find("No image"); ok {
 		t.Error("panel still shows No image after choosing an image")
 	}
@@ -560,7 +560,7 @@ func TestBackgroundChooseAndRemoveFlow(t *testing.T) {
 		t.Errorf("top pixel after Remove = %v, want transparent", c)
 	}
 	st.frame()
-	assertSettingsLabelsInside(t, st.tt, []string{"Background", "No image", "Choose Image…"}, settingsWindowW, settingsWindowMaxH)
+	assertSettingsLabelsInside(t, st.tt, []string{"Background", "No image", "Choose Image…"}, st.width, st.height)
 	for _, label := range []string{"Remove", "sky.png"} {
 		if _, ok := st.tt.Find(label); ok {
 			t.Errorf("panel shows %q after Remove", label)
@@ -818,5 +818,5 @@ func TestBackgroundErrorFitsSettingsPanel(t *testing.T) {
 	st.switchTab("Face")
 	assertSettingsLabelsInside(t, st.tt, []string{
 		"Background", "green.png", "Couldn't load that image.", "Choose Image…", "Remove",
-	}, settingsWindowW, settingsWindowMaxH)
+	}, st.width, st.height)
 }
