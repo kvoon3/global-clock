@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"math"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -28,17 +27,10 @@ func formatClockDigits(t time.Time, hour12 bool) string {
 }
 
 func flipBadgeText(t time.Time, hour12 bool) string {
-	date := strings.ToUpper(t.Format("Mon 02"))
-	if hour12 {
-		if t.Hour() < 12 {
-			return date + " · AM"
-		}
-		return date + " · PM"
-	}
-	return date
+	return flipBadgeTextLang(t, hour12, langEN)
 }
 
-func drawFlipFace(p *ui.Painter, r ui.Rect, now time.Time, anim faceAnim, hour12 bool) {
+func drawFlipFace(p *ui.Painter, r ui.Rect, now time.Time, anim faceAnim, hour12 bool, lang Lang) {
 	_, _, _, u := faceMetrics(r)
 	contentW := r.W * 0.90
 	g := contentW * 0.018
@@ -122,6 +114,8 @@ func drawFlipFace(p *ui.Painter, r ui.Rect, now time.Time, anim faceAnim, hour12
 				if progress > 1 {
 					progress = 1
 				}
+				shade := 0.32 * float32(math.Sin(math.Pi*float64(progress)))
+				edgeH := max(1*u, 1.0)
 				if progress < 0.5 {
 					sy := 1 - 2*progress
 					leaf := ui.Rect{X: card.X, Y: seam - card.H/2*sy, W: card.W, H: card.H / 2 * sy}
@@ -131,9 +125,14 @@ func drawFlipFace(p *ui.Painter, r ui.Rect, now time.Time, anim faceAnim, hour12
 								p.FillGradient(topRect, topGrad, 0)
 								drawDigitHalf(card, oldD, true)
 							})
+							// The falling top flap darkens toward its hinge.
+							p.FillGradient(leaf, ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+								{Color: ui.RGBA(0, 0, 0, 0), At: 0},
+								{Color: ui.RGBA(0, 0, 0, shade), At: 1},
+							}}, 0)
+							// A thin highlight catches the moving free edge.
+							p.Fill(ui.Rect{X: leaf.X + 1.5*u, Y: leaf.Y, W: leaf.W - 3*u, H: edgeH}, ui.RGBA(255, 255, 255, 0.12), 0)
 						})
-						shade := 0.28 * float32(math.Sin(math.Pi*float64(progress)))
-						p.Fill(leaf, ui.RGBA(0, 0, 0, shade), 0)
 					}
 				} else {
 					sy := 2*progress - 1
@@ -144,9 +143,13 @@ func drawFlipFace(p *ui.Painter, r ui.Rect, now time.Time, anim faceAnim, hour12
 								p.FillGradient(bottomRect, bottomGrad, 0)
 								drawDigitHalf(card, newD, false)
 							})
+							// The incoming bottom flap starts in the hinge's shadow.
+							p.FillGradient(leaf, ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+								{Color: ui.RGBA(0, 0, 0, shade), At: 0},
+								{Color: ui.RGBA(0, 0, 0, 0), At: 1},
+							}}, 0)
+							p.Fill(ui.Rect{X: leaf.X + 1.5*u, Y: leaf.Y + leaf.H - edgeH, W: leaf.W - 3*u, H: edgeH}, ui.RGBA(255, 255, 255, 0.09), 0)
 						})
-						shade := 0.28 * float32(math.Sin(math.Pi*float64(progress)))
-						p.Fill(leaf, ui.RGBA(0, 0, 0, shade), 0)
 					}
 				}
 			}
@@ -181,7 +184,7 @@ func drawFlipFace(p *ui.Painter, r ui.Rect, now time.Time, anim faceAnim, hour12
 		p.FillPath(&dot, flipTextColor)
 	}
 
-	date := flipBadgeText(now, hour12)
+	date := flipBadgeTextLang(now, hour12, lang)
 	dateSpan := ui.Span{Text: date, Font: "SF Pro Text, Segoe UI, Helvetica Neue, Arial", Size: 10.5 * u, Weight: 600, LetterSpacing: 1.4 * u, Color: flipDateColor}
 	dw, dh := p.MeasureText(0, dateSpan)
 	badgeW := dw + 18*u

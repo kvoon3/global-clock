@@ -29,12 +29,12 @@ func TestUpdateWindowStates(t *testing.T) {
 		},
 		{
 			name:   "up to date",
-			model:  upToDateModel("0.2.0", ""),
+			model:  upToDateModel(langEN, "0.2.0", ""),
 			labels: []string{"You're up to date", "Global Clock 0.2.0 is the latest version.", "Check Again", "Close"},
 		},
 		{
 			name:   "available",
-			model:  availableModel("0.2.0", up, ""),
+			model:  availableModel(langEN, "0.2.0", up, ""),
 			labels: []string{"Update available", "Version 0.3.0 is available. You have 0.2.0.", "• Added a new face.", "• Fixed an update bug.", "Install Update", "Later"},
 		},
 		{
@@ -49,7 +49,7 @@ func TestUpdateWindowStates(t *testing.T) {
 		},
 		{
 			name:   "network error",
-			model:  checkErrorModel("0.2.0", errors.New("mygo: checking for updates: GET https://github.com/x: dial tcp: lookup github.com: no such host")),
+			model:  checkErrorModel(langEN, "0.2.0", errors.New("mygo: checking for updates: GET https://github.com/x: dial tcp: lookup github.com: no such host")),
 			labels: []string{"Couldn't reach GitHub", "Check your internet connection and try again.", "Try Again", "Open Releases"},
 		},
 		{
@@ -59,7 +59,7 @@ func TestUpdateWindowStates(t *testing.T) {
 		},
 		{
 			name:   "disabled",
-			model:  disabledModel("0.2.0"),
+			model:  disabledModel(langEN, "0.2.0"),
 			labels: []string{"Automatic updates unavailable", "This copy of Global Clock can't update itself.", "Open Releases", "Close"},
 		},
 	}
@@ -93,7 +93,7 @@ func TestUpdateErrorMapping(t *testing.T) {
 		"mygo: checking for updates: GET https://github.com/x: dial tcp: lookup github.com: no such host",
 		"mygo: checking for updates: something weird",
 	} {
-		m := checkErrorModel("0.2.0", errors.New(raw))
+		m := checkErrorModel(langEN, "0.2.0", errors.New(raw))
 		if m.state != updError {
 			t.Errorf("%q: state = %v, want updError", raw, m.state)
 		}
@@ -105,6 +105,58 @@ func TestUpdateErrorMapping(t *testing.T) {
 		if m.heading == "" || m.message == "" {
 			t.Errorf("%q: missing friendly copy", raw)
 		}
+	}
+}
+
+func TestUpdateWindowChinese(t *testing.T) {
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	up := &mygo.Update{
+		Version: "0.3.0",
+		Notes:   "- 新表盘",
+		Date:    time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC),
+	}
+	cases := []struct {
+		name   string
+		model  updateModel
+		labels []string
+	}{
+		{
+			name:   "available",
+			model:  availableModel(langZH, "0.2.0", up, ""),
+			labels: []string{"有可用更新", "版本 0.3.0 已发布，当前版本 0.2.0。", "发布于 2026年6月1日", "• 新表盘", "安装更新", "稍后", "GLOBAL CLOCK  ·  版本 0.2.0"},
+		},
+		{
+			name:   "up to date",
+			model:  upToDateModel(langZH, "0.2.0", ""),
+			labels: []string{"已是最新版本", "Global Clock 0.2.0 已是最新版本。", "重新检查", "关闭"},
+		},
+		{
+			name:   "network error",
+			model:  checkErrorModel(langZH, "0.2.0", errors.New("dial tcp: no such host")),
+			labels: []string{"无法连接 GitHub", "请检查网络连接后重试。", "重试", "打开发布页"},
+		},
+		{
+			name:   "disabled",
+			model:  disabledModel(langZH, "0.2.0"),
+			labels: []string{"无法自动更新", "当前这份 Global Clock 无法自行更新。", "打开发布页", "关闭"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			u := &appUpdater{model: tc.model, lang: langZH}
+			tt := ui.NewTesterWith(u.view, updWindowW, updWindowH, ui.TesterOptions{Now: now})
+			tt.Frame()
+			for _, label := range tc.labels {
+				r, ok := tt.Find(label)
+				if !ok {
+					t.Errorf("%q not found", label)
+					continue
+				}
+				if r.X < 0 || r.Y < 0 || r.X+r.W > updWindowW || r.Y+r.H > updWindowH {
+					t.Errorf("%q spans %.1f..%.1f x %.1f..%.1f, outside window", label, r.X, r.X+r.W, r.Y, r.Y+r.H)
+				}
+			}
+		})
 	}
 }
 

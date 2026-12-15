@@ -3,44 +3,148 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
 func TestPrefsRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")
-	want := prefs{Face: faceHandwritten, Dark: true, Hour12: true}
+	want := prefs{Face: faceHandwritten, Theme: "dark", Hour12: true, Zone: "tokyo", Pinned: []string{"tokyo", "belgrade"}}
 	if err := savePrefs(path, want); err != nil {
 		t.Fatalf("savePrefs: %v", err)
 	}
-	if got := loadPrefs(path); got != want {
+	if got := loadPrefs(path); !reflect.DeepEqual(got, want) {
 		t.Fatalf("loadPrefs = %+v, want %+v", got, want)
 	}
-	if err := savePrefs(path, prefs{Face: 42, Dark: false}); err != nil {
+	if err := savePrefs(path, prefs{Face: 42}); err != nil {
 		t.Fatalf("savePrefs invalid face: %v", err)
 	}
-	if got := loadPrefs(path); got.Face != faceClassic || got.Hour12 {
-		t.Fatalf("invalid saved face loaded as %+v, want classic 24h", got)
+	got := loadPrefs(path)
+	if got.Face != faceClassic || got.Hour12 || got.Theme != "" || !reflect.DeepEqual(got.Pinned, defaultPinnedPlaces()) {
+		t.Fatalf("invalid saved face loaded as %+v, want classic 24h system theme with default pinned places", got)
+	}
+	// Following the system stores no theme override and no legacy dark key.
+	raw, _ := os.ReadFile(path)
+	for _, forbidden := range []string{`"theme"`, `"dark":`} {
+		if containsString(string(raw), forbidden) {
+			t.Errorf("system-following settings should not contain %s: %s", forbidden, raw)
+		}
 	}
 }
 
 func TestPrefsDefaultsAndBadData(t *testing.T) {
 	dir := t.TempDir()
 	missing := filepath.Join(dir, "missing.json")
-	if got := loadPrefs(missing); got != (prefs{}) {
-		t.Fatalf("missing file loaded %+v, want zero prefs", got)
+	wantDefault := defaultPrefs()
+	if got := loadPrefs(missing); !reflect.DeepEqual(got, wantDefault) {
+		t.Fatalf("missing file loaded %+v, want %+v", got, wantDefault)
 	}
 	bad := filepath.Join(dir, "bad.json")
 	if err := os.WriteFile(bad, []byte("{not json"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := loadPrefs(bad); got != (prefs{}) {
-		t.Fatalf("bad json loaded %+v, want zero prefs", got)
+	if got := loadPrefs(bad); !reflect.DeepEqual(got, wantDefault) {
+		t.Fatalf("bad json loaded %+v, want %+v", got, wantDefault)
 	}
 	outOfRange := filepath.Join(dir, "range.json")
-	if err := os.WriteFile(outOfRange, []byte(`{"face": 99, "dark": true}`), 0o644); err != nil {
+	if err := os.WriteFile(outOfRange, []byte(`{"face": 99, "theme": "dark"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := loadPrefs(outOfRange); got.Face != faceClassic || !got.Dark {
-		t.Fatalf("out of range face loaded %+v, want classic dark", got)
+	if got := loadPrefs(outOfRange); got.Face != faceClassic || got.Theme != "dark" || !reflect.DeepEqual(got.Pinned, defaultPinnedPlaces()) {
+		t.Fatalf("out of range face loaded %+v, want classic dark theme with default pins", got)
 	}
+	badZone := filepath.Join(dir, "zone.json")
+	if err := os.WriteFile(badZone, []byte(`{"face": 2, "zone": "atlantis"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadPrefs(badZone); got.Zone != "" || got.Face != faceFlip {
+		t.Fatalf("invalid zone loaded %+v, want empty zone and face flip", got)
+	}
+	invalidTheme := filepath.Join(dir, "theme.json")
+	if err := os.WriteFile(invalidTheme, []byte(`{"theme": "sepia"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadPrefs(invalidTheme); got.Theme != "" {
+		t.Fatalf("invalid theme loaded as %q, want system-following empty override", got.Theme)
+	}
+	upperTheme := filepath.Join(dir, "upper.json")
+	if err := os.WriteFile(upperTheme, []byte(`{"theme": " Dark "}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadPrefs(upperTheme); got.Theme != "dark" {
+		t.Fatalf("normalized theme = %q, want dark", got.Theme)
+	}
+}
+
+func TestPrefsLegacyDarkMigration(t *testing.T) {
+	dir := t.TempDir()
+	// 0.2.0's dark:true was an explicit dark override.
+	darkPath := filepath.Join(dir, "legacy-dark.json")
+	if err := os.WriteFile(darkPath, []byte(`{"face": 1, "dark": true}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadPrefs(darkPath); got.Theme != "dark" || got.Face != faceHandwritten {
+		t.Fatalf("legacy dark=true loaded %+v, want theme dark", got)
+	}
+	// 0.2.0 wrote dark:false even on defaults, so it must not pin light:
+	// the app follows the system instead.
+	lightPath := filepath.Join(dir, "legacy-light.json")
+	if err := os.WriteFile(lightPath, []byte(`{"face": 0, "dark": false}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadPrefs(lightPath); got.Theme != "" {
+		t.Fatalf("legacy dark=false loaded with override %q, want system-following empty", got.Theme)
+	}
+	// Explicit stored theme wins over the legacy field.
+	bothPath := filepath.Join(dir, "both.json")
+	if err := os.WriteFile(bothPath, []byte(`{"dark": true, "theme": "light"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadPrefs(bothPath); got.Theme != "light" {
+		t.Fatalf("theme+legacy dark loaded with %q, want explicit light override", got.Theme)
+	}
+	// Saving a migrated prefs removes the legacy dark key.
+	out := filepath.Join(dir, "migrated.json")
+	if err := savePrefs(out, loadPrefs(darkPath)); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(out)
+	if containsString(string(raw), `"dark":`) || !containsString(string(raw), `"theme": "dark"`) {
+		t.Fatalf("migrated settings = %s, want theme dark and no dark key", raw)
+	}
+}
+
+func TestPrefsPinnedPlaces(t *testing.T) {
+	dir := t.TempDir()
+	// An explicit empty pin list is preserved (the user unpinned everything),
+	// unlike an absent key which restores the China/Serbia defaults.
+	emptyPath := filepath.Join(dir, "empty.json")
+	if err := savePrefs(emptyPath, prefs{Face: faceClassic, Pinned: []string{}}); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(emptyPath)
+	if string(raw) == "" || !containsString(string(raw), `"pinned": []`) {
+		t.Fatalf("empty pinned list not written explicitly: %s", raw)
+	}
+	got := loadPrefs(emptyPath)
+	if got.Pinned == nil || len(got.Pinned) != 0 {
+		t.Fatalf("empty pinned list loaded %#v, want non-nil empty", got.Pinned)
+	}
+	// Invalid and duplicate ids are dropped, canonical order and ids kept.
+	dirty := filepath.Join(dir, "dirty.json")
+	if err := os.WriteFile(dirty, []byte(`{"pinned": ["Tokyo", "atlantis", "tokyo", "new-york"]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadPrefs(dirty); !reflect.DeepEqual(got.Pinned, []string{"tokyo", "new-york"}) {
+		t.Fatalf("dirty pinned list loaded %v, want [tokyo new-york]", got.Pinned)
+	}
+}
+
+func containsString(s, sub string) bool {
+	for i := 0; i+len(sub) <= len(s); i++ {
+		if s[i:i+len(sub)] == sub {
+			return true
+		}
+	}
+	return false
 }

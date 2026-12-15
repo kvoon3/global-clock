@@ -14,13 +14,11 @@ const (
 	faceClassic = iota
 	faceHandwritten
 	faceFlip
+	faceScript
 	faceCount
 )
 
-var (
-	faceNames  = [faceCount]string{"classic", "handwritten", "flip"}
-	faceLabels = [faceCount]string{"Classic face", "Handwritten face", "Flip clock"}
-)
+var faceNames = [faceCount]string{"classic", "handwritten", "flip", "script"}
 
 func faceHasTheme(face int) bool { return face != faceFlip }
 
@@ -143,15 +141,75 @@ func faceMetrics(r ui.Rect) (cx, cy, faceR, unit float32) {
 	return
 }
 
-func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Time, hands clock.Hands, anim faceAnim) {
+type faceTransition struct {
+	Active    bool
+	Progress  float32
+	HandsFrom clock.Hands
+	TextFrom  string
+	FromZone  int
+}
+
+func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Time, hands clock.Hands, anim faceAnim, lang Lang, trans faceTransition) {
 	switch face {
 	case faceHandwritten:
 		drawHandwrittenFace(p, r, hands, dark)
 	case faceFlip:
-		drawFlipFace(p, r, now, anim, hour12)
+		drawFlipFace(p, r, now, anim, hour12, lang)
+	case faceScript:
+		drawScriptFace(p, r, now, trans, dark)
 	default:
 		drawClassicFace(p, r, hands, dark)
 	}
+}
+
+// drawScriptFace is the text-only handwritten face: just the 24-hour time
+// HH:mm in the same script font as the handwritten analogue face. A place
+// switch crossfades and slides the old time out and the new time in.
+func drawScriptFace(p *ui.Painter, r ui.Rect, now time.Time, trans faceTransition, dark bool) {
+	pal := handwrittenPalette(dark)
+	_, _, faceR, _ := faceMetrics(r)
+	cx := r.X + r.W/2
+	// Center in the whole window rather than the shorter area below the
+	// toolbar: the text-only face should sit closer to the toolbar and use
+	// the window instead of leaving a large empty band at the top.
+	cy := r.Y + r.H/2 - toolbarHeight/2
+	text := now.Format("15:04")
+	spanFor := func(s string, size float32, color ui.Color) ui.Span {
+		return ui.Span{Text: s, Font: handFont, Size: size, Weight: 600, Color: color}
+	}
+	const probeSize = 100
+	pw, ph := p.MeasureText(0, spanFor(text, probeSize, pal.hand))
+	size := float32(probeSize)
+	maxW := r.W * 0.94
+	maxH := r.H * 0.80
+	if pw > maxW {
+		size *= maxW / pw
+	}
+	if ph > maxH {
+		size *= maxH / ph
+	}
+	drawAt := func(s string, alpha, dy float32) {
+		if alpha <= 0.001 || s == "" {
+			return
+		}
+		span := spanFor(s, size, pal.hand.Alpha(alpha))
+		w, h := p.MeasureText(0, span)
+		p.RichText(cx-w/2, cy-h/2+dy, 0, span)
+	}
+	if trans.Active && trans.TextFrom != "" && trans.TextFrom != text {
+		prog := trans.Progress
+		if prog < 0 {
+			prog = 0
+		}
+		if prog > 1 {
+			prog = 1
+		}
+		shift := faceR * 0.30
+		drawAt(trans.TextFrom, 1-prog, -shift*prog)
+		drawAt(text, prog, shift*(1-prog))
+		return
+	}
+	drawAt(text, 1, 0)
 }
 
 func drawClassicFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark bool) {

@@ -93,36 +93,66 @@ func TestBelgradeDST(t *testing.T) {
 }
 
 func TestPlaces(t *testing.T) {
-	if len(Places) != 2 {
-		t.Fatalf("len(Places) = %d, want 2", len(Places))
+	if len(Places) < 40 {
+		t.Fatalf("len(Places) = %d, want a broad world list", len(Places))
 	}
-	want := []struct {
-		name     string
-		jan, jul int
-	}{
-		{"Belgrade", 3600, 7200},
-		{"Shenzhen", 28800, 28800},
+	if Places[0].ID != "belgrade" || Places[1].ID != "shanghai" {
+		t.Fatalf("Places[0..1] = %q,%q, want belgrade,shanghai", Places[0].ID, Places[1].ID)
+	}
+	if Places[0].Zone != Belgrade || Places[1].Zone != Shanghai {
+		t.Error("Belgrade/Shanghai variables do not match Places[0..1]")
+	}
+	if Shenzhen != Shanghai {
+		t.Error("Shenzhen alias should share Shanghai's Asia/Shanghai zone")
 	}
 	seen := map[string]bool{}
-	for i, p := range Places {
-		if p.Name != want[i].name {
-			t.Errorf("Places[%d].Name = %q, want %q", i, p.Name, want[i].name)
+	zones := map[string]bool{}
+	for _, p := range Places {
+		if p.ID == "" || p.ZoneName == "" || p.Zone == nil {
+			t.Errorf("invalid place %+v", p)
 		}
-		if seen[p.Name] {
-			t.Errorf("place name %q repeats", p.Name)
+		if seen[p.ID] {
+			t.Errorf("place id %q repeats", p.ID)
 		}
-		seen[p.Name] = true
-		jan := time.Date(2026, 1, 15, 12, 0, 0, 0, p.Zone)
-		if _, off := jan.Zone(); off != want[i].jan {
-			t.Errorf("%s January offset = %d, want %d", p.Name, off, want[i].jan)
+		seen[p.ID] = true
+		if zones[p.ZoneName] {
+			t.Errorf("zone %q repeats", p.ZoneName)
 		}
-		jul := time.Date(2026, 7, 15, 12, 0, 0, 0, p.Zone)
-		if _, off := jul.Zone(); off != want[i].jul {
-			t.Errorf("%s July offset = %d, want %d", p.Name, off, want[i].jul)
+		zones[p.ZoneName] = true
+	}
+	belgradeJan := time.Date(2026, 1, 15, 12, 0, 0, 0, Belgrade)
+	if _, off := belgradeJan.Zone(); off != 3600 {
+		t.Errorf("Belgrade January offset = %d, want 3600", off)
+	}
+	belgradeJul := time.Date(2026, 7, 15, 12, 0, 0, 0, Belgrade)
+	if _, off := belgradeJul.Zone(); off != 7200 {
+		t.Errorf("Belgrade July offset = %d, want 7200", off)
+	}
+	for _, m := range []int{1, 7} {
+		sh := time.Date(2026, time.Month(m), 15, 12, 0, 0, 0, Shanghai)
+		if _, off := sh.Zone(); off != 28800 {
+			t.Errorf("Shanghai month %d offset = %d, want 28800", m, off)
 		}
 	}
-	if Places[0].Zone != Belgrade {
-		t.Error("Belgrade is not Places[0]'s zone")
+	order := MenuOrder()
+	if len(order) != len(Places) {
+		t.Fatalf("MenuOrder len = %d, want %d", len(order), len(Places))
+	}
+	if order[0] != 1 || order[1] != 0 {
+		t.Errorf("MenuOrder starts %v, want China Shanghai (1) then Serbia Belgrade (0) pinned", order[:2])
+	}
+	inOrder := map[int]bool{}
+	for _, idx := range order {
+		if idx < 0 || idx >= len(Places) || inOrder[idx] {
+			t.Errorf("MenuOrder invalid or duplicate index %d", idx)
+		}
+		inOrder[idx] = true
+	}
+	if idx, ok := FindPlace("SHANGHAI"); !ok || idx != 1 {
+		t.Errorf("FindPlace(SHANGHAI) = %d,%v; want 1,true", idx, ok)
+	}
+	if _, ok := FindPlace("atlantis"); ok {
+		t.Error("FindPlace(atlantis) succeeded")
 	}
 }
 

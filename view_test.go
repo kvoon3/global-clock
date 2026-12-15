@@ -236,23 +236,48 @@ func TestToolbarAppearsOnHover(t *testing.T) {
 }
 
 func TestZoneSwitchChangesHands(t *testing.T) {
-	w := &widget{}
+	var saved []prefs
+	w := &widget{saveLook: func(p prefs) { saved = append(saved, p) }}
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 	tt.Frame()
 	assertRay(t, tt.Image(), "Belgrade hour at 14:00", 1, deg(60), hourR, 2, 6, isDark)
+	before := append([]byte(nil), tt.Image().Pix...)
 
 	tt.Move(160, 200)
 	tt.Frame()
-	if err := tt.Click("Shenzhen"); err != nil {
-		t.Fatalf("clicking Shenzhen: %v", err)
+	if err := tt.Click("Choose time zone"); err != nil {
+		t.Fatalf("opening time zone menu: %v", err)
+	}
+	tt.Frame()
+	if w.zone != 0 {
+		t.Fatalf("opening menu changed zone to %d", w.zone)
+	}
+	if err := tt.Click("China · Shanghai"); err != nil {
+		t.Fatalf("clicking China · Shanghai: %v", err)
 	}
 	tt.Frame()
 	if w.zone != 1 {
-		t.Fatalf("zone = %d, want 1 (Shenzhen)", w.zone)
+		t.Fatalf("zone = %d, want 1 (Shanghai)", w.zone)
 	}
-	assertRay(t, tt.Image(), "Shenzhen hour at 20:00", 1, deg(240), hourR, 2, 6, isDark)
-	if n := sampleRay(tt.Image(), 1, deg(60), hourR, 2, isDark); n > 4 {
+	if len(saved) != 1 || saved[0].Zone != "shanghai" {
+		t.Fatalf("saved = %+v, want zone shanghai", saved)
+	}
+	if !w.placeAnimating {
+		t.Fatal("place transition did not start")
+	}
+	tt.Advance(120 * time.Millisecond)
+	mid := append([]byte(nil), tt.Image().Pix...)
+	if bytes.Equal(before, mid) {
+		t.Error("hand transition did not move mid-flight")
+	}
+	tt.Advance(600 * time.Millisecond)
+	after := tt.Image()
+	if bytes.Equal(mid, append([]byte(nil), after.Pix...)) {
+		t.Error("hand transition did not move between mid-flight and settled frames")
+	}
+	assertRay(t, after, "Shanghai hour at 20:00", 1, deg(240), hourR, 2, 6, isDark)
+	if n := sampleRay(after, 1, deg(60), hourR, 2, isDark); n > 4 {
 		t.Errorf("hour hand still at Belgrade's 14:00 position (%d dark pixels)", n)
 	}
 }
@@ -291,6 +316,60 @@ func TestResizeHandleDragRequestsSizes(t *testing.T) {
 	tt.Frame()
 	if len(sizes) != 1 || sizes[0] != minSide {
 		t.Fatalf("inward drag recorded %v, want [%d]", sizes, minSide)
+	}
+}
+
+func TestWheelZoomResizes(t *testing.T) {
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	run := func(size int, dy float32, openMenu bool) []int {
+		t.Helper()
+		var sizes []int
+		w := &widget{pinned: defaultPinned, resize: func(s int) { sizes = append(sizes, s) }}
+		tt := ui.NewTesterWith(w.view, size, size, ui.TesterOptions{Now: now})
+		tt.Frame()
+		tt.Move(float32(size)/2, float32(size)/2)
+		tt.Frame()
+		if openMenu {
+			if err := tt.Click("Choose time zone"); err != nil {
+				t.Fatalf("open menu: %v", err)
+			}
+			tt.Frame()
+		}
+		tt.Wheel(float32(size)/2, float32(size)/2, 0, dy)
+		tt.Frame()
+		return sizes
+	}
+	// Wheel up (negative DY) zooms in: 320 grows by about 11%.
+	up := run(320, -99, false)
+	if len(up) != 1 || up[0] <= 320 || up[0] > maxSide {
+		t.Fatalf("wheel up sizes = %v, want one enlarged size", up)
+	}
+	// Wheel down zooms out.
+	down := run(320, 99, false)
+	if len(down) != 1 || down[0] >= 320 || down[0] < minSide {
+		t.Fatalf("wheel down sizes = %v, want one shrunk size", down)
+	}
+	// Clamped at both ends.
+	if got := run(minSide, 99, false); len(got) != 0 {
+		t.Errorf("wheel down at minimum requested %v, want no change", got)
+	}
+	if got := run(maxSide, -99, false); len(got) != 0 {
+		t.Errorf("wheel up at maximum requested %v, want no change", got)
+	}
+	// Scrolling inside an open menu scrolls the menu, not the clock.
+	if got := run(320, 99, true); len(got) != 0 {
+		t.Errorf("wheel over open place menu requested resize %v, want none", got)
+	}
+	// One notch up and one notch down are symmetric and stay close to the
+	// starting size.
+	if up[0] != 357 {
+		t.Errorf("wheel up from 320 got %d, want 357", up[0])
+	}
+	if down[0] != 287 {
+		t.Errorf("wheel down from 320 got %d, want 287", down[0])
+	}
+	if int(math.Round(float64(up[0])*math.Exp(-99*0.0011))) != 320 {
+		t.Errorf("wheel up then down is not symmetric: %d -> 320 expected", up[0])
 	}
 }
 
@@ -369,52 +448,110 @@ func TestResizeHandlePressedStyle(t *testing.T) {
 	}
 }
 
-func TestUpdateButton(t *testing.T) {
+func countRedInRect(img image.Image, r ui.Rect) int {
+	n := 0
+	for y := int(r.Y); y < int(r.Y+r.H); y++ {
+		for x := int(r.X); x < int(r.X+r.W); x++ {
+			if isRed(pixelAt(img, x, y)) {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func TestUpdateNoticeButton(t *testing.T) {
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	calls := 0
 	w := &widget{pinned: defaultPinned, checkUpdate: func() { calls++ }}
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 	tt.Frame()
-	tt.Move(160, 200)
-	tt.Frame()
-	if err := tt.Click("Check for updates"); err != nil {
-		t.Fatalf("clicking update button: %v", err)
-	}
-	tt.Frame()
-	if calls != 1 {
-		t.Fatalf("update click calls = %d, want 1", calls)
+	if _, ok := tt.Find("Update available: 0.3.0"); ok {
+		t.Error("update notice shown without a known update")
 	}
 	w.updateAvailable = "0.3.0"
 	tt.Frame()
-	r, ok := tt.Find("Update available: 0.3.0")
+	btn, ok := tt.Find("Update available: 0.3.0")
 	if !ok {
-		t.Fatal("update available button not found")
+		t.Fatal("update notice button not found")
 	}
-	red := 0
-	for y := int(r.Y); y < int(r.Y+r.H); y++ {
-		for x := int(r.X); x < int(r.X+r.W); x++ {
-			if isRed(pixelAt(tt.Image(), x, y)) {
-				red++
+	if btn.W < 80 || btn.H > 32 || btn.H < 24 {
+		t.Errorf("notice button size %.1fx%.1f, want a compact pill", btn.W, btn.H)
+	}
+	if btn.X+btn.W > testSize || btn.Y < toolbarHeight || btn.Y > toolbarHeight+40 {
+		t.Errorf("notice button at x=%.1f..%.1f y=%.1f, want top-right below toolbar", btn.X, btn.X+btn.W, btn.Y)
+	}
+	label, ok := tt.Find("Update available · v0.3.0")
+	if !ok {
+		t.Fatal("update notice visible label not found")
+	}
+	if label.W < 40 {
+		t.Errorf("notice label width %.1f, want visible label text", label.W)
+	}
+	if red := countRedInRect(tt.Image(), btn); red < 8 {
+		t.Errorf("notice button has %d red pixels, want a visible red indicator dot", red)
+	}
+	// Text must be visually centered vertically in the capsule: glyph ink
+	// center within 1.5px of the button center.
+	img := tt.Image()
+	top, bottom := 9999, -1
+	for y := int(btn.Y) + 1; y < int(btn.Y+btn.H)-1; y++ {
+		for x := int(label.X) - 1; x < int(label.X+label.W)+1; x++ {
+			c := pixelAt(img, x, y)
+			if c.A > 200 && c.R > 140 && c.G > 130 && c.B > 115 && c.R-c.B < 35 {
+				if y < top {
+					top = y
+				}
+				if y > bottom {
+					bottom = y
+				}
 			}
 		}
 	}
-	if red < 4 {
-		t.Errorf("update available badge has %d red pixels, want a visible dot", red)
+	if top > bottom {
+		t.Fatal("notice label glyph pixels not found")
+	}
+	buttonCenter := float64(btn.Y) + float64(btn.H)/2
+	textCenter := float64(top+bottom) / 2
+	if diff := textCenter - buttonCenter; diff < -1.5 || diff > 1.5 {
+		t.Errorf("notice text vertical center = %.1f, button center = %.1f (diff %.1fpx); want centered within 1.5px", textCenter, buttonCenter, diff)
 	}
 	if err := tt.Click("Update available: 0.3.0"); err != nil {
-		t.Fatalf("clicking available update button: %v", err)
+		t.Fatalf("clicking notice button: %v", err)
 	}
 	tt.Frame()
-	if calls != 2 {
-		t.Fatalf("update available click calls = %d, want 2", calls)
+	if calls != 1 {
+		t.Fatalf("notice button click calls = %d, want 1", calls)
 	}
-	disabled := &widget{pinned: defaultPinned}
-	tt2 := ui.NewTesterWith(disabled.view, testSize, testSize, ui.TesterOptions{Now: now})
-	tt2.Frame()
-	tt2.Move(160, 200)
-	tt2.Frame()
-	if _, ok := tt2.Find("Check for updates"); !ok {
-		t.Error("disabled update button not found")
+	// Notice remains available while the toolbar is shown and on the script face.
+	tt.Move(160, 200)
+	tt.Frame()
+	if _, ok := tt.Find("Update available: 0.3.0"); !ok {
+		t.Error("update notice disappeared while toolbar was shown")
+	}
+	w.face = faceScript
+	tt.Frame()
+	if _, ok := tt.Find("Update available: 0.3.0"); !ok {
+		t.Error("update notice missing on script face")
+	}
+}
+
+func TestToolbarSettingsButton(t *testing.T) {
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	calls := 0
+	w := &widget{pinned: defaultPinned, openSettings: func() { calls++ }}
+	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
+	tt.Frame()
+	tt.Move(160, 200)
+	tt.Frame()
+	if _, ok := tt.Find("Check for updates"); ok {
+		t.Error("update button should have moved out of the toolbar")
+	}
+	if err := tt.Click("Settings"); err != nil {
+		t.Fatalf("clicking settings button: %v", err)
+	}
+	if calls != 1 {
+		t.Fatalf("settings button calls = %d, want 1", calls)
 	}
 }
 
@@ -431,7 +568,7 @@ func opaqueInCorner(img image.Image, size int) int {
 }
 
 func TestToolbarFitsAtEverySize(t *testing.T) {
-	labels := []string{"Belgrade", "Shenzhen", "Choose face", "Time format not available", "Switch to dark face", "Check for updates", "Unpin", "Close"}
+	labels := []string{"Choose time zone", "Choose face", "Time format not available", "Switch to dark face", "Settings", "Unpin", "Close"}
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	for _, size := range []int{260, 300, 320, 359, 360, 400, 479, 480, 640, 800} {
 		w := &widget{pinned: defaultPinned}
@@ -465,9 +602,9 @@ func TestToolbarKeepsContentWidthCenteredAtEverySize(t *testing.T) {
 		tt.Frame()
 		tt.Move(float32(size)/2, float32(size)*0.7)
 		tt.Frame()
-		first, ok := tt.Find("Belgrade")
+		first, ok := tt.Find("Choose time zone")
 		if !ok {
-			t.Fatalf("size %d: Belgrade not found", size)
+			t.Fatalf("size %d: Choose time zone not found", size)
 		}
 		last, ok := tt.Find("Close")
 		if !ok {
@@ -543,8 +680,8 @@ func TestThemeToggleDisabledOnFlipClock(t *testing.T) {
 	}
 	_ = tt.Click("Theme not available")
 	tt.Frame()
-	if w.dark || len(saved) != 0 {
-		t.Errorf("flip clock: disabled theme click changed state (dark=%v saved=%+v)", w.dark, saved)
+	if w.theme != "" || len(saved) != 0 {
+		t.Errorf("flip clock: disabled theme click changed state (theme=%q saved=%+v)", w.theme, saved)
 	}
 }
 
@@ -675,6 +812,9 @@ func TestWindowRemovesSystemBorder(t *testing.T) {
 }
 
 func TestThemeToggleChangesFaceAndSaves(t *testing.T) {
+	// System is light and nothing is stored: first click pins dark as an
+	// override; second click targets light, which matches the system, so the
+	// override is removed and the app follows the system again.
 	var saved []prefs
 	w := &widget{pinned: defaultPinned, saveLook: func(p prefs) { saved = append(saved, p) }}
 	now := time.Date(2026, 6, 15, 10, 8, 42, 0, clock.Belgrade)
@@ -688,24 +828,35 @@ func TestThemeToggleChangesFaceAndSaves(t *testing.T) {
 		t.Fatalf("clicking theme toggle: %v", err)
 	}
 	tt.Frame()
-	if !w.dark {
-		t.Fatal("dark flag is false after toggling")
+	if !w.isDark() || w.theme != "dark" {
+		t.Fatalf("after toggle: isDark=%v theme=%q, want dark override", w.isDark(), w.theme)
 	}
-	if len(saved) != 1 || !saved[0].Dark {
-		t.Fatalf("saved = %+v, want dark true", saved)
+	if len(saved) != 1 || saved[0].Theme != "dark" {
+		t.Fatalf("saved = %+v, want one record with theme dark", saved)
 	}
 	if bytes.Equal(light, tt.Image().Pix) {
 		t.Error("dark face renders identical pixels to light face")
 	}
-	if _, ok := tt.Find("Switch to light face"); !ok {
-		t.Error("theme button label did not flip to Switch to light face")
+	if _, ok := tt.Find("Switch to light face (system default)"); !ok {
+		t.Error("theme button label did not indicate switching back to the system default")
 	}
-	if err := tt.Click("Switch to light face"); err != nil {
+	if err := tt.Click("Switch to light face (system default)"); err != nil {
 		t.Fatalf("clicking theme toggle back: %v", err)
 	}
 	tt.Frame()
-	if w.dark {
-		t.Fatal("dark flag is true after toggling back")
+	if w.isDark() || w.theme != "" {
+		t.Fatalf("after toggle back: isDark=%v theme=%q, want following system light", w.isDark(), w.theme)
+	}
+	if len(saved) != 2 || saved[1].Theme != "" {
+		t.Fatalf("saved = %+v, want second record with no theme override", saved)
+	}
+	tt.Move(160, 200)
+	tt.Frame()
+	if !bytes.Equal(light, tt.Image().Pix) {
+		t.Error("returning to system light did not restore the light face pixels")
+	}
+	if _, ok := tt.Find("Switch to dark face"); !ok {
+		t.Error("theme button label did not return to Switch to dark face")
 	}
 }
 
@@ -782,9 +933,13 @@ func TestCompactPinButtonShowsState(t *testing.T) {
 		tt.Frame()
 		tt.Move(160, 200)
 		tt.Frame()
-		r, ok := tt.Find(pinLabel(pinned))
+		label := "Pin on top"
+		if pinned {
+			label = "Unpin"
+		}
+		r, ok := tt.Find(label)
 		if !ok {
-			t.Fatalf("pin button %q not found at 320", pinLabel(pinned))
+			t.Fatalf("pin button %q not found at 320", label)
 		}
 		return tt.Image(), r
 	}

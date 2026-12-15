@@ -3,20 +3,70 @@
 <img src="resources/icon.png" width="96" alt="Global Clock app icon">
 
 A tiny desktop clock widget for macOS and Windows, written in pure Go with
-[MyGo](https://mygo.run) — no cgo, no webview; the faces are GPU-drawn. It shows
-Belgrade or Shenzhen time (Huizhou shares Shenzhen's Asia/Shanghai zone and is
-unified with it) on a classic analogue face, a handwritten script-numeral face,
+[MyGo](https://mygo.run) — no cgo, no webview; the faces are GPU-drawn. Choose
+from 54 time zones across the world in a dropdown, and show the time on a
+classic analogue face, a handwritten script-numeral face, a text-only
+handwritten face (`HH:mm` in the same script font, sized to fill the window),
 or a skeuomorphic iOS-style flip clock with split cards, a minute flip
-animation and 12/24-hour format switching.
+animation and 12/24-hour format switching. Time zones can be pinned freely
+from each menu row; China · Shanghai and Serbia · Belgrade are pinned by
+default and stay at the top, and the custom pinned list is persisted. The UI
+is available in English and Simplified Chinese, chosen from the system
+language (override with `--lang en` or `--lang zh-Hans`).
 
-Hover the clock for its fixed-width centered toolbar: switch place, choose
-face, toggle 12/24-hour time (flip clock), toggle light or dark (classic and
-handwritten faces), check for updates, pin on top, close. A background-less
-right-bottom corner polyline handle appears in the window's bottom-right corner
-while hovered; drag it for stepless resizing between 260 and 800, keeping the
+Hover the clock for its fixed-width centered toolbar with the common controls:
+choose time zone, choose face, toggle 12/24-hour time (flip clock), toggle
+light or dark (classic, handwritten and handwritten-text faces), open Settings,
+pin on top, close. A background-less right-bottom corner polyline handle
+appears in the window's bottom-right corner while hovered; drag it, or scroll
+the mouse wheel (wheel up enlarges, wheel down shrinks in symmetric
+multiplicative steps), for stepless resizing between 260 and 800, keeping the
 window inside the work area. The window is fully transparent and borderless.
-Face, theme and hour format are remembered in `settings.json` under the app's
-user data directory.
+Face, theme, hour format, time zone, pinned places and settings are remembered
+in `settings.json` under the app's user data directory.
+
+A system tray icon (using the clock icon) offers Show / Hide Clock, Settings…,
+Check for Updates…, Pin on Top and Quit Global Clock.
+
+A separate **Settings** window (gear button in the toolbar, or tray menu) holds
+the detailed preferences: theme with three states (System / Light / Dark — a
+tri-state control is appropriate in a settings panel per the dark-mode
+article), 12-hour or 24-hour flip clock time, always on top, current version,
+update status and a Check for Updates button. Settings changes apply to the
+clock live and persist immediately.
+
+Updates are checked automatically shortly after launch and once a day. While a
+newer version is known, a clickable pill button **Update available · vX** /
+**有可用更新 · vX** appears in the clock's top-right corner; clicking it opens
+the Software Update window. The toolbar update icon was removed to keep the
+toolbar focused on common controls.
+
+Light/dark follows Lea Verou's [two-state toggle over a three-state
+model](https://lea.verou.me/blog/2026/dark-mode-toggles/):
+
+- By default the clock follows the system appearance and switches live when
+  the OS appearance changes.
+- The toolbar stays a compact two-state toggle. Its icon shows the current
+  resolved appearance; clicking switches to the opposite of what is shown.
+- If the opposite equals the system preference (for example, switching back
+  from an override to the system's appearance), no override is stored: the app
+  returns to following the system. Otherwise the literal `light` or `dark` is
+  stored as an override. The label says “(system default)” when a click will
+  hand control back to the system.
+- The underlying model has three states (no override, light, dark) but two
+  are ever shown. System appearance changes never add, remove or rewrite an
+  override, even when it now matches the system; only a user click does.
+- `settings.json` stores only the override in `theme` (omitted while following
+  the system); 0.2.0's legacy `dark: true` migrates to a dark override.
+
+Changing the time zone is animated: analogue hands glide smoothly to the new
+time (works even when switching again mid-transition), the handwritten text
+face crossfades and slides between the old and new `HH:mm`, flip clock cards
+flip to the new digits, and the toolbar's city label slides over. Switching
+faces also slides the old face up and the new face in from below over 420ms,
+clipped to the face area. Flip clock changes are time-based and driven by
+animation frames, so rapid flips retarget cleanly without stalling and settle
+to the exact static frame.
 
 The update button opens a branded **Software Update** window, always on top of
 the clock: it checks the latest GitHub release, shows release notes when a
@@ -84,16 +134,22 @@ Other commands:
 ```sh
 ./global-clock                                    # live clock, Belgrade by default
 ./global-clock --shot=10:08:42 --out=clock.png    # render a fixed time
-./global-clock --utc=2026-06-15T12:00:00Z --zone=Shenzhen --out=clock.png
+./global-clock --utc=2026-06-15T12:00:00Z --zone=Shanghai --out=clock.png
+./global-clock --shot=10:08:42 --face=script --out=script.png
 ./global-clock --shot=10:08:42 --face=flip --hour12 --out=flip.png
+./global-clock --lang=zh-Hans                     # force Simplified Chinese UI
 go test ./...                                     # headless pixel tests + shot verification
 go tool mygo vet .
 ```
 
-`--face` accepts `classic`, `handwritten` or `flip`; `--dark` selects the dark
-palette for the analogue faces; `--hour12` selects 12-hour time for the flip
-clock or starts the live clock in 12-hour mode. Fixed-time renders default to
-the classic light face and ignore saved window state and settings.
+`--face` accepts `classic`, `handwritten`, `flip` or `script`; `--dark` selects
+the dark palette for the themeable faces; `--hour12` selects 12-hour time for
+the flip clock or starts the live clock in 12-hour mode. `--zone` accepts any
+place id (`shanghai`, `belgrade`, `tokyo`, `new-york`, …), a city/country name
+in English or Chinese, and the legacy aliases `Shenzhen` and `Huizhou` (mapped
+to Asia/Shanghai). `--lang` accepts `en` or `zh-Hans`; without it the app
+follows the system language (`MYGO_LOCALE` also works). Fixed-time renders
+default to the classic light face and ignore saved window state and settings.
 `CGO_ENABLED=0` everywhere; the Windows binary cross-compiles from any machine
 with `GOOS=windows GOARCH=amd64 go build -ldflags="-H=windowsgui" .` and embeds
 its time-zone database.
@@ -108,7 +164,20 @@ its time-zone database.
   centering, face and theme and time-format switching, update button callback
   and badge, every Software Update window state and friendly error mapping,
   background-less resize handle hover/pressed styles and clamping,
-  release/update configuration, and settings persistence.
+  release/update configuration, complete English/Chinese translations and
+  localized update window states, top-right update notice pill click and text
+  centering, Settings window controls (theme tri-state, format, always on top,
+  update status/check, English/Chinese), tray menu actions and labels,
+  wheel-zoom direction/clamping/symmetry and menu-scroll exclusion, default
+  pinned place order, user pin/unpin toggling without changing the selected
+  place, pinned-list persistence (including an explicit empty list),
+  face-switch transitions for every adjacent face pair, single-flip and
+  rapid-flip stress tests (60fps frame budget, no stalls, clean settling),
+  rapid place-transition retargeting, script-face text/size/transition checks,
+  dark-mode state-machine scenarios (system following, override add/remove, OS
+  changes keeping matching overrides, legacy migration, live system-change
+  rendering), and settings persistence including the selected time zone and
+  theme override.
 - `screenshots/` holds real-window captures at fixed times; a test decodes
   each PNG and samples along the hand rays, so the committed artifacts stay
   verified on every machine that reruns the tests (checked on macOS and

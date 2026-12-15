@@ -1,0 +1,428 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+	"time"
+)
+
+// Lang is one of the languages the app ships. Its zero value is English.
+type Lang string
+
+const (
+	langEN Lang = "en"
+	langZH Lang = "zh-Hans"
+)
+
+// resolveLang maps a BCP 47 tag from the system, MYGO_LOCALE or --lang to a
+// language the app ships. All Chinese tags use the Simplified catalog.
+func resolveLang(tag string) Lang {
+	low := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(tag), "_", "-"))
+	if strings.HasPrefix(low, "zh") {
+		return langZH
+	}
+	return langEN
+}
+
+func (l Lang) code() Lang {
+	if l == langZH {
+		return langZH
+	}
+	return langEN
+}
+
+// tr returns the translation of key in l, falling back to English.
+func (l Lang) tr(key string) string {
+	if m, ok := translations[l.code()]; ok {
+		if s, ok := m[key]; ok {
+			return s
+		}
+	}
+	if s, ok := translations[langEN][key]; ok {
+		return s
+	}
+	return key
+}
+
+// trf formats a translated template with args.
+func (l Lang) trf(key string, args ...any) string {
+	return fmt.Sprintf(l.tr(key), args...)
+}
+
+var translations = map[Lang]map[string]string{
+	langEN: {
+		"choose_place":                  "Choose time zone",
+		"choose_face":                   "Choose face",
+		"format_unavailable":            "Time format not available",
+		"switch_24":                     "Switch to 24-hour time",
+		"switch_12":                     "Switch to 12-hour time",
+		"theme_unavailable":             "Theme not available",
+		"switch_light":                  "Switch to light face",
+		"switch_dark":                   "Switch to dark face",
+		"switch_light_system":           "Switch to light face (system default)",
+		"switch_dark_system":            "Switch to dark face (system default)",
+		"check_updates":                 "Check for updates",
+		"update_available_fmt":          "Update available: %s",
+		"unpin":                         "Unpin",
+		"pin":                           "Pin on top",
+		"close":                         "Close",
+		"face_classic":                  "Classic face",
+		"face_handwritten":              "Handwritten face",
+		"face_flip":                     "Flip clock",
+		"face_script":                   "Handwritten text",
+		"pinned":                        "Pinned",
+		"all_places":                    "All places",
+		"pin_place_fmt":                 "Pin %s",
+		"unpin_place_fmt":               "Unpin %s",
+		"update_title":                  "Software Update",
+		"update_eyebrow_fmt":            "GLOBAL CLOCK  ·  VERSION %s",
+		"update_checking_heading":       "Checking for updates",
+		"update_checking_message":       "Looking for the latest release on GitHub…",
+		"update_checking_detail":        "This usually takes a moment.",
+		"update_uptodate_heading":       "You're up to date",
+		"update_uptodate_message":       "Global Clock %s is the latest version.",
+		"update_no_release":             "No published release was found on GitHub. Check again later.",
+		"update_available_heading":      "Update available",
+		"update_available_message":      "Version %s is available. You have %s.",
+		"update_released_fmt":           "Released %s",
+		"update_no_notes":               "No release notes were provided.",
+		"update_downloading_heading":    "Downloading update",
+		"update_downloading_message":    "Version %s is downloading. Keep Global Clock open while it finishes.",
+		"update_download_canceled":      "Download canceled. Install the update whenever you're ready.",
+		"update_installed_heading":      "Restart to update",
+		"update_installed_message":      "Global Clock %s is installed and ready.",
+		"update_installed_detail":       "Restart the app to use the new version.",
+		"update_install_error_heading":  "Update didn't finish",
+		"update_install_error_message":  "The update couldn't be installed. Please try again.",
+		"update_install_error_detail":   "If it keeps happening, download the latest release from GitHub.",
+		"update_disabled_heading":       "Automatic updates unavailable",
+		"update_disabled_message":       "This copy of Global Clock can't update itself.",
+		"update_disabled_detail":        "Install a signed release build to receive updates, or download the latest release from GitHub.",
+		"update_error_heading":          "Couldn't check for updates",
+		"update_error_message":          "Something went wrong while checking for updates.",
+		"update_error_detail":           "Please try again. If it keeps happening, download the latest release from GitHub.",
+		"update_rate_message":           "GitHub is temporarily limiting requests.",
+		"update_rate_detail":            "Please wait a few minutes and try again.",
+		"update_network_heading":        "Couldn't reach GitHub",
+		"update_network_message":        "Check your internet connection and try again.",
+		"btn_close":                     "Close",
+		"btn_check_again":               "Check Again",
+		"btn_later":                     "Later",
+		"btn_install":                   "Install Update",
+		"btn_cancel":                    "Cancel",
+		"btn_restart":                   "Restart Now",
+		"btn_releases":                  "Open Releases",
+		"btn_retry":                     "Try Again",
+		"settings_title":                "Settings",
+		"settings_eyebrow_fmt":          "GLOBAL CLOCK  ·  VERSION %s",
+		"settings_appearance":           "Appearance",
+		"settings_theme":                "Theme",
+		"theme_system":                  "System",
+		"theme_light":                   "Light",
+		"theme_dark":                    "Dark",
+		"settings_theme_hint":           "System follows your desktop appearance.",
+		"update_notice_fmt":             "Update available · v%s",
+		"settings_clock":                "Clock",
+		"settings_time_format":          "Time format",
+		"format_24":                     "24-hour",
+		"format_12":                     "12-hour",
+		"settings_format_hint":          "Used by the flip clock.",
+		"settings_always_on_top":        "Always on top",
+		"settings_always_on_top_on":     "Always on top: On",
+		"settings_always_on_top_off":    "Always on top: Off",
+		"settings_updates":              "Updates",
+		"settings_version_fmt":          "Version %s",
+		"settings_update_available_fmt": "Update available: v%s",
+		"settings_update_uptodate":      "You're up to date.",
+		"settings_update_auto":          "Checks automatically after launch and once a day.",
+		"btn_check_updates":             "Check for Updates",
+		"tray_tooltip":                  "Global Clock",
+		"tray_toggle":                   "Show / Hide Clock",
+		"tray_settings":                 "Settings…",
+		"tray_check_updates":            "Check for Updates…",
+		"tray_pin":                      "Pin on Top",
+		"tray_quit":                     "Quit Global Clock",
+		"tray_update_tip_fmt":           "Global Clock — update %s available",
+	},
+	langZH: {
+		"choose_place":                  "选择时区",
+		"choose_face":                   "选择表盘",
+		"format_unavailable":            "当前表盘不支持时间格式",
+		"switch_24":                     "切换到 24 小时制",
+		"switch_12":                     "切换到 12 小时制",
+		"theme_unavailable":             "当前表盘不支持主题",
+		"switch_light":                  "切换到浅色表盘",
+		"switch_dark":                   "切换到深色表盘",
+		"switch_light_system":           "切换到浅色表盘（跟随系统）",
+		"switch_dark_system":            "切换到深色表盘（跟随系统）",
+		"check_updates":                 "检查更新",
+		"update_available_fmt":          "有可用更新：%s",
+		"unpin":                         "取消置顶",
+		"pin":                           "置顶",
+		"close":                         "关闭",
+		"face_classic":                  "经典表盘",
+		"face_handwritten":              "手写表盘",
+		"face_flip":                     "翻页时钟",
+		"face_script":                   "手写文字",
+		"pinned":                        "置顶",
+		"all_places":                    "全部地区",
+		"pin_place_fmt":                 "置顶 %s",
+		"unpin_place_fmt":               "取消置顶 %s",
+		"update_title":                  "软件更新",
+		"update_eyebrow_fmt":            "GLOBAL CLOCK  ·  版本 %s",
+		"update_checking_heading":       "正在检查更新",
+		"update_checking_message":       "正在 GitHub 上查找最新版本…",
+		"update_checking_detail":        "通常只需片刻。",
+		"update_uptodate_heading":       "已是最新版本",
+		"update_uptodate_message":       "Global Clock %s 已是最新版本。",
+		"update_no_release":             "GitHub 上尚未发布可用版本，请稍后再试。",
+		"update_available_heading":      "有可用更新",
+		"update_available_message":      "版本 %s 已发布，当前版本 %s。",
+		"update_released_fmt":           "发布于 %s",
+		"update_no_notes":               "暂无更新说明。",
+		"update_downloading_heading":    "正在下载更新",
+		"update_downloading_message":    "正在下载版本 %s，请保持 Global Clock 打开直到完成。",
+		"update_download_canceled":      "已取消下载，准备好后可随时重新安装更新。",
+		"update_installed_heading":      "重启以完成更新",
+		"update_installed_message":      "Global Clock %s 已安装完成。",
+		"update_installed_detail":       "重启应用即可使用新版本。",
+		"update_install_error_heading":  "更新未完成",
+		"update_install_error_message":  "无法安装更新，请重试。",
+		"update_install_error_detail":   "如果问题持续出现，请前往 GitHub 下载最新版本。",
+		"update_disabled_heading":       "无法自动更新",
+		"update_disabled_message":       "当前这份 Global Clock 无法自行更新。",
+		"update_disabled_detail":        "请安装签名发布版本以接收更新，或前往 GitHub 下载最新版本。",
+		"update_error_heading":          "无法检查更新",
+		"update_error_message":          "检查更新时出现问题。",
+		"update_error_detail":           "请重试；如果问题持续出现，请前往 GitHub 下载最新版本。",
+		"update_rate_message":           "GitHub 暂时限制了请求频率。",
+		"update_rate_detail":            "请等待几分钟后重试。",
+		"update_network_heading":        "无法连接 GitHub",
+		"update_network_message":        "请检查网络连接后重试。",
+		"btn_close":                     "关闭",
+		"btn_check_again":               "重新检查",
+		"btn_later":                     "稍后",
+		"btn_install":                   "安装更新",
+		"btn_cancel":                    "取消",
+		"btn_restart":                   "立即重启",
+		"btn_releases":                  "打开发布页",
+		"btn_retry":                     "重试",
+		"settings_title":                "设置",
+		"settings_eyebrow_fmt":          "GLOBAL CLOCK  ·  版本 %s",
+		"settings_appearance":           "外观",
+		"settings_theme":                "主题",
+		"theme_system":                  "跟随系统",
+		"theme_light":                   "浅色",
+		"theme_dark":                    "深色",
+		"settings_theme_hint":           "跟随系统会随时使用桌面外观。",
+		"update_notice_fmt":             "有可用更新 · v%s",
+		"settings_clock":                "时钟",
+		"settings_time_format":          "时间格式",
+		"format_24":                     "24 小时制",
+		"format_12":                     "12 小时制",
+		"settings_format_hint":          "仅用于翻页时钟。",
+		"settings_always_on_top":        "窗口置顶",
+		"settings_always_on_top_on":     "窗口置顶：开",
+		"settings_always_on_top_off":    "窗口置顶：关",
+		"settings_updates":              "更新",
+		"settings_version_fmt":          "版本 %s",
+		"settings_update_available_fmt": "有可用更新：v%s",
+		"settings_update_uptodate":      "当前已是最新版本。",
+		"settings_update_auto":          "启动后自动检查，之后每天检查一次。",
+		"btn_check_updates":             "检查更新",
+		"tray_tooltip":                  "Global Clock",
+		"tray_toggle":                   "显示/隐藏时钟",
+		"tray_settings":                 "设置…",
+		"tray_check_updates":            "检查更新…",
+		"tray_pin":                      "窗口置顶",
+		"tray_quit":                     "退出 Global Clock",
+		"tray_update_tip_fmt":           "Global Clock — 有可用更新 %s",
+	},
+}
+
+type placeText struct {
+	Country string
+	City    string
+}
+
+var placeTexts = map[Lang]map[string]placeText{
+	langEN: {
+		"belgrade":     {"Serbia", "Belgrade"},
+		"shanghai":     {"China", "Shanghai"},
+		"buenos-aires": {"Argentina", "Buenos Aires"},
+		"sydney":       {"Australia", "Sydney"},
+		"vienna":       {"Austria", "Vienna"},
+		"sao-paulo":    {"Brazil", "São Paulo"},
+		"toronto":      {"Canada", "Toronto"},
+		"santiago":     {"Chile", "Santiago"},
+		"bogota":       {"Colombia", "Bogotá"},
+		"prague":       {"Czechia", "Prague"},
+		"copenhagen":   {"Denmark", "Copenhagen"},
+		"cairo":        {"Egypt", "Cairo"},
+		"helsinki":     {"Finland", "Helsinki"},
+		"paris":        {"France", "Paris"},
+		"berlin":       {"Germany", "Berlin"},
+		"athens":       {"Greece", "Athens"},
+		"budapest":     {"Hungary", "Budapest"},
+		"mumbai":       {"India", "Mumbai"},
+		"jakarta":      {"Indonesia", "Jakarta"},
+		"dublin":       {"Ireland", "Dublin"},
+		"jerusalem":    {"Israel", "Jerusalem"},
+		"rome":         {"Italy", "Rome"},
+		"tokyo":        {"Japan", "Tokyo"},
+		"nairobi":      {"Kenya", "Nairobi"},
+		"mexico-city":  {"Mexico", "Mexico City"},
+		"casablanca":   {"Morocco", "Casablanca"},
+		"kathmandu":    {"Nepal", "Kathmandu"},
+		"amsterdam":    {"Netherlands", "Amsterdam"},
+		"auckland":     {"New Zealand", "Auckland"},
+		"oslo":         {"Norway", "Oslo"},
+		"warsaw":       {"Poland", "Warsaw"},
+		"lisbon":       {"Portugal", "Lisbon"},
+		"bucharest":    {"Romania", "Bucharest"},
+		"moscow":       {"Russia", "Moscow"},
+		"riyadh":       {"Saudi Arabia", "Riyadh"},
+		"singapore":    {"Singapore", "Singapore"},
+		"johannesburg": {"South Africa", "Johannesburg"},
+		"seoul":        {"South Korea", "Seoul"},
+		"madrid":       {"Spain", "Madrid"},
+		"stockholm":    {"Sweden", "Stockholm"},
+		"zurich":       {"Switzerland", "Zurich"},
+		"tehran":       {"Iran", "Tehran"},
+		"kuala-lumpur": {"Malaysia", "Kuala Lumpur"},
+		"manila":       {"Philippines", "Manila"},
+		"bangkok":      {"Thailand", "Bangkok"},
+		"istanbul":     {"Türkiye", "Istanbul"},
+		"dubai":        {"UAE", "Dubai"},
+		"london":       {"United Kingdom", "London"},
+		"new-york":     {"United States", "New York"},
+		"chicago":      {"United States", "Chicago"},
+		"los-angeles":  {"United States", "Los Angeles"},
+		"ho-chi-minh":  {"Vietnam", "Ho Chi Minh City"},
+		"lagos":        {"Nigeria", "Lagos"},
+		"lima":         {"Peru", "Lima"},
+	},
+	langZH: {
+		"belgrade":     {"塞尔维亚", "贝尔格莱德"},
+		"shanghai":     {"中国", "上海"},
+		"buenos-aires": {"阿根廷", "布宜诺斯艾利斯"},
+		"sydney":       {"澳大利亚", "悉尼"},
+		"vienna":       {"奥地利", "维也纳"},
+		"sao-paulo":    {"巴西", "圣保罗"},
+		"toronto":      {"加拿大", "多伦多"},
+		"santiago":     {"智利", "圣地亚哥"},
+		"bogota":       {"哥伦比亚", "波哥大"},
+		"prague":       {"捷克", "布拉格"},
+		"copenhagen":   {"丹麦", "哥本哈根"},
+		"cairo":        {"埃及", "开罗"},
+		"helsinki":     {"芬兰", "赫尔辛基"},
+		"paris":        {"法国", "巴黎"},
+		"berlin":       {"德国", "柏林"},
+		"athens":       {"希腊", "雅典"},
+		"budapest":     {"匈牙利", "布达佩斯"},
+		"mumbai":       {"印度", "孟买"},
+		"jakarta":      {"印度尼西亚", "雅加达"},
+		"dublin":       {"爱尔兰", "都柏林"},
+		"jerusalem":    {"以色列", "耶路撒冷"},
+		"rome":         {"意大利", "罗马"},
+		"tokyo":        {"日本", "东京"},
+		"nairobi":      {"肯尼亚", "内罗毕"},
+		"mexico-city":  {"墨西哥", "墨西哥城"},
+		"casablanca":   {"摩洛哥", "卡萨布兰卡"},
+		"kathmandu":    {"尼泊尔", "加德满都"},
+		"amsterdam":    {"荷兰", "阿姆斯特丹"},
+		"auckland":     {"新西兰", "奥克兰"},
+		"oslo":         {"挪威", "奥斯陆"},
+		"warsaw":       {"波兰", "华沙"},
+		"lisbon":       {"葡萄牙", "里斯本"},
+		"bucharest":    {"罗马尼亚", "布加勒斯特"},
+		"moscow":       {"俄罗斯", "莫斯科"},
+		"riyadh":       {"沙特阿拉伯", "利雅得"},
+		"singapore":    {"新加坡", "新加坡"},
+		"johannesburg": {"南非", "约翰内斯堡"},
+		"seoul":        {"韩国", "首尔"},
+		"madrid":       {"西班牙", "马德里"},
+		"stockholm":    {"瑞典", "斯德哥尔摩"},
+		"zurich":       {"瑞士", "苏黎世"},
+		"tehran":       {"伊朗", "德黑兰"},
+		"kuala-lumpur": {"马来西亚", "吉隆坡"},
+		"manila":       {"菲律宾", "马尼拉"},
+		"bangkok":      {"泰国", "曼谷"},
+		"istanbul":     {"土耳其", "伊斯坦布尔"},
+		"dubai":        {"阿联酋", "迪拜"},
+		"london":       {"英国", "伦敦"},
+		"new-york":     {"美国", "纽约"},
+		"chicago":      {"美国", "芝加哥"},
+		"los-angeles":  {"美国", "洛杉矶"},
+		"ho-chi-minh":  {"越南", "胡志明市"},
+		"lagos":        {"尼日利亚", "拉各斯"},
+		"lima":         {"秘鲁", "利马"},
+	},
+}
+
+func (l Lang) placeText(id string) placeText {
+	if m, ok := placeTexts[l.code()]; ok {
+		if p, ok := m[id]; ok {
+			return p
+		}
+	}
+	if p, ok := placeTexts[langEN][id]; ok {
+		return p
+	}
+	return placeText{Country: id, City: id}
+}
+
+func (l Lang) placeCity(id string) string {
+	return l.placeText(id).City
+}
+
+func (l Lang) placeLabel(id string) string {
+	p := l.placeText(id)
+	return p.Country + " · " + p.City
+}
+
+func (l Lang) faceLabel(face int) string {
+	switch face {
+	case faceClassic:
+		return l.tr("face_classic")
+	case faceHandwritten:
+		return l.tr("face_handwritten")
+	case faceFlip:
+		return l.tr("face_flip")
+	case faceScript:
+		return l.tr("face_script")
+	}
+	return l.tr("face_classic")
+}
+
+func flipBadgeTextLang(t time.Time, hour12 bool, lang Lang) string {
+	if lang.code() == langZH {
+		wd := [...]string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"}[t.Weekday()]
+		date := fmt.Sprintf("%s %02d", wd, t.Day())
+		if hour12 {
+			if t.Hour() < 12 {
+				return date + " · 上午"
+			}
+			return date + " · 下午"
+		}
+		return date
+	}
+	date := strings.ToUpper(t.Format("Mon 02"))
+	if hour12 {
+		if t.Hour() < 12 {
+			return date + " · AM"
+		}
+		return date + " · PM"
+	}
+	return date
+}
+
+func formatReleaseDate(lang Lang, t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	if lang.code() == langZH {
+		return fmt.Sprintf("%d年%d月%d日", t.Year(), int(t.Month()), t.Day())
+	}
+	return t.Format("Jan 2, 2006")
+}

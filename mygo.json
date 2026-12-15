@@ -1,7 +1,7 @@
 {
   "name": "Global Clock",
   "identifier": "com.globalclock.desktop",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "out": "build",
   "ios": { "minimumSystemVersion": "17.0" },
   "android": { "minSdk": 26 },

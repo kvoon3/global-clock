@@ -74,6 +74,7 @@ type appUpdater struct {
 	main           *widget
 	mainWin        *mygo.Window
 	win            *mygo.Window
+	lang           Lang
 	model          updateModel
 	latest         *mygo.Update
 	checking       bool
@@ -81,11 +82,12 @@ type appUpdater struct {
 	downloadCancel context.CancelFunc
 }
 
-func newAppUpdater(main *widget, mainWin *mygo.Window) *appUpdater {
+func newAppUpdater(main *widget, mainWin *mygo.Window, lang Lang) *appUpdater {
 	return &appUpdater{
 		main:    main,
 		mainWin: mainWin,
-		model:   updateModel{state: updChecking, current: mygo.App.Version(), heading: "Checking for updates"},
+		lang:    lang,
+		model:   updateModel{state: updChecking, current: mygo.App.Version(), heading: lang.tr("update_checking_heading")},
 	}
 }
 
@@ -136,19 +138,13 @@ func (u *appUpdater) open() {
 	u.mu.Lock()
 	current := mygo.App.Version()
 	if !enabled {
-		u.model = disabledModel(current)
+		u.model = disabledModel(u.lang, current)
 	} else {
-		u.model = updateModel{
-			state:   updChecking,
-			current: current,
-			heading: "Checking for updates",
-			message: "Looking for the latest release on GitHub…",
-			detail:  "This usually takes a moment.",
-		}
+		u.model = u.checkingModel(current)
 	}
 	u.mu.Unlock()
 	win = mygo.NewWindow(mygo.WindowOptions{
-		Title:             "Software Update",
+		Title:             u.lang.tr("update_title"),
 		Width:             updWindowW,
 		Height:            updWindowH,
 		UseContentSize:    true,
@@ -187,14 +183,7 @@ func (u *appUpdater) beginCheck(user bool) {
 	}
 	u.checking = true
 	if user {
-		current := mygo.App.Version()
-		u.model = updateModel{
-			state:   updChecking,
-			current: current,
-			heading: "Checking for updates",
-			message: "Looking for the latest release on GitHub…",
-			detail:  "This usually takes a moment.",
-		}
+		u.model = u.checkingModel(mygo.App.Version())
 	}
 	win := u.win
 	u.mu.Unlock()
@@ -218,22 +207,22 @@ func (u *appUpdater) finishCheck(up *mygo.Update, err error) {
 		if isMissingRelease(err) {
 			u.latest = nil
 			if win != nil {
-				u.model = upToDateModel(current, "No published release was found on GitHub. Check again later.")
+				u.model = upToDateModel(u.lang, current, u.lang.tr("update_no_release"))
 			}
 			changed = true
 		} else if win != nil {
-			u.model = checkErrorModel(current, err)
+			u.model = checkErrorModel(u.lang, current, err)
 		}
 	case up == nil:
 		u.latest = nil
 		if win != nil {
-			u.model = upToDateModel(current, "")
+			u.model = upToDateModel(u.lang, current, "")
 		}
 		changed = true
 	default:
 		u.latest = up
 		if win != nil {
-			u.model = availableModel(current, up, "")
+			u.model = availableModel(u.lang, current, up, "")
 		}
 		changed = true
 		version = up.Version
@@ -245,6 +234,12 @@ func (u *appUpdater) finishCheck(up *mygo.Update, err error) {
 	if changed && u.mainWin != nil {
 		u.mainWin.Update(func() {
 			u.main.updateAvailable = version
+			if u.main.settingsWin != nil {
+				u.main.settingsWin.invalidate()
+			}
+			if u.main.tray != nil {
+				u.main.tray.refresh()
+			}
 		})
 	}
 }
@@ -263,9 +258,9 @@ func (u *appUpdater) install() {
 	u.model = updateModel{
 		state:         updDownloading,
 		current:       current,
-		heading:       "Downloading update",
+		heading:       u.lang.tr("update_downloading_heading"),
 		latestVersion: up.Version,
-		message:       "Version " + up.Version + " is downloading. Keep Global Clock open while it finishes.",
+		message:       u.lang.trf("update_downloading_message", up.Version),
 	}
 	win := u.win
 	u.mu.Unlock()
@@ -310,21 +305,21 @@ func (u *appUpdater) install() {
 			u.model = updateModel{
 				state:         updInstalled,
 				current:       current,
-				heading:       "Restart to update",
+				heading:       u.lang.tr("update_installed_heading"),
 				latestVersion: up.Version,
-				message:       "Global Clock " + up.Version + " is installed and ready.",
-				detail:        "Restart the app to use the new version.",
+				message:       u.lang.trf("update_installed_message", up.Version),
+				detail:        u.lang.tr("update_installed_detail"),
 			}
 		case errors.Is(err, context.Canceled):
-			u.model = availableModel(current, up, "Download canceled. Install the update whenever you're ready.")
+			u.model = availableModel(u.lang, current, up, u.lang.tr("update_download_canceled"))
 		default:
 			u.model = updateModel{
 				state:         updError,
 				current:       current,
-				heading:       "Update didn't finish",
+				heading:       u.lang.tr("update_install_error_heading"),
 				latestVersion: up.Version,
-				message:       "The update couldn't be installed. Please try again.",
-				detail:        "If it keeps happening, download the latest release from GitHub.",
+				message:       u.lang.tr("update_install_error_message"),
+				detail:        u.lang.tr("update_install_error_detail"),
 				retryInstall:  true,
 			}
 		}
@@ -362,64 +357,78 @@ func (u *appUpdater) snapshot() updateModel {
 	return m
 }
 
-func disabledModel(current string) updateModel {
+func (u *appUpdater) checkingModel(current string) updateModel {
 	return updateModel{
-		state:   updDisabled,
+		state:   updChecking,
 		current: current,
-		heading: "Automatic updates unavailable",
-		message: "This copy of Global Clock can't update itself.",
-		detail:  "Install a signed release build to receive updates, or download the latest release from GitHub.",
+		heading: u.lang.tr("update_checking_heading"),
+		message: u.lang.tr("update_checking_message"),
+		detail:  u.lang.tr("update_checking_detail"),
 	}
 }
 
-func upToDateModel(current, detail string) updateModel {
+func disabledModel(lang Lang, current string) updateModel {
+	return updateModel{
+		state:   updDisabled,
+		current: current,
+		heading: lang.tr("update_disabled_heading"),
+		message: lang.tr("update_disabled_message"),
+		detail:  lang.tr("update_disabled_detail"),
+	}
+}
+
+func upToDateModel(lang Lang, current, detail string) updateModel {
 	return updateModel{
 		state:   updUpToDate,
 		current: current,
-		heading: "You're up to date",
-		message: "Global Clock " + current + " is the latest version.",
+		heading: lang.tr("update_uptodate_heading"),
+		message: lang.trf("update_uptodate_message", current),
 		detail:  detail,
 	}
 }
 
-func availableModel(current string, up *mygo.Update, note string) updateModel {
+func availableModel(lang Lang, current string, up *mygo.Update, note string) updateModel {
 	date := ""
 	if !up.Date.IsZero() {
-		date = "Released " + up.Date.Format("Jan 2, 2006")
+		date = lang.trf("update_released_fmt", formatReleaseDate(lang, up.Date))
 	}
 	return updateModel{
 		state:         updAvailable,
 		current:       current,
-		heading:       "Update available",
+		heading:       lang.tr("update_available_heading"),
 		latestVersion: up.Version,
-		message:       "Version " + up.Version + " is available. You have " + current + ".",
+		message:       lang.trf("update_available_message", up.Version, current),
 		detail:        note,
 		date:          date,
 		notes:         formatNotes(up.Notes),
 	}
 }
 
-func checkErrorModel(current string, err error) updateModel {
+func checkErrorModel(lang Lang, current string, err error) updateModel {
 	low := strings.ToLower(err.Error())
-	heading := "Couldn't check for updates"
-	message := "Something went wrong while checking for updates."
-	detail := "Please try again. If it keeps happening, download the latest release from GitHub."
+	headingKey := "update_error_heading"
+	messageKey := "update_error_message"
+	detailKey := "update_error_detail"
 	if strings.Contains(low, "403") || strings.Contains(low, "429") || strings.Contains(low, "rate limit") {
-		message = "GitHub is temporarily limiting requests."
-		detail = "Please wait a few minutes and try again."
+		messageKey = "update_rate_message"
+		detailKey = "update_rate_detail"
 	} else if strings.Contains(low, "timeout") || strings.Contains(low, "deadline") ||
 		strings.Contains(low, "no such host") || strings.Contains(low, "dial tcp") ||
 		strings.Contains(low, "connection") || strings.Contains(low, "network") ||
 		strings.Contains(low, "proxy") {
-		heading = "Couldn't reach GitHub"
-		message = "Check your internet connection and try again."
-		detail = ""
+		headingKey = "update_network_heading"
+		messageKey = "update_network_message"
+		detailKey = ""
+	}
+	detail := ""
+	if detailKey != "" {
+		detail = lang.tr(detailKey)
 	}
 	return updateModel{
 		state:   updError,
 		current: current,
-		heading: heading,
-		message: message,
+		heading: lang.tr(headingKey),
+		message: lang.tr(messageKey),
 		detail:  detail,
 	}
 }
@@ -481,7 +490,7 @@ func (u *appUpdater) view(c *ui.Context) {
 			ui.Column(c).Gap(2).Children(func() {
 				eyebrow := "GLOBAL CLOCK"
 				if m.current != "" {
-					eyebrow += "  ·  VERSION " + m.current
+					eyebrow = u.lang.trf("update_eyebrow_fmt", m.current)
 				}
 				ui.Text(c, eyebrow).FontSize(11).FontWeight(700).TextColor(updMuted).SingleLine()
 				ui.Text(c, m.heading).FontSize(21).FontWeight(700).TextColor(updInk).SingleLine()
@@ -528,7 +537,7 @@ func (u *appUpdater) body(c *ui.Context, m updateModel) {
 			notes := ui.Scroll(c).Grow(1).Width(updContentW).Background(updPanel).Radius(14).Padding(12, 16).Gap(6)
 			notes.Children(func() {
 				if len(m.notes) == 0 {
-					ui.Text(c, "No release notes were provided.").FontSize(13).TextColor(updMuted)
+					ui.Text(c, u.lang.tr("update_no_notes")).FontSize(13).TextColor(updMuted)
 					return
 				}
 				for _, line := range m.notes {
@@ -561,28 +570,28 @@ func (u *appUpdater) buttons(c *ui.Context, m updateModel) {
 	footer.Children(func() {
 		switch m.state {
 		case updChecking:
-			u.button(c, "update-close", "Close", false, closeLater)
+			u.button(c, "update-close", u.lang.tr("btn_close"), false, closeLater)
 		case updUpToDate:
-			u.button(c, "update-close", "Close", false, closeLater)
-			u.button(c, "update-recheck", "Check Again", true, func() { go u.beginCheck(true) })
+			u.button(c, "update-close", u.lang.tr("btn_close"), false, closeLater)
+			u.button(c, "update-recheck", u.lang.tr("btn_check_again"), true, func() { go u.beginCheck(true) })
 		case updAvailable:
-			u.button(c, "update-later", "Later", false, closeLater)
-			u.button(c, "update-install", "Install Update", true, u.install)
+			u.button(c, "update-later", u.lang.tr("btn_later"), false, closeLater)
+			u.button(c, "update-install", u.lang.tr("btn_install"), true, u.install)
 		case updDownloading:
-			u.button(c, "update-cancel", "Cancel", false, u.cancelDownload)
+			u.button(c, "update-cancel", u.lang.tr("btn_cancel"), false, u.cancelDownload)
 		case updInstalled:
-			u.button(c, "update-later", "Later", false, closeLater)
-			u.button(c, "update-restart", "Restart Now", true, func() { go mygo.App.Relaunch() })
+			u.button(c, "update-later", u.lang.tr("btn_later"), false, closeLater)
+			u.button(c, "update-restart", u.lang.tr("btn_restart"), true, func() { go mygo.App.Relaunch() })
 		case updError:
-			u.button(c, "update-releases", "Open Releases", false, openReleases)
+			u.button(c, "update-releases", u.lang.tr("btn_releases"), false, openReleases)
 			if m.retryInstall {
-				u.button(c, "update-retry", "Try Again", true, u.install)
+				u.button(c, "update-retry", u.lang.tr("btn_retry"), true, u.install)
 			} else {
-				u.button(c, "update-retry", "Try Again", true, func() { go u.beginCheck(true) })
+				u.button(c, "update-retry", u.lang.tr("btn_retry"), true, func() { go u.beginCheck(true) })
 			}
 		case updDisabled:
-			u.button(c, "update-close", "Close", false, closeLater)
-			u.button(c, "update-releases", "Open Releases", true, openReleases)
+			u.button(c, "update-close", u.lang.tr("btn_close"), false, closeLater)
+			u.button(c, "update-releases", u.lang.tr("btn_releases"), true, openReleases)
 		}
 	})
 }
