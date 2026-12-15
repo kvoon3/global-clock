@@ -28,7 +28,10 @@ type widget struct {
 	pinned          bool
 	dragging        bool
 	interacting     bool
-	menuOpen        bool
+	menu            dropdownKind
+	menuHost        dropdownHost
+	placeAnchor     ui.Rect
+	faceAnchor      ui.Rect
 	windowSize      int
 	dragStartX      float32
 	dragStartY      float32
@@ -160,6 +163,7 @@ func (w *widget) notifyChanged() {
 	if w.settingsWin != nil {
 		w.settingsWin.invalidate()
 	}
+	w.refreshDropdown()
 }
 
 func languageForPref(pref string, system Lang) Lang {
@@ -312,6 +316,7 @@ func (w *widget) togglePinned(id string) {
 	if w.settingsWin != nil {
 		w.settingsWin.invalidate()
 	}
+	w.refreshDropdown()
 }
 
 func (w *widget) rememberLook() {
@@ -449,7 +454,7 @@ func (w *widget) handlePointer(ev ui.InputEvent) bool {
 		w.dragging = false
 		return true
 	case ui.InputScroll:
-		if w.menuOpen || w.dragging || ev.DY == 0 {
+		if w.menu != dropdownNone || w.dragging || ev.DY == 0 {
 			return false
 		}
 		exp := math.Min(math.Max(-float64(ev.DY)*wheelZoomRate, -wheelZoomMaxExp), wheelZoomMaxExp)
@@ -492,7 +497,6 @@ func (w *widget) view(c *ui.Context) {
 	root.HandleInput(w.handlePointer)
 	wSize, _ := c.Size()
 	w.windowSize = int(math.Round(float64(wSize)))
-	w.menuOpen = false
 	rawNow := c.Now()
 	now := rawNow.In(w.place().Zone)
 	if w.now != nil {
@@ -567,7 +571,7 @@ func (w *widget) view(c *ui.Context) {
 	if w.interacting && !root.Hovered() && !w.dragging {
 		w.interacting = false
 	}
-	shown := root.Hovered() || w.dragging || w.interacting
+	shown := root.Hovered() || w.dragging || w.interacting || w.menu != dropdownNone
 
 	w.toolbar(c, shown, trans)
 
@@ -656,8 +660,8 @@ func (w *widget) toolbar(c *ui.Context, shown bool, trans faceTransition) {
 		ui.Row(c).Fill().Center().Children(func() {
 			pill := ui.Row(c).Padding(toolbarPadY, toolbarPadX).Gap(m.gap).Radius(999).Background(pillColor).Border(1, pillBorder).Shadow(0, 2, 10, 0, pillShadow)
 			pill.Children(func() {
-				w.placePicker(c, m, trans)
-				w.facePicker(c, m)
+				w.placeTrigger(c, m, trans)
+				w.faceTrigger(c, m)
 				for _, spec := range w.toolbarControls() {
 					toolbarIconButton(c, spec, m.button)
 				}
@@ -722,12 +726,8 @@ func fitSpanText(p *ui.Painter, s string, span ui.Span, maxW float32) string {
 	return "…"
 }
 
-func (w *widget) placePicker(c *ui.Context, m toolbarMetrics, trans faceTransition) {
-	sel := ui.SelectBase(c.Key("place"), &w.zone)
-	if sel.Open() {
-		w.menuOpen = true
-	}
-	trigger := sel.Trigger.Width(placeTriggerW).Height(m.button).Radius(m.button / 2).Label(w.lang.tr("choose_place"))
+func (w *widget) placeTrigger(c *ui.Context, m toolbarMetrics, trans faceTransition) {
+	trigger := ui.ButtonBase(c.Key("place-trigger")).Width(placeTriggerW).Height(m.button).Radius(m.button / 2).Label(w.lang.tr("choose_place"))
 	hovered := trigger.Hovered()
 	pressed := trigger.Pressed()
 	bg := ui.Transparent
@@ -772,100 +772,15 @@ func (w *widget) placePicker(c *ui.Context, m toolbarMetrics, trans faceTransiti
 			p.StrokePolyline([][2]float32{{chx - 2.2, chy - 1.0}, {chx, chy + 1.4}, {chx + 2.2, chy - 1.0}}, 1.3, fg.Alpha(0.75))
 		})
 	})
-	sel.Popup(func(panel ui.Element) {
-		panel.Margin(4, 0, 0, 0).Padding(4).Radius(12).Background(pillColor).Border(1, pillBorder).MaxHeight(272)
-		pinnedSet := map[string]bool{}
-		var pinned, others []int
-		for _, id := range w.pinnedPlaces {
-			i, ok := clock.FindPlace(id)
-			if !ok {
-				continue
-			}
-			canon := clock.Places[i].ID
-			if pinnedSet[canon] {
-				continue
-			}
-			pinnedSet[canon] = true
-			pinned = append(pinned, i)
-		}
-		for _, idx := range clock.MenuOrder() {
-			if !pinnedSet[clock.Places[idx].ID] {
-				others = append(others, idx)
-			}
-		}
-		item := func(idx int, isPinned bool) {
-			id := clock.Places[idx].ID
-			label := w.lang.placeLabel(id)
-			ui.Row(c).AlignItems(ui.Center).Gap(2).Children(func() {
-				row := sel.Item(idx).Grow(1).Height(24).Padding(0, 8).Radius(7)
-				if row.Highlighted() {
-					row.Background(controlHoverBg)
-				}
-				textColor := idleLabelColor
-				if idx == w.zone {
-					textColor = faceColor
-				}
-				row.Children(func() {
-					centeredUI(c, label, 11, 0, textColor)
-				})
-				pinText := w.lang.trf("pin_place_fmt", label)
-				if isPinned {
-					pinText = w.lang.trf("unpin_place_fmt", label)
-				}
-				pb := ui.ButtonBase(c.Key("place-pin-" + id)).Width(22).Height(22).Radius(999).Label(pinText)
-				hovered := pb.Hovered()
-				bg := ui.Transparent
-				if hovered {
-					bg = controlHoverBg
-					if pb.Pressed() {
-						bg = controlPressBg
-					}
-				}
-				pb.Background(bg)
-				pb.Draw(func(p *ui.Painter, r ui.Rect) {
-					fg := idleLabelColor.Alpha(0.55)
-					if isPinned {
-						fg = pinActiveColor
-					} else if hovered {
-						fg = iconHoverColor
-					}
-					drawToolbarIcon(p, iconPin, r.X+r.W/2, r.Y+r.H/2, 22, fg, isPinned)
-				})
-				pb.OnClick(func() {
-					w.togglePinned(id)
-				})
-			})
-		}
-		ui.Scroll(c).Shrink(1).Padding(0, 12, 0, 0).Children(func() {
-			if len(pinned) > 0 {
-				ui.Text(c, w.lang.tr("pinned")).FontSize(9).FontWeight(700).TextColor(idleLabelColor.Alpha(0.55)).Padding(4, 8)
-				for _, idx := range pinned {
-					item(idx, true)
-				}
-				if len(others) > 0 {
-					ui.Box(c).Height(1).Margin(4, 4, 4, 4).Background(pillBorder)
-				}
-			}
-			if len(others) > 0 {
-				ui.Text(c, w.lang.tr("all_places")).FontSize(9).FontWeight(700).TextColor(idleLabelColor.Alpha(0.55)).Padding(4, 8)
-				for _, idx := range others {
-					item(idx, false)
-				}
-			}
-		})
+	w.placeAnchor = trigger.Bounds()
+	trigger.OnClick(func() {
+		w.toggleDropdown(dropdownPlace, w.placeAnchor)
 	})
-	if sel.Trigger.Changed() {
-		w.rememberLook()
-	}
 }
 
-func (w *widget) facePicker(c *ui.Context, m toolbarMetrics) {
-	sel := ui.SelectBase(c.Key("face"), &w.face)
-	if sel.Open() {
-		w.menuOpen = true
-	}
+func (w *widget) faceTrigger(c *ui.Context, m toolbarMetrics) {
 	triggerW := m.button + faceTriggerExtra
-	trigger := sel.Trigger.Width(triggerW).Height(m.button).Radius(m.button / 2).Label(w.lang.tr("choose_face"))
+	trigger := ui.ButtonBase(c.Key("face-trigger")).Width(triggerW).Height(m.button).Radius(m.button / 2).Label(w.lang.tr("choose_face"))
 	hovered := trigger.Hovered()
 	pressed := trigger.Pressed()
 	bg := ui.Transparent
@@ -888,30 +803,10 @@ func (w *widget) facePicker(c *ui.Context, m toolbarMetrics) {
 			p.StrokePolyline([][2]float32{{chx - 2.2, chy - 1.0}, {chx, chy + 1.4}, {chx + 2.2, chy - 1.0}}, 1.3, fg.Alpha(0.75))
 		})
 	})
-	sel.Popup(func(panel ui.Element) {
-		panel.Margin(4, 0, 0, 0).Padding(4).Radius(12).Background(pillColor).Border(1, pillBorder)
-		for i := 0; i < faceCount; i++ {
-			item := sel.Item(i).Padding(5, 8).Radius(8)
-			if item.Highlighted() {
-				item.Background(controlHoverBg)
-			}
-			textColor := idleLabelColor
-			if i == w.face {
-				textColor = faceColor
-			}
-			item.Children(func() {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Width(18).Height(18).Draw(func(p *ui.Painter, r ui.Rect) {
-						drawFaceIcon(p, i, r.X+r.W/2, r.Y+r.H/2, 20, textColor, w.handFontFamily())
-					})
-					centeredUI(c, w.lang.faceLabel(i), 11, 0, textColor)
-				})
-			})
-		}
+	w.faceAnchor = trigger.Bounds()
+	trigger.OnClick(func() {
+		w.toggleDropdown(dropdownFace, w.faceAnchor)
 	})
-	if sel.Trigger.Changed() {
-		w.rememberLook()
-	}
 }
 
 func toolbarIconButton(c *ui.Context, spec toolbarControl, size float32) {
@@ -1249,6 +1144,8 @@ func main() {
 		settings := &settingsWindow{w: w}
 		w.openSettings = settings.open
 		win := mygo.NewWindow(windowOptions(w))
+		host := &flyoutDropdowns{w: w, win: win}
+		w.menuHost = host
 		wireWindow(w, win)
 		mygo.Theme.OnUpdated(func() {
 			w.setSystemDark(mygo.Theme.IsDark())

@@ -243,16 +243,14 @@ func TestZoneSwitchChangesHands(t *testing.T) {
 
 	tt.Move(160, 200)
 	tt.Frame()
-	if err := tt.Click("Choose time zone"); err != nil {
-		t.Fatalf("opening time zone menu: %v", err)
-	}
-	tt.Frame()
+	panel := openDropdownPanel(t, tt, w, "Choose time zone", dropdownPlace)
 	if w.zone != 0 {
 		t.Fatalf("opening menu changed zone to %d", w.zone)
 	}
-	if err := tt.Click("China · Shanghai"); err != nil {
+	if err := panel.Click("China · Shanghai"); err != nil {
 		t.Fatalf("clicking China · Shanghai: %v", err)
 	}
+	panel.Frame()
 	tt.Frame()
 	if w.zone != 1 {
 		t.Fatalf("zone = %d, want 1 (Shanghai)", w.zone)
@@ -650,13 +648,11 @@ func TestFaceSwitchingChangesLook(t *testing.T) {
 
 	choose := func(label string) {
 		t.Helper()
-		if err := tt.Click("Choose face"); err != nil {
-			t.Fatalf("opening face menu: %v", err)
-		}
-		tt.Frame()
-		if err := tt.Click(label); err != nil {
+		panel := openDropdownPanel(t, tt, w, "Choose face", dropdownFace)
+		if err := panel.Click(label); err != nil {
 			t.Fatalf("clicking %s: %v", label, err)
 		}
+		panel.Frame()
 		tt.Frame()
 	}
 

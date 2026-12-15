@@ -330,13 +330,11 @@ func TestFaceTransitionAnimatesAndSettles(t *testing.T) {
 			tt.Move(160, 200)
 			tt.Frame()
 			before := append([]byte(nil), faceRegion(tt.Image())...)
-			if err := tt.Click("Choose face"); err != nil {
-				t.Fatalf("open face menu: %v", err)
-			}
-			tt.Frame()
-			if err := tt.Click(tc.toLabel); err != nil {
+			panel := openDropdownPanel(t, tt, w, "Choose face", dropdownFace)
+			if err := panel.Click(tc.toLabel); err != nil {
 				t.Fatalf("choose %s: %v", tc.toLabel, err)
 			}
+			panel.Frame()
 			tt.Frame()
 			if w.face != tc.to {
 				t.Fatalf("face = %d, want %d", w.face, tc.to)
@@ -589,13 +587,11 @@ func TestScriptFacePlaceTransition(t *testing.T) {
 	before := append([]byte(nil), tt.Image().Pix...)
 	tt.Move(160, 190)
 	tt.Frame()
-	if err := tt.Click("Choose time zone"); err != nil {
-		t.Fatalf("opening place menu: %v", err)
-	}
-	tt.Frame()
-	if err := tt.Click("China · Shanghai"); err != nil {
+	panel := openDropdownPanel(t, tt, w, "Choose time zone", dropdownPlace)
+	if err := panel.Click("China · Shanghai"); err != nil {
 		t.Fatalf("choosing Shanghai: %v", err)
 	}
+	panel.Frame()
 	tt.Frame()
 	if !w.placeAnimating {
 		t.Fatal("script place transition did not start")
@@ -735,13 +731,11 @@ func TestScriptFacePlaceTransition12Hour(t *testing.T) {
 	before := append([]byte(nil), tt.Image().Pix...)
 	tt.Move(160, 190)
 	tt.Frame()
-	if err := tt.Click("Choose time zone"); err != nil {
-		t.Fatalf("opening place menu: %v", err)
-	}
-	tt.Frame()
-	if err := tt.Click("China · Shanghai"); err != nil {
+	panel := openDropdownPanel(t, tt, w, "Choose time zone", dropdownPlace)
+	if err := panel.Click("China · Shanghai"); err != nil {
 		t.Fatalf("choosing Shanghai: %v", err)
 	}
+	panel.Frame()
 	tt.Frame()
 	if !w.placeAnimating {
 		t.Fatal("12-hour script place transition did not start")

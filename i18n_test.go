@@ -76,18 +76,16 @@ func TestChineseToolbarAndPlaceMenu(t *testing.T) {
 			t.Errorf("Chinese toolbar label %q not found", label)
 		}
 	}
-	if err := tt.Click("选择时区"); err != nil {
-		t.Fatalf("opening Chinese place menu: %v", err)
-	}
-	tt.Frame()
+	placePanel := openDropdownPanel(t, tt, w, "选择时区", dropdownPlace)
 	for _, label := range []string{"置顶", "全部地区", "中国 · 上海", "塞尔维亚 · 贝尔格莱德", "日本 · 东京"} {
-		if _, ok := tt.Find(label); !ok {
+		if _, ok := placePanel.Find(label); !ok {
 			t.Errorf("Chinese place menu label %q not found", label)
 		}
 	}
-	if err := tt.Click("中国 · 上海"); err != nil {
+	if err := placePanel.Click("中国 · 上海"); err != nil {
 		t.Fatalf("choosing 中国 · 上海: %v", err)
 	}
+	placePanel.Frame()
 	tt.Frame()
 	if w.zone != 1 {
 		t.Fatalf("zone = %d, want 1 (Shanghai)", w.zone)
@@ -95,12 +93,9 @@ func TestChineseToolbarAndPlaceMenu(t *testing.T) {
 	if len(saved) != 1 || saved[0].Zone != "shanghai" {
 		t.Fatalf("saved = %+v, want zone shanghai", saved)
 	}
-	if err := tt.Click("选择表盘"); err != nil {
-		t.Fatalf("opening Chinese face menu: %v", err)
-	}
-	tt.Frame()
+	facePanel := openDropdownPanel(t, tt, w, "选择表盘", dropdownFace)
 	for _, label := range []string{"经典表盘", "手写表盘", "翻页时钟", "手写文字"} {
-		if _, ok := tt.Find(label); !ok {
+		if _, ok := facePanel.Find(label); !ok {
 			t.Errorf("Chinese face menu label %q not found", label)
 		}
 	}
@@ -113,24 +108,22 @@ func TestPlaceDropdownPinnedOrder(t *testing.T) {
 	tt.Frame()
 	tt.Move(160, 190)
 	tt.Frame()
-	if err := tt.Click("Choose time zone"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	pinned, _ := tt.Find("Pinned")
-	china, okC := tt.Find("China · Shanghai")
-	serbia, okS := tt.Find("Serbia · Belgrade")
-	all, _ := tt.Find("All places")
-	arg, okA := tt.Find("Argentina · Buenos Aires")
+	panel := openDropdownPanel(t, tt, w, "Choose time zone", dropdownPlace)
+	pinned, _ := panel.Find("Pinned")
+	china, okC := panel.Find("China · Shanghai")
+	serbia, okS := panel.Find("Serbia · Belgrade")
+	all, _ := panel.Find("All places")
+	arg, okA := panel.Find("Argentina · Buenos Aires")
 	if !okC || !okS || !okA {
 		t.Fatalf("place menu labels missing: china=%v serbia=%v argentina=%v", okC, okS, okA)
 	}
 	if !(pinned.Y < china.Y && china.Y < serbia.Y && serbia.Y < all.Y && all.Y < arg.Y) {
 		t.Errorf("place menu order wrong: pinned=%.1f china=%.1f serbia=%.1f all=%.1f argentina=%.1f", pinned.Y, china.Y, serbia.Y, all.Y, arg.Y)
 	}
-	if err := tt.Click("China · Shanghai"); err != nil {
+	if err := panel.Click("China · Shanghai"); err != nil {
 		t.Fatal(err)
 	}
+	panel.Frame()
 	tt.Frame()
 	if w.zone != 1 {
 		t.Errorf("zone = %d, want 1 after choosing China · Shanghai", w.zone)
@@ -148,14 +141,11 @@ func TestUserCanPinAndUnpinPlaces(t *testing.T) {
 	if !w.isPinned("shanghai") || !w.isPinned("belgrade") || w.isPinned("buenos-aires") {
 		t.Fatalf("default pins = %v, want China and Serbia only", w.pinnedPlaces)
 	}
-	if err := tt.Click("Choose time zone"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if err := tt.Click("Pin Argentina · Buenos Aires"); err != nil {
+	panel := openDropdownPanel(t, tt, w, "Choose time zone", dropdownPlace)
+	if err := panel.Click("Pin Argentina · Buenos Aires"); err != nil {
 		t.Fatalf("pin Buenos Aires: %v", err)
 	}
-	tt.Frame()
+	panel.Frame()
 	if w.zone != 0 {
 		t.Errorf("pin button click changed selected place to %d, want Belgrade (0)", w.zone)
 	}
@@ -165,51 +155,52 @@ func TestUserCanPinAndUnpinPlaces(t *testing.T) {
 	if len(saved) == 0 || !reflect.DeepEqual(saved[len(saved)-1].Pinned, []string{"shanghai", "belgrade", "buenos-aires"}) {
 		t.Errorf("saved pins = %+v, want defaults + buenos-aires", saved)
 	}
-	buenos, okT := tt.Find("Argentina · Buenos Aires")
-	all, okA := tt.Find("All places")
+	buenos, okT := panel.Find("Argentina · Buenos Aires")
+	all, okA := panel.Find("All places")
 	if !okT || !okA || buenos.Y >= all.Y {
 		t.Errorf("pinned Buenos Aires not above All places (okT=%v okA=%v buenosY=%.1f allY=%.1f)", okT, okA, buenos.Y, all.Y)
 	}
-	if err := tt.Click("Unpin China · Shanghai"); err != nil {
+	if err := panel.Click("Unpin China · Shanghai"); err != nil {
 		t.Fatalf("unpin Shanghai: %v", err)
 	}
-	tt.Frame()
+	panel.Frame()
 	if w.isPinned("shanghai") || !w.isPinned("belgrade") || !w.isPinned("buenos-aires") {
 		t.Errorf("pins after unpinning Shanghai = %v, want belgrade+buenos-aires", w.pinnedPlaces)
 	}
-	serbia, okS := tt.Find("Serbia · Belgrade")
-	buenos, okT = tt.Find("Argentina · Buenos Aires")
+	serbia, okS := panel.Find("Serbia · Belgrade")
+	buenos, okT = panel.Find("Argentina · Buenos Aires")
 	if !okS || !okT || serbia.Y >= buenos.Y {
 		t.Errorf("pinned order should keep Serbia before newly pinned Buenos Aires (serbiaY=%.1f buenosY=%.1f)", serbia.Y, buenos.Y)
 	}
-	if err := tt.Click("Unpin Serbia · Belgrade"); err != nil {
+	if err := panel.Click("Unpin Serbia · Belgrade"); err != nil {
 		t.Fatalf("unpin Serbia: %v", err)
 	}
-	tt.Frame()
-	if err := tt.Click("Unpin Argentina · Buenos Aires"); err != nil {
+	panel.Frame()
+	if err := panel.Click("Unpin Argentina · Buenos Aires"); err != nil {
 		t.Fatalf("unpin Argentina · Buenos Aires: %v", err)
 	}
-	tt.Frame()
+	panel.Frame()
 	if len(w.pinnedPlaces) != 0 {
 		t.Errorf("pins after unpinning all = %v, want empty", w.pinnedPlaces)
 	}
-	if _, ok := tt.Find("Pinned"); ok {
+	if _, ok := panel.Find("Pinned"); ok {
 		t.Error("Pinned section header still shown with no pinned places")
 	}
-	if _, ok := tt.Find("All places"); !ok {
+	if _, ok := panel.Find("All places"); !ok {
 		t.Error("All places section missing with no pinned places")
 	}
 	last := saved[len(saved)-1]
 	if last.Pinned == nil || len(last.Pinned) != 0 {
 		t.Errorf("saved empty pins = %#v, want non-nil empty list", last.Pinned)
 	}
-	if err := tt.Click("Pin Argentina · Buenos Aires"); err != nil {
+	if err := panel.Click("Pin Argentina · Buenos Aires"); err != nil {
 		t.Fatalf("re-pin Buenos Aires: %v", err)
 	}
-	tt.Frame()
-	if err := tt.Click("Argentina · Buenos Aires"); err != nil {
+	panel.Frame()
+	if err := panel.Click("Argentina · Buenos Aires"); err != nil {
 		t.Fatalf("select Buenos Aires: %v", err)
 	}
+	panel.Frame()
 	tt.Frame()
 	if w.zone != 2 {
 		if idx, ok := clock.FindPlace("buenos-aires"); !ok || w.zone != idx {
