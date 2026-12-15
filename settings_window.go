@@ -8,6 +8,15 @@ import (
 )
 
 const (
+	settingsTabGeneral     = iota
+	settingsTabClock
+	settingsTabHandwriting
+	settingsTabTextColor
+	settingsTabBackground
+	settingsTabAbout
+)
+
+const (
 	settingsWindowW    = 560
 	settingsWindowMaxH = 800
 	settingsWindowEdge = 48
@@ -18,7 +27,6 @@ const (
 	settingsSidebarPad = 4
 	settingsSidebarGap = 2
 	settingsTabItemH   = 36
-	settingsTabCount   = 3
 	settingsBodyGap    = 14
 	settingsContentW   = settingsWindowW - 2*settingsPad - settingsSidebarW - settingsBodyGap
 	settingsMinH       = 240
@@ -36,7 +44,6 @@ const (
 	settingsFontGridGap    = 6
 	settingsBgTileH        = 64
 	settingsBgGridGap      = 8
-	settingsScrollGap      = 10
 	settingsSectionPad     = 10
 	settingsSectionGap     = 5
 	settingsLoginErrGap    = 3
@@ -86,12 +93,50 @@ func settingsWindowHeightFor(w *widget, work mygo.Rectangle) int {
 	return h
 }
 
+func settingsVisibleTabs(w *widget) []int {
+	tabs := []int{settingsTabGeneral, settingsTabClock}
+	if faceUsesHandFont(w.face) {
+		tabs = append(tabs, settingsTabHandwriting)
+	}
+	if w.face == faceScript {
+		tabs = append(tabs, settingsTabTextColor)
+	}
+	return append(tabs, settingsTabBackground, settingsTabAbout)
+}
+
+func settingsNormalizeTab(w *widget) {
+	for _, id := range settingsVisibleTabs(w) {
+		if id == w.settingsTab {
+			return
+		}
+	}
+	w.settingsTab = settingsTabGeneral
+}
+
+func settingsTabLabel(w *widget, id int) string {
+	switch id {
+	case settingsTabGeneral:
+		return w.lang.tr("settings_tab_general")
+	case settingsTabClock:
+		return w.lang.tr("settings_clock")
+	case settingsTabHandwriting:
+		return w.lang.tr("settings_handwriting")
+	case settingsTabTextColor:
+		return w.lang.tr("settings_text_color")
+	case settingsTabBackground:
+		return w.lang.tr("settings_background")
+	default:
+		return w.lang.tr("settings_tab_about")
+	}
+}
+
 func settingsWindowPosition(work mygo.Rectangle, width, height int) (int, int) {
 	return work.X + (work.Width-width)/2, work.Y + (work.Height-height)/2
 }
 
-func settingsSidebarH() int {
-	return 2*settingsSidebarPad + settingsTabCount*settingsTabItemH + (settingsTabCount-1)*settingsSidebarGap
+func settingsSidebarMinH(w *widget) int {
+	n := len(settingsVisibleTabs(w))
+	return 2*settingsSidebarPad + n*settingsTabItemH + (n-1)*settingsSidebarGap
 }
 
 func settingsSectionH(children ...int) int {
@@ -112,34 +157,35 @@ func settingsBgGridH() int {
 	return rows*settingsBgTileH + (rows-1)*settingsBgGridGap
 }
 
-func settingsGeneralContentH(loginErr bool) int {
+func settingsGeneralContentH() int {
+	return settingsSectionH(settingsChoiceH, settingsChoiceH)
+}
+
+func settingsClockContentH(loginErr bool) int {
 	loginBlock := settingsSwitchH
 	if loginErr {
 		loginBlock += settingsLoginErrGap + settingsLine10
 	}
-	return settingsSectionH(settingsChoiceH, settingsChoiceH) + settingsScrollGap +
-		settingsSectionH(settingsChoiceH, settingsSwitchH, loginBlock)
+	return settingsSectionH(settingsChoiceH, settingsSwitchH, loginBlock)
 }
 
-func settingsFaceContentH(w *widget) int {
-	total := 0
-	if faceUsesHandFont(w.face) {
-		total += settingsSectionH(settingsLine10, settingsHandGridH())
+func settingsHandwritingContentH() int {
+	return settingsSectionH(settingsLine10, settingsHandGridH())
+}
+
+func settingsTextColorContentH(pickerOpen bool) int {
+	if pickerOpen {
+		return settingsPickerContentH()
 	}
-	if w.face == faceScript {
-		if total > 0 {
-			total += settingsScrollGap
-		}
-		total += settingsSectionH(settingsDotH)
+	return settingsSectionH(settingsDotH)
+}
+
+func settingsBackgroundContentH(backgroundErr bool) int {
+	h := settingsSectionH(settingsLine11, settingsBgGridH(), settingsButtonH)
+	if backgroundErr {
+		h += settingsSectionGap + settingsLine10
 	}
-	background := settingsSectionH(settingsLine11, settingsBgGridH(), settingsButtonH)
-	if w.backgroundErr {
-		background += settingsSectionGap + settingsLine10
-	}
-	if total > 0 {
-		total += settingsScrollGap
-	}
-	return total + background
+	return h
 }
 
 func settingsAboutContentH() int {
@@ -152,21 +198,24 @@ func settingsPickerContentH() int {
 }
 
 func settingsContentH(w *widget) int {
-	if w.settingsTab == 1 && w.face == faceScript && w.pickerOpen {
-		return settingsPickerContentH()
-	}
 	switch w.settingsTab {
-	case 1:
-		return settingsFaceContentH(w)
-	case 2:
+	case settingsTabClock:
+		return settingsClockContentH(w.loginErr)
+	case settingsTabHandwriting:
+		return settingsHandwritingContentH()
+	case settingsTabTextColor:
+		return settingsTextColorContentH(w.pickerOpen)
+	case settingsTabBackground:
+		return settingsBackgroundContentH(w.backgroundErr)
+	case settingsTabAbout:
 		return settingsAboutContentH()
 	default:
-		return settingsGeneralContentH(w.loginErr)
+		return settingsGeneralContentH()
 	}
 }
 
 func settingsDesiredHeight(w *widget) int {
-	body := max(settingsSidebarH(), settingsContentH(w))
+	body := max(settingsSidebarMinH(w), settingsContentH(w))
 	return 2*settingsPad + settingsHeaderH + settingsRootGap + body
 }
 
@@ -185,6 +234,7 @@ func (s *settingsWindow) open() {
 	w := s.w
 	w.settingsWin = s
 	w.refreshLoginState()
+	settingsNormalizeTab(w)
 	if s.win != nil {
 		s.closing = false
 		s.hidden = false

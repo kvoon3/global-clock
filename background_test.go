@@ -295,7 +295,7 @@ func TestBackgroundChooseAndRemoveFlow(t *testing.T) {
 		close(done)
 	}
 	st := newSettingsTester(t, w, now)
-	st.switchTab("Face")
+	st.switchTab("Background")
 	if err := st.tt.Click("Choose Image…"); err != nil {
 		t.Fatalf("clicking Choose Image…: %v", err)
 	}
@@ -605,7 +605,7 @@ func TestBackgroundErrorFitsSettingsPanel(t *testing.T) {
 		t.Fatal("backgroundErr is false after a failed background change")
 	}
 	st := newSettingsTester(t, w, now)
-	st.switchTab("Face")
+	st.switchTab("Background")
 	assertSettingsLabelsInside(t, st.tt, []string{
 		"Background", "green.png", "Couldn't load that image.", "Choose Image…", "Remove",
 	}, st.width, st.height)

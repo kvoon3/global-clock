@@ -207,6 +207,7 @@ func (w *widget) setStartAtLogin(on bool) {
 }
 
 func (w *widget) refreshSettings() {
+	settingsNormalizeTab(w)
 	if w.settingsWin != nil {
 		w.settingsWin.invalidate()
 	}

@@ -308,10 +308,10 @@ func TestPinToggleKeepsMenuOpenAndRefreshes(t *testing.T) {
 
 func TestFaceSelectionRefreshesSettings(t *testing.T) {
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
-	w := &widget{pinned: defaultPinned, face: faceClassic, lang: langEN, settingsTab: 1}
+	w := &widget{pinned: defaultPinned, face: faceClassic, lang: langEN, settingsTab: settingsTabClock}
 	st := newSettingsTester(t, w, now)
 	if _, ok := st.tt.Find("Handwriting"); ok {
-		t.Fatal("classic Face tab already shows Handwriting")
+		t.Fatal("classic settings already show Handwriting")
 	}
 	w.openDropdown(dropdownFace, ui.Rect{X: 10, Y: 10, W: 22, H: 22})
 	panel := dropdownPanelTester(t, w, dropdownFace, now)
@@ -322,9 +322,9 @@ func TestFaceSelectionRefreshesSettings(t *testing.T) {
 	if w.face != faceHandwritten {
 		t.Fatalf("face = %d after choosing Handwritten face, want %d", w.face, faceHandwritten)
 	}
-	st.tt.Frame()
+	st.frame()
 	if _, ok := st.tt.Find("Handwriting"); !ok {
-		t.Error("settings Face tab did not update after choosing a handwritten face")
+		t.Error("settings sidebar did not show the Handwriting tab after choosing a handwritten face")
 	}
 }
 

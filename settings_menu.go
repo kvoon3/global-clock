@@ -17,6 +17,7 @@ func currentAppVersion() string {
 }
 
 func (s *settingsWindow) view(c *ui.Context) {
+	settingsNormalizeTab(s.w)
 	c.Root().Background(ui.Transparent)
 	root := ui.Column(c).Fill().Background(ui.RGB(0, 0, 0)).Padding(settingsPad).Gap(settingsRootGap)
 	if s.full {
@@ -130,30 +131,47 @@ func drawWindowFullIcon(p *ui.Painter, cx, cy float32, col ui.Color, restore boo
 
 func (s *settingsWindow) sidebar(c *ui.Context) {
 	w := s.w
+	tabs := settingsVisibleTabs(w)
+	topCount := len(tabs) - 1
 	block := ui.Column(c).Width(settingsSidebarW).Radius(12).Background(ui.RGBA(255, 255, 255, 0.06)).Padding(settingsSidebarPad).Gap(settingsSidebarGap)
-	pos := block.AnimateWith("settings-tab-capsule", float32(w.settingsTab), settingsTabSlide, ui.EaseOut)
+	slot := float32(0)
+	for i, id := range tabs {
+		if id == w.settingsTab {
+			slot = float32(i)
+			break
+		}
+	}
+	pos := block.AnimateWith("settings-tab-capsule", slot, settingsTabSlide, ui.EaseOut)
 	block.Draw(func(p *ui.Painter, r ui.Rect) {
-		y := r.Y + settingsSidebarPad + pos*(settingsTabItemH+settingsSidebarGap)
+		y := settingsCapsuleY(r, pos, topCount)
 		bar := ui.Rect{X: r.X + settingsSidebarPad, Y: y, W: r.W - 2*settingsSidebarPad, H: settingsTabItemH}
 		p.Fill(bar, uiTextColor, settingsTabItemH/2)
 	})
 	block.Children(func() {
-		labels := []string{
-			w.lang.tr("settings_tab_general"),
-			w.lang.tr("settings_tab_face"),
-			w.lang.tr("settings_tab_about"),
+		for _, id := range tabs[:topCount] {
+			s.sidebarTabItem(c, id)
 		}
-		for i, label := range labels {
-			s.sidebarTabItem(c, i, label)
-		}
+		ui.Box(c).Grow(1)
+		s.sidebarTabItem(c, tabs[topCount])
 	})
 }
 
-func (s *settingsWindow) sidebarTabItem(c *ui.Context, i int, label string) {
+func settingsCapsuleY(r ui.Rect, slot float32, topCount int) float32 {
+	top := r.Y + settingsSidebarPad
+	if slot <= float32(topCount-1) {
+		return top + slot*(settingsTabItemH+settingsSidebarGap)
+	}
+	lastTop := top + float32(topCount-1)*(settingsTabItemH+settingsSidebarGap)
+	bottom := r.Y + r.H - settingsSidebarPad - settingsTabItemH
+	return lastTop + (slot-float32(topCount-1))*(bottom-lastTop)
+}
+
+func (s *settingsWindow) sidebarTabItem(c *ui.Context, id int) {
 	w := s.w
-	b := ui.ButtonBase(c.Key(fmt.Sprintf("settings-tab-%d", i))).Width(settingsSidebarW - 2*settingsSidebarPad).Height(settingsTabItemH).Center().Radius(settingsTabItemH/2).Label(label)
+	label := settingsTabLabel(w, id)
+	b := ui.ButtonBase(c.Key(fmt.Sprintf("settings-tab-%d", id))).Width(settingsSidebarW - 2*settingsSidebarPad).Height(settingsTabItemH).Center().Radius(settingsTabItemH/2).Label(label)
 	fg := idleLabelColor
-	if i == w.settingsTab {
+	if id == w.settingsTab {
 		fg = ui.Hex("#0a0a0a")
 	}
 	fg = b.AnimateColor("fg", fg, ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.EaseOut})
@@ -162,7 +180,7 @@ func (s *settingsWindow) sidebarTabItem(c *ui.Context, i int, label string) {
 		centeredUI(c, label, 12, 600, fg)
 	})
 	b.OnClick(func() {
-		w.settingsTab = i
+		w.settingsTab = id
 		w.refreshSettings()
 	})
 }
@@ -177,15 +195,21 @@ func (s *settingsWindow) contentBox(c *ui.Context, contentW float32) {
 			Exit:     &ui.Motion{Opacity: 0, Scale: 1.02, Blur: 4, Y: -6},
 		})
 		page.Children(func() {
-			if w.settingsTab == 1 && w.face == faceScript && w.pickerOpen {
+			if w.settingsTab == settingsTabTextColor && w.pickerOpen {
 				w.settingsColorPickerPanel(c, contentW)
 				return
 			}
 			ui.Scroll(c).Fill().Gap(10).Children(func() {
 				switch w.settingsTab {
-				case 1:
-					w.settingsFacePage(c, contentW)
-				case 2:
+				case settingsTabClock:
+					w.settingsClockSection(c, contentW)
+				case settingsTabHandwriting:
+					w.settingsHandwritingSection(c, contentW)
+				case settingsTabTextColor:
+					w.settingsTextColorSection(c, contentW)
+				case settingsTabBackground:
+					w.settingsBackgroundSection(c, contentW)
+				case settingsTabAbout:
 					w.settingsAboutPage(c, contentW)
 				default:
 					w.settingsGeneralPage(c, contentW)
@@ -197,17 +221,6 @@ func (s *settingsWindow) contentBox(c *ui.Context, contentW float32) {
 
 func (w *widget) settingsGeneralPage(c *ui.Context, cardW float32) {
 	w.settingsAppearanceSection(c, cardW)
-	w.settingsClockSection(c, cardW)
-}
-
-func (w *widget) settingsFacePage(c *ui.Context, cardW float32) {
-	if faceUsesHandFont(w.face) {
-		w.settingsHandwritingSection(c, cardW)
-	}
-	if w.face == faceScript {
-		w.settingsTextColorSection(c, cardW)
-	}
-	w.settingsBackgroundSection(c, cardW)
 }
 
 func (w *widget) settingsAboutPage(c *ui.Context, cardW float32) {

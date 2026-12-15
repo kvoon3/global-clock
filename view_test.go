@@ -865,6 +865,7 @@ func TestTimeFormatToggleOnFlipClock(t *testing.T) {
 	tt.Frame()
 	before := append([]byte(nil), tt.Image().Pix...)
 	panel := newSettingsTester(t, w, now)
+	panel.switchTab("Clock")
 	if err := panel.tt.Click("12-hour"); err != nil {
 		t.Fatalf("clicking 12-hour: %v", err)
 	}
@@ -907,6 +908,7 @@ func TestTimeFormatToggleWorksOnEveryFace(t *testing.T) {
 		tt.Frame()
 		before := append([]byte(nil), tt.Image().Pix...)
 		panel := newSettingsTester(t, w, now)
+		panel.switchTab("Clock")
 		if err := panel.tt.Click("12-hour"); err != nil {
 			t.Errorf("face %d: clicking 12-hour: %v", face, err)
 			continue

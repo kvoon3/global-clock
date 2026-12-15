@@ -174,6 +174,7 @@ func (w *widget) scriptInk(dark bool) ui.Color {
 func (w *widget) openColorPicker() {
 	w.pickerColor = w.scriptInk(w.isDark())
 	w.pickerOpen = true
+	w.settingsTab = settingsTabTextColor
 	w.refreshSettings()
 }
 
@@ -205,6 +206,7 @@ func (w *widget) startEyedropper() {
 				preview.close()
 			}
 			w.pickerOpen = true
+			w.settingsTab = settingsTabTextColor
 			if ok {
 				w.pickerColor = col
 				w.scriptColor = formatScriptColor(col)
