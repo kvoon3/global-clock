@@ -1094,7 +1094,33 @@ func windowOptions(w *widget) mygo.WindowOptions {
 	return opts
 }
 
+// dataDirOverride resolves GLOBAL_CLOCK_DATA_DIR to the absolute directory to
+// use instead of the default user-data directory, creating it, or returns ""
+// when the variable is unset. Parallel instances — for example one dev build
+// per git worktree — then keep separate settings.json, window-state and
+// locale files instead of sharing them with each other and the installed app.
+func dataDirOverride(env string) (string, error) {
+	if env == "" {
+		return "", nil
+	}
+	abs, err := filepath.Abs(env)
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(abs, 0o755); err != nil {
+		return "", err
+	}
+	return abs, nil
+}
+
 func main() {
+	dir, err := dataDirOverride(os.Getenv("GLOBAL_CLOCK_DATA_DIR"))
+	if err != nil {
+		log.Fatalf("GLOBAL_CLOCK_DATA_DIR: %v", err)
+	}
+	if dir != "" {
+		mygo.App.SetPath(mygo.PathUserData, dir)
+	}
 	shot := flag.String("shot", "", "render wall time HH:MM:SS in the chosen place, write a PNG, and exit")
 	utc := flag.String("utc", "", "render RFC3339 instant in the chosen place, write a PNG, and exit")
 	zone := flag.String("zone", "", "place to show: Shanghai, Belgrade, or a place id/name")

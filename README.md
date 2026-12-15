@@ -151,6 +151,13 @@ go test ./...                                     # headless pixel tests + shot 
 go tool mygo vet .
 ```
 
+Set `GLOBAL_CLOCK_DATA_DIR` to a directory to isolate that instance's state:
+`settings.json`, the saved window geometry and the chosen UI language all live
+in mygo's user-data directory, which by default is machine-wide and shared
+with every other build of the app, including the installed one. This is handy
+for running dev builds from two checkouts — for example a git worktree — side
+by side; each instance then keeps its own settings and window position.
+
 `--face` accepts `classic`, `handwritten`, `flip` or `script`; `--dark` selects
 the dark palette for the themeable faces; `--hour12` selects 12-hour time for
 the flip clock or starts the live clock in 12-hour mode. `--zone` accepts any
