@@ -7,12 +7,10 @@ import (
 )
 
 func TestDataDirOverride(t *testing.T) {
-	// Unset: no override, nothing created.
 	if dir, err := dataDirOverride(""); err != nil || dir != "" {
 		t.Fatalf("empty env: dir=%q err=%v", dir, err)
 	}
 
-	// An absolute value is kept as-is and the directory is created.
 	base := t.TempDir()
 	want := filepath.Join(base, "isolated")
 	dir, err := dataDirOverride(want)
@@ -26,7 +24,6 @@ func TestDataDirOverride(t *testing.T) {
 		t.Fatalf("directory %q was not created", want)
 	}
 
-	// A relative value resolves against the working directory.
 	t.Chdir(base)
 	dir, err = dataDirOverride("leaf")
 	if err != nil {

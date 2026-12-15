@@ -23,7 +23,6 @@ func TestPrefsRoundTrip(t *testing.T) {
 	if got.Face != faceClassic || got.Hour12 || got.Theme != "" || !reflect.DeepEqual(got.Pinned, defaultPinnedPlaces()) {
 		t.Fatalf("invalid saved face loaded as %+v, want classic 24h system theme with default pinned places", got)
 	}
-	// Following the system stores no theme override and no legacy dark key.
 	raw, _ := os.ReadFile(path)
 	for _, forbidden := range []string{`"theme"`, `"dark":`} {
 		if containsString(string(raw), forbidden) {
@@ -93,7 +92,6 @@ func TestPrefsDefaultsAndBadData(t *testing.T) {
 
 func TestPrefsLegacyDarkMigration(t *testing.T) {
 	dir := t.TempDir()
-	// 0.2.0's dark:true was an explicit dark override.
 	darkPath := filepath.Join(dir, "legacy-dark.json")
 	if err := os.WriteFile(darkPath, []byte(`{"face": 1, "dark": true}`), 0o644); err != nil {
 		t.Fatal(err)
@@ -101,8 +99,6 @@ func TestPrefsLegacyDarkMigration(t *testing.T) {
 	if got := loadPrefs(darkPath); got.Theme != "dark" || got.Face != faceHandwritten {
 		t.Fatalf("legacy dark=true loaded %+v, want theme dark", got)
 	}
-	// 0.2.0 wrote dark:false even on defaults, so it must not pin light:
-	// the app follows the system instead.
 	lightPath := filepath.Join(dir, "legacy-light.json")
 	if err := os.WriteFile(lightPath, []byte(`{"face": 0, "dark": false}`), 0o644); err != nil {
 		t.Fatal(err)
@@ -110,7 +106,6 @@ func TestPrefsLegacyDarkMigration(t *testing.T) {
 	if got := loadPrefs(lightPath); got.Theme != "" {
 		t.Fatalf("legacy dark=false loaded with override %q, want system-following empty", got.Theme)
 	}
-	// Explicit stored theme wins over the legacy field.
 	bothPath := filepath.Join(dir, "both.json")
 	if err := os.WriteFile(bothPath, []byte(`{"dark": true, "theme": "light"}`), 0o644); err != nil {
 		t.Fatal(err)
@@ -118,7 +113,6 @@ func TestPrefsLegacyDarkMigration(t *testing.T) {
 	if got := loadPrefs(bothPath); got.Theme != "light" {
 		t.Fatalf("theme+legacy dark loaded with %q, want explicit light override", got.Theme)
 	}
-	// Saving a migrated prefs removes the legacy dark key.
 	out := filepath.Join(dir, "migrated.json")
 	if err := savePrefs(out, loadPrefs(darkPath)); err != nil {
 		t.Fatal(err)
@@ -131,8 +125,6 @@ func TestPrefsLegacyDarkMigration(t *testing.T) {
 
 func TestPrefsPinnedPlaces(t *testing.T) {
 	dir := t.TempDir()
-	// An explicit empty pin list is preserved (the user unpinned everything),
-	// unlike an absent key which restores the China/Serbia defaults.
 	emptyPath := filepath.Join(dir, "empty.json")
 	if err := savePrefs(emptyPath, prefs{Face: faceClassic, Pinned: []string{}}); err != nil {
 		t.Fatal(err)
@@ -145,7 +137,6 @@ func TestPrefsPinnedPlaces(t *testing.T) {
 	if got.Pinned == nil || len(got.Pinned) != 0 {
 		t.Fatalf("empty pinned list loaded %#v, want non-nil empty", got.Pinned)
 	}
-	// Invalid and duplicate ids are dropped, canonical order and ids kept.
 	dirty := filepath.Join(dir, "dirty.json")
 	if err := os.WriteFile(dirty, []byte(`{"pinned": ["Tokyo", "atlantis", "tokyo", "new-york"]}`), 0o644); err != nil {
 		t.Fatal(err)

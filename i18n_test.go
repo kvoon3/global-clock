@@ -65,7 +65,7 @@ func TestResolveLang(t *testing.T) {
 
 func TestChineseToolbarAndPlaceMenu(t *testing.T) {
 	var saved []prefs
-	w := &widget{lang: langZH, pinned: defaultPinned, saveLook: func(p prefs) { saved = append(saved, p) }}
+	w := &widget{lang: langZH, pinned: defaultPinned, pinnedPlaces: defaultPinnedPlaces(), saveLook: func(p prefs) { saved = append(saved, p) }}
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 	tt.Frame()
@@ -95,7 +95,6 @@ func TestChineseToolbarAndPlaceMenu(t *testing.T) {
 	if len(saved) != 1 || saved[0].Zone != "shanghai" {
 		t.Fatalf("saved = %+v, want zone shanghai", saved)
 	}
-	// Face menu is localized too.
 	if err := tt.Click("选择表盘"); err != nil {
 		t.Fatalf("opening Chinese face menu: %v", err)
 	}
@@ -108,7 +107,7 @@ func TestChineseToolbarAndPlaceMenu(t *testing.T) {
 }
 
 func TestPlaceDropdownPinnedOrder(t *testing.T) {
-	w := &widget{pinned: defaultPinned}
+	w := &widget{pinned: defaultPinned, pinnedPlaces: defaultPinnedPlaces()}
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 	tt.Frame()
@@ -140,33 +139,32 @@ func TestPlaceDropdownPinnedOrder(t *testing.T) {
 
 func TestUserCanPinAndUnpinPlaces(t *testing.T) {
 	var saved []prefs
-	w := &widget{pinned: defaultPinned, saveLook: func(p prefs) { saved = append(saved, p) }}
+	w := &widget{pinned: defaultPinned, pinnedPlaces: defaultPinnedPlaces(), saveLook: func(p prefs) { saved = append(saved, p) }}
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 	tt.Frame()
 	tt.Move(160, 190)
 	tt.Frame()
 	if !w.isPinned("shanghai") || !w.isPinned("belgrade") || w.isPinned("buenos-aires") {
-		t.Fatalf("default pins = %v, want China and Serbia only", w.pinnedIDs())
+		t.Fatalf("default pins = %v, want China and Serbia only", w.pinnedPlaces)
 	}
 	if err := tt.Click("Choose time zone"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if err := tt.Click("Pin Argentina · Buenos Aires"); err != nil {
-		t.Fatalf("pin Tokyo: %v", err)
+		t.Fatalf("pin Buenos Aires: %v", err)
 	}
 	tt.Frame()
 	if w.zone != 0 {
 		t.Errorf("pin button click changed selected place to %d, want Belgrade (0)", w.zone)
 	}
 	if !w.isPinned("buenos-aires") || !w.isPinned("shanghai") || !w.isPinned("belgrade") {
-		t.Errorf("pins after pinning Tokyo = %v, want defaults plus buenos-aires", w.pinnedIDs())
+		t.Errorf("pins after pinning Buenos Aires = %v, want defaults plus buenos-aires", w.pinnedPlaces)
 	}
 	if len(saved) == 0 || !reflect.DeepEqual(saved[len(saved)-1].Pinned, []string{"shanghai", "belgrade", "buenos-aires"}) {
-		t.Errorf("saved pins = %+v, want defaults + tokyo", saved)
+		t.Errorf("saved pins = %+v, want defaults + buenos-aires", saved)
 	}
-	// The menu stays open and Tokyo moves into the pinned section.
 	buenos, okT := tt.Find("Argentina · Buenos Aires")
 	all, okA := tt.Find("All places")
 	if !okT || !okA || buenos.Y >= all.Y {
@@ -177,7 +175,7 @@ func TestUserCanPinAndUnpinPlaces(t *testing.T) {
 	}
 	tt.Frame()
 	if w.isPinned("shanghai") || !w.isPinned("belgrade") || !w.isPinned("buenos-aires") {
-		t.Errorf("pins after unpinning Shanghai = %v, want belgrade+buenos-aires", w.pinnedIDs())
+		t.Errorf("pins after unpinning Shanghai = %v, want belgrade+buenos-aires", w.pinnedPlaces)
 	}
 	serbia, okS := tt.Find("Serbia · Belgrade")
 	buenos, okT = tt.Find("Argentina · Buenos Aires")
@@ -189,11 +187,11 @@ func TestUserCanPinAndUnpinPlaces(t *testing.T) {
 	}
 	tt.Frame()
 	if err := tt.Click("Unpin Argentina · Buenos Aires"); err != nil {
-		t.Fatalf("unpin Tokyo: %v", err)
+		t.Fatalf("unpin Argentina · Buenos Aires: %v", err)
 	}
 	tt.Frame()
-	if len(w.pinnedIDs()) != 0 {
-		t.Errorf("pins after unpinning all = %v, want empty", w.pinnedIDs())
+	if len(w.pinnedPlaces) != 0 {
+		t.Errorf("pins after unpinning all = %v, want empty", w.pinnedPlaces)
 	}
 	if _, ok := tt.Find("Pinned"); ok {
 		t.Error("Pinned section header still shown with no pinned places")
@@ -205,9 +203,8 @@ func TestUserCanPinAndUnpinPlaces(t *testing.T) {
 	if last.Pinned == nil || len(last.Pinned) != 0 {
 		t.Errorf("saved empty pins = %#v, want non-nil empty list", last.Pinned)
 	}
-	// Pin Tokyo again and select it by clicking the row.
 	if err := tt.Click("Pin Argentina · Buenos Aires"); err != nil {
-		t.Fatalf("re-pin Tokyo: %v", err)
+		t.Fatalf("re-pin Buenos Aires: %v", err)
 	}
 	tt.Frame()
 	if err := tt.Click("Argentina · Buenos Aires"); err != nil {
@@ -215,7 +212,6 @@ func TestUserCanPinAndUnpinPlaces(t *testing.T) {
 	}
 	tt.Frame()
 	if w.zone != 2 {
-		// FindPlace is authoritative if the list order changes.
 		if idx, ok := clock.FindPlace("buenos-aires"); !ok || w.zone != idx {
 			t.Errorf("selected zone = %d, want Buenos Aires index", w.zone)
 		}

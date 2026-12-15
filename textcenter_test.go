@@ -55,7 +55,6 @@ func TestDrawCenteredSpanOpticalCenter(t *testing.T) {
 			continue
 		}
 		center := float64(top+bottom) / 2
-		// Pixel centers sit at .5; canvas vertical center is 59.5.
 		target := 59.5
 		if diff := center - target; diff < -tc.tol || diff > tc.tol {
 			t.Errorf("%s: ink center %.1f, target %.1f (diff %+.1fpx, tol %.1f)", tc.name, center, target, diff, tc.tol)

@@ -54,7 +54,6 @@ func TestTrayMenuActionsAndLabels(t *testing.T) {
 		t.Error("pin callback was not called")
 	}
 
-	// Chinese labels.
 	w2 := &widget{pinned: true, lang: langZH}
 	tr2 := &trayController{w: w2, actions: trayActions{}}
 	items2 := tr2.buildMenu().Items()

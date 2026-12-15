@@ -11,21 +11,15 @@ import (
 
 const settingsFile = "settings.json"
 
-// prefs is the stored state. Theme is the appearance override: "" follows
-// the system appearance, "light" or "dark" pins that literal appearance.
-// The system state is never stored, so returning to the system default
-// removes the override rather than writing a value that happens to match it.
 type prefs struct {
 	Face     int      `json:"face"`
 	Theme    string   `json:"theme,omitempty"`
 	Hour12   bool     `json:"hour12"`
 	Zone     string   `json:"zone,omitempty"`
 	Pinned   []string `json:"pinned"`
-	Language string   `json:"language,omitempty"` // "", "en" or "zh-Hans"; empty follows the system
+	Language string   `json:"language,omitempty"`
 }
 
-// storedPrefs reads the file, including the legacy "dark" boolean written by
-// 0.2.0. New saves write only theme (or omit it when following the system).
 type storedPrefs struct {
 	Face     int      `json:"face"`
 	Dark     *bool    `json:"dark,omitempty"`
@@ -40,8 +34,6 @@ func defaultPrefs() prefs {
 	return prefs{Pinned: defaultPinnedPlaces()}
 }
 
-// normalizeTheme accepts "", "light" or "dark" (case-insensitively); anything
-// else means no override, following the system.
 func normalizeTheme(s string) string {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "light":
@@ -53,8 +45,6 @@ func normalizeTheme(s string) string {
 	}
 }
 
-// normalizeLanguage accepts "", "en" or "zh-Hans" (with common aliases);
-// anything else follows the system language.
 func normalizeLanguage(s string) string {
 	low := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(s), "_", "-"))
 	switch {
@@ -69,9 +59,6 @@ func normalizeLanguage(s string) string {
 	}
 }
 
-// normalizePinned keeps known place ids in order without duplicates. A nil
-// list selects the default pins (China Shanghai, Serbia Belgrade); an empty
-// non-nil list keeps every place unpinned.
 func normalizePinned(ids []string) []string {
 	if ids == nil {
 		return defaultPinnedPlaces()

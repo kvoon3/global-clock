@@ -102,9 +102,6 @@ func TestPlaces(t *testing.T) {
 	if Places[0].Zone != Belgrade || Places[1].Zone != Shanghai {
 		t.Error("Belgrade/Shanghai variables do not match Places[0..1]")
 	}
-	if Shenzhen != Shanghai {
-		t.Error("Shenzhen alias should share Shanghai's Asia/Shanghai zone")
-	}
 	seen := map[string]bool{}
 	zones := map[string]bool{}
 	for _, p := range Places {

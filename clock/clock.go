@@ -86,9 +86,6 @@ var Belgrade = Places[0].Zone
 // Huizhou).
 var Shanghai = Places[1].Zone
 
-// Shenzhen is kept as an alias for Shanghai for backward compatibility.
-var Shenzhen = Shanghai
-
 // PinnedPlaceOrder is the display order of the pinned top places: China
 // Shanghai first, then Serbia Belgrade.
 var PinnedPlaceOrder = []string{"shanghai", "belgrade"}

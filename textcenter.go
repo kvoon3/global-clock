@@ -19,8 +19,6 @@ import (
 //     Latin capitals/digits and CJK glyphs to within about half a pixel.
 const opticalBaselineRatio = 0.36
 
-// centeredUI returns a single-line ui.Text whose glyphs are visually centered
-// in their line box for flex/button layouts.
 func centeredUI(c *ui.Context, text string, size float32, weight int, color ui.Color) ui.Element {
 	el := ui.Text(c, text).FontSize(size).TextColor(color).SingleLine()
 	if weight != 0 {
@@ -52,14 +50,10 @@ func shapedSpan(span ui.Span) *ui.TextLayout {
 	return layout
 }
 
-// centeredSpanSize returns the shaped size of a single-line span, sharing the
-// same layout that drawCenteredSpan paints.
 func centeredSpanSize(span ui.Span) (w, h float32) {
 	return shapedSpan(span).Size()
 }
 
-// drawCenteredSpan paints a single-line span centered on (cx, cy) using its
-// optical baseline.
 func drawCenteredSpan(p *ui.Painter, cx, cy float32, span ui.Span) (w, h float32) {
 	layout := shapedSpan(span)
 	w, h = layout.Size()

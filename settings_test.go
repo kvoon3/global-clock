@@ -49,8 +49,6 @@ func TestSettingsWindowControls(t *testing.T) {
 		}
 		tt.Frame()
 	}
-	// Theme is a tri-state choice in the separate settings panel: System,
-	// Light, Dark. Each selection writes the matching override or clears it.
 	click("Dark")
 	if w.theme != "dark" || !w.isDark() {
 		t.Errorf("after Dark: theme=%q isDark=%v", w.theme, w.isDark())
@@ -70,7 +68,6 @@ func TestSettingsWindowControls(t *testing.T) {
 		t.Errorf("System should clear the theme override, saved=%+v", saved[len(saved)-1])
 	}
 
-	// Time format for the flip clock.
 	click("12-hour")
 	if !w.hour12 || !saved[len(saved)-1].Hour12 {
 		t.Errorf("12-hour did not set hour12")
@@ -79,7 +76,6 @@ func TestSettingsWindowControls(t *testing.T) {
 	if w.hour12 {
 		t.Error("24-hour did not clear hour12")
 	}
-	// Always on top switch.
 	click("Always on top: On")
 	if w.pinned {
 		t.Error("switch did not unpin")
@@ -94,7 +90,6 @@ func TestSettingsWindowControls(t *testing.T) {
 	if len(pinCalls) < 2 {
 		t.Errorf("pin callback calls = %v, want at least two", pinCalls)
 	}
-	// Check for Updates opens the update flow.
 	click("Check for Updates")
 	if updateCalls != 1 {
 		t.Errorf("update callback calls = %d, want 1", updateCalls)
@@ -184,12 +179,10 @@ func TestSettingsLanguageAndStartup(t *testing.T) {
 	if _, ok := tt.Find("打开发布页"); !ok {
 		t.Error("Chinese Open Releases button not found")
 	}
-	// System language returns to the system-resolved language (English here).
 	click("跟随系统语言")
 	if w.lang != langEN || w.langPref != "" || saved[len(saved)-1].Language != "" {
 		t.Errorf("System language choice: lang=%q pref=%q saved=%+v", w.lang, w.langPref, saved[len(saved)-1])
 	}
-	// Start with Windows toggle calls the OS login-item setter and reflects state.
 	click("Start with Windows: Off")
 	if !w.startAtLogin || !loginOn || len(loginCalls) != 1 || !loginCalls[0] {
 		t.Errorf("startup toggle on: startAtLogin=%v loginOn=%v calls=%v", w.startAtLogin, loginOn, loginCalls)
@@ -201,7 +194,6 @@ func TestSettingsLanguageAndStartup(t *testing.T) {
 	if w.startAtLogin || loginOn || len(loginCalls) != 2 || loginCalls[1] {
 		t.Errorf("startup toggle off: startAtLogin=%v loginOn=%v calls=%v", w.startAtLogin, loginOn, loginCalls)
 	}
-	// A failure from the OS keeps the old state and shows the hint.
 	loginFail = true
 	click("Start with Windows: Off")
 	if w.startAtLogin || !w.loginErr {

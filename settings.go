@@ -11,8 +11,9 @@ const (
 	settingsPadX       = 24
 	settingsPadY       = 18
 	settingsContentW   = settingsW - 2*settingsPadX
-	settingsCardW      = settingsContentW - 12 // leave room for the scroll bar
+	settingsCardW      = settingsContentW - scrollbarPad
 	settingsCardInnerW = settingsCardW - 32
+	scrollbarPad       = 12
 )
 
 func currentAppVersion() string {

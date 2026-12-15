@@ -155,12 +155,12 @@ func TestFlipSingleFlipSmoothFrames(t *testing.T) {
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 	tt.Frame()
 	before := append([]byte(nil), tt.Image().Pix...)
-	tt.Advance(time.Second) // minute rolls to 14:09, flip starts
+	tt.Advance(time.Second)
 	if !w.flipAnimating {
 		t.Fatal("flip animation did not start on minute rollover")
 	}
 	prev := append([]byte(nil), tt.Image().Pix...)
-	const ticks = 32 // 32 * 16ms = 512ms, past the 480ms animation
+	const ticks = 32
 	distinct, identical, active := 0, 0, 0
 	for i := 0; i < ticks; i++ {
 		tt.Advance(16 * time.Millisecond)
@@ -211,7 +211,8 @@ func TestFlipRapidStressNoDroppedFrames(t *testing.T) {
 	}
 	zones := []int{idx("shanghai"), idx("kathmandu"), idx("mumbai"), idx("belgrade")}
 	const tick = 16 * time.Millisecond
-	const totalTicks = 240 // 60 rapid target changes, one every 4 frames (~64ms)
+	const totalTicks = 240
+
 	prev := append([]byte(nil), tt.Image().Pix...)
 	durations := make([]time.Duration, 0, totalTicks)
 	switches, activeFrames, movedActive, stalled := 0, 0, 0, 0
@@ -244,7 +245,6 @@ func TestFlipRapidStressNoDroppedFrames(t *testing.T) {
 	if stalled > 2 {
 		t.Errorf("stalled frames during rapid flips = %d/%d active frames (moved=%d)", stalled, activeFrames, movedActive)
 	}
-	// Measure the frame work against a 60fps budget.
 	var totalDur time.Duration
 	for _, d := range durations {
 		totalDur += d
@@ -264,8 +264,6 @@ func TestFlipRapidStressNoDroppedFrames(t *testing.T) {
 	if p95 > 25*time.Millisecond {
 		t.Errorf("p95 frame render %v exceeds 25ms; frames would drop", p95)
 	}
-	// Stop switching and let the final flip settle; it must match a fresh
-	// render with no leftover animation state.
 	for i := 0; i < 40; i++ {
 		tt.Advance(tick)
 		tt.Frame()
@@ -296,7 +294,7 @@ func TestFaceTransitionAnimatesAndSettles(t *testing.T) {
 		{faceScript, faceClassic, "Handwritten text", "Classic face"},
 	}
 	now := time.Date(2026, 6, 15, 16, 42, 0, 0, clock.Belgrade)
-	top := toolbarHeight + 30 // below the toolbar's drop shadow
+	top := toolbarHeight + 30
 	faceRegion := func(img interface {
 		At(int, int) color.Color
 	}) []byte {
@@ -386,9 +384,6 @@ func TestPlaceTransitionRapidRetargetStress(t *testing.T) {
 				moved++
 				sameRun = 0
 			} else {
-				// A retargeted transition starts from the currently
-				// interpolated hands so retarget frames can match the
-				// previous frame; it must not freeze for long.
 				sameRun++
 				if sameRun > maxSameRun {
 					maxSameRun = sameRun
@@ -404,9 +399,11 @@ func TestPlaceTransitionRapidRetargetStress(t *testing.T) {
 	if active < totalTicks-2 {
 		t.Errorf("active place-transition frames = %d/%d; transitions ended early", active, totalTicks)
 	}
-	// Retarget frames start from the current interpolated hands, so a frame
-	// at a switch can match the previous one; the rest must keep moving.
-	if moved < active*4/5 {
+	// A retarget starts from the currently interpolated hands, so a frame at a
+	// switch may match the previous one. Allow two identical frames per switch.
+	switchCount := totalTicks / 10
+	sameAllowed := 2 * switchCount
+	if moved < active-sameAllowed {
 		t.Errorf("moving frames = %d/%d active; hand transition stalled", moved, active)
 	}
 	if maxSameRun > 2 {
@@ -451,7 +448,6 @@ func TestAllFacesRenderAtExtremeSizes(t *testing.T) {
 				}
 				wantOpaque := 100
 				if face == faceScript {
-					// Text-only face: glyph strokes are thin, most of the face is transparent.
 					wantOpaque = 20
 				}
 				if opaque < wantOpaque {
@@ -505,7 +501,6 @@ func TestScriptFaceTextOnlyAndTheme(t *testing.T) {
 	if bytes.Equal(light.Pix, darkImg.Pix) {
 		t.Error("script face dark and light themes render identically")
 	}
-	// Text-only: transparent corners and no second-hand/dial pixels.
 	for _, pt := range [][2]int{{4, toolbarHeight + 4}, {testSize - 5, testSize - 5}, {testSize / 2, toolbarHeight + 8}} {
 		if a := pixelAt(light, pt[0], pt[1]).A; a != 0 {
 			t.Errorf("script face pixel %v alpha = %d, want transparent background", pt, a)
@@ -535,7 +530,6 @@ func TestScriptFaceTextOnlyAndTheme(t *testing.T) {
 	if redPixels != 0 {
 		t.Errorf("script face has %d red pixels, want only HH:mm text", redPixels)
 	}
-	// The ink is horizontally and vertically centered in the face area.
 	minX, maxX, minY, maxY := testSize, -1, testSize, -1
 	for y := toolbarHeight; y < testSize; y++ {
 		for x := 0; x < testSize; x++ {
@@ -554,8 +548,6 @@ func TestScriptFaceTextOnlyAndTheme(t *testing.T) {
 	if diff := cy - wantCY; diff < -8 || diff > 8 {
 		t.Errorf("script text center y = %.1f, want near %.1f (whole-window center)", cy, wantCY)
 	}
-	// The text should fill most of the width, leaving little blank area and
-	// sitting close enough to the toolbar.
 	minWidth := testSize * 78 / 100
 	if maxX-minX < minWidth {
 		t.Errorf("script text width = %d px, want a large text filling the window (>= %d)", maxX-minX, minWidth)
