@@ -129,6 +129,26 @@ Start-with-Windows Run entry on uninstall. The executable, installer and
 uninstaller carry product name, publisher, copyright and version metadata from
 `mygo.json`.
 
+### macOS distribution
+
+On macOS, `go tool mygo build -platform darwin/arm64` produces the
+`Global Clock.app` bundle, `global-clock-<version>-arm64.dmg`, the signed
+update archive `global-clock-<version>-darwin-arm64.tar.gz`, `install.sh`,
+`update-darwin-arm64.json`, and `SHA256SUMS` in `build/darwin-arm64`.
+
+Pushing a `v<version>` tag runs `.github/workflows/release.yml` on a macOS
+runner (signing and disk images need macOS). The workflow checks the tag
+against `mygo.json`'s version, builds the package, and uploads the assets to
+the draft release `v<version>`. Windows assets are built locally with
+`-upload` into the same draft, and mygo merges the `SHA256SUMS` lines of one
+release. Publish the draft when every platform is there.
+
+Until a Developer ID certificate exists, builds are ad hoc signed. Gatekeeper
+blocks direct downloads of ad-hoc-signed apps, but copies installed with
+`install.sh` open without the Gatekeeper prompt because `curl` sets no
+quarantine. For public distribution, configure `macos.signingIdentity` (and
+`macos.notarize`) in `mygo.json`.
+
 The project is released under the [MIT License](LICENSE).
 
 ### Code signing
@@ -174,8 +194,10 @@ Updates are served from GitHub releases of `kvoon3/global-clock` (configured in
 
 1. Bump `version` in `mygo.json` and `appVersion` in `main.go` (a test keeps
    them equal), and add the matching `## <version>` section to `CHANGELOG.md`.
-2. Build each platform with the signing key, adding `-upload` to create/upload
-   the release assets (requires GitHub CLI auth or `GH_TOKEN`):
+2. Push the `v<version>` tag. CI builds the macOS assets on a macOS runner
+   and uploads them to the draft release. Build the Windows assets locally
+   with the signing key and `-upload` to add them to the same release
+   (requires GitHub CLI auth or `GH_TOKEN`):
 
    ```sh
    MYGO_UPDATER_PRIVATE_KEY="$(cat .../mygo-update.key)" \
