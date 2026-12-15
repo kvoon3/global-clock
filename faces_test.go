@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image"
 	"image/color"
+	"math"
 	"testing"
 	"time"
 
@@ -669,10 +670,10 @@ func TestScriptTimeText(t *testing.T) {
 		{"en 12h midnight", at(0, 5), true, langEN, "12:05 AM"},
 		{"en 12h morning", at(9, 5), true, langEN, "9:05 AM"},
 		{"en 12h noon", at(12, 0), true, langEN, "12:00 PM"},
-		{"zh 12h afternoon", at(16, 42), true, langZH, "下午4:42"},
-		{"zh 12h midnight", at(0, 5), true, langZH, "上午12:05"},
-		{"zh 12h morning", at(9, 5), true, langZH, "上午9:05"},
-		{"zh 12h noon", at(12, 0), true, langZH, "下午12:00"},
+		{"zh 12h afternoon", at(16, 42), true, langZH, "4:42"},
+		{"zh 12h midnight", at(0, 5), true, langZH, "12:05"},
+		{"zh 12h morning", at(9, 5), true, langZH, "9:05"},
+		{"zh 12h noon", at(12, 0), true, langZH, "12:00"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -817,5 +818,291 @@ func TestFaceByName(t *testing.T) {
 	}
 	if _, ok := faceByName("binary"); ok {
 		t.Error("faceByName(binary) succeeded, want false")
+	}
+}
+
+func faceRadiusAt(size int) float32 {
+	inset := faceInsetFor(float32(size))
+	return (float32(size)-inset)/2 - faceMargin
+}
+
+func facePoint(size int, radius, angle float64) (float64, float64) {
+	inset := float64(faceInsetFor(float32(size)))
+	cx := float64(size) / 2
+	cy := (float64(size) + inset) / 2
+	return cx + math.Sin(angle)*radius, cy - math.Cos(angle)*radius
+}
+
+func opaqueFaceBounds(img image.Image) (minX, minY, maxX, maxY int) {
+	b := img.Bounds()
+	minX, minY, maxX, maxY = b.Max.X, b.Max.Y, -1, -1
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			if pixelAt(img, x, y).A > 200 {
+				minX = min(minX, x)
+				minY = min(minY, y)
+				maxX = max(maxX, x)
+				maxY = max(maxY, y)
+			}
+		}
+	}
+	return
+}
+
+func countDarkInkNear(img image.Image, x, y float64, half int) int {
+	cx, cy := int(math.Round(x)), int(math.Round(y))
+	b := img.Bounds()
+	n := 0
+	for yy := cy - half; yy <= cy+half; yy++ {
+		for xx := cx - half; xx <= cx+half; xx++ {
+			if xx < b.Min.X || yy < b.Min.Y || xx >= b.Max.X || yy >= b.Max.Y {
+				continue
+			}
+			c := pixelAt(img, xx, yy)
+			if c.A > 200 && c.R < 190 && c.G < 190 && c.B < 190 {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func countDarkInk(img image.Image) int {
+	b := img.Bounds()
+	n := 0
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			if isDark(pixelAt(img, x, y)) {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func TestFaceInsetAndLayoutContinuity(t *testing.T) {
+	if got := faceInsetFor(minSide); got != 0 {
+		t.Errorf("faceInsetFor(%d) = %v, want 0", minSide, got)
+	}
+	if got := faceInsetFor(minSide - 10); got != 0 {
+		t.Errorf("faceInsetFor(%d) = %v, want 0", minSide-10, got)
+	}
+	if got := faceInsetFor(fullToolbarMin); got != toolbarHeight {
+		t.Errorf("faceInsetFor(%d) = %v, want %d", fullToolbarMin, got, toolbarHeight)
+	}
+	if got := faceInsetFor(fullToolbarMin + 60); got != toolbarHeight {
+		t.Errorf("faceInsetFor(%d) = %v, want %d", fullToolbarMin+60, got, toolbarHeight)
+	}
+	wantMid := toolbarHeight * (float32(195) - minSide) / (fullToolbarMin - minSide)
+	if got := faceInsetFor(195); math.Abs(float64(got-wantMid)) > 0.001 {
+		t.Errorf("faceInsetFor(195) = %v, want linear %v", got, wantMid)
+	}
+	prev := faceInsetFor(minSide - 0.5)
+	for s := float32(minSide); s <= fullToolbarMin+0.5; s += 0.5 {
+		v := faceInsetFor(s)
+		if math.Abs(float64(v-prev)) > 0.25 {
+			t.Errorf("faceInsetFor stepped from %.3f to %.3f at size %.1f", prev, v, s)
+		}
+		prev = v
+	}
+
+	now := time.Date(2026, 6, 15, 10, 8, 42, 0, clock.Belgrade)
+	type faceBox struct {
+		w, h   float32
+		cx, cy float64
+	}
+	var prevBox faceBox
+	for i, size := range []int{250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270} {
+		tt := renderFaceMode(t, faceClassic, false, true, size, now)
+		minX, minY, maxX, maxY := opaqueFaceBounds(tt.Image())
+		if maxX < minX || maxY < minY {
+			t.Fatalf("size %d classic face rendered no opaque pixels", size)
+		}
+		box := faceBox{
+			w:  float32(maxX - minX + 1),
+			h:  float32(maxY - minY + 1),
+			cx: float64(minX+maxX) / 2,
+			cy: float64(minY+maxY) / 2,
+		}
+		if i > 0 {
+			dw := math.Abs(float64(box.w - prevBox.w))
+			dh := math.Abs(float64(box.h - prevBox.h))
+			dcx := math.Abs(box.cx - prevBox.cx)
+			dcy := math.Abs(box.cy - prevBox.cy)
+			if dw > 3 || dh > 3 || dcx > 3 || dcy > 3 {
+				t.Errorf("classic face box jumped at size %d -> %d: dw=%.1f dh=%.1f dcx=%.1f dcy=%.1f, want <= 3 px per step", size-1, size, dw, dh, dcx, dcy)
+			}
+		}
+		prevBox = box
+	}
+}
+
+func TestClassicSmallSizeDetail(t *testing.T) {
+	now := time.Date(2026, 6, 15, 7, 23, 37, 0, clock.Belgrade)
+	const small = minSide
+	img12 := renderFaceMode(t, faceClassic, false, true, small, now).Image()
+	img24 := renderFaceMode(t, faceClassic, false, false, small, now).Image()
+	faceR := faceRadiusAt(small)
+	u := faceR / 130
+	if faceMinorTickFade(faceR) > 0.01 {
+		t.Fatalf("minor tick fade at %d px = %.3f, want faded out", small, faceMinorTickFade(faceR))
+	}
+
+	majorOuter := float64(faceR - tickOuterInset*u)
+	majorLength := math.Max(float64(majorTickLength*u), 3)
+	px, py := facePoint(small, majorOuter-majorLength/2, math.Pi/2)
+	if n := countDarkInkNear(img12, px, py, 2); n == 0 {
+		t.Errorf("%d px classic major tick at 3 o'clock has no ink", small)
+	}
+	minorRadius := majorOuter - 1.5
+	px, py = facePoint(small, minorRadius, math.Pi/30)
+	if n := countDarkInkNear(img12, px, py, 2); n != 0 {
+		t.Errorf("%d px classic minor tick still visible (%d ink pixels)", small, n)
+	}
+	for _, label := range []int{3, 6, 9, 12} {
+		px, py = facePoint(small, float64(faceR*numeralRadiusFraction), float64(label)*math.Pi/6)
+		if n := countDarkInkNear(img12, px, py, 4); n == 0 {
+			t.Errorf("%d px classic 12h numeral %d has no ink", small, label)
+		}
+	}
+	for _, label := range []int{6, 12, 18, 24} {
+		px, py = facePoint(small, float64(faceR*0.74), float64(label)*math.Pi/12)
+		if n := countDarkInkNear(img24, px, py, 4); n == 0 {
+			t.Errorf("%d px classic 24h numeral %d has no ink", small, label)
+		}
+	}
+	px, py = facePoint(small, float64(faceR*0.74), math.Pi/12)
+	if n := countDarkInkNear(img24, px, py, 4); n != 0 {
+		t.Errorf("%d px classic 24h numeral 1 still visible (%d ink pixels)", small, n)
+	}
+
+	big24 := renderFaceMode(t, faceClassic, false, false, testSize, now).Image()
+	bigR := faceRadiusAt(testSize)
+	px, py = facePoint(testSize, float64(bigR*0.74), math.Pi/12)
+	if n := countDarkInkNear(big24, px, py, 7); n == 0 {
+		t.Errorf("%d px classic 24h numeral 1 has no ink", testSize)
+	}
+	bigMinorRadius := float64(bigR-tickOuterInset) - 3
+	px, py = facePoint(testSize, bigMinorRadius, math.Pi/30)
+	if n := countDarkInkNear(big24, px, py, 2); n == 0 {
+		t.Errorf("%d px classic minor tick at 6 degrees has no ink", testSize)
+	}
+
+	for _, size := range []int{small, 200, 220, 240} {
+		for _, hour12 := range []bool{true, false} {
+			img := renderFaceMode(t, faceClassic, false, hour12, size, now).Image()
+			if n := countDarkInk(img); n < 150 {
+				t.Errorf("classic size %d hour12=%v has %d dark ink pixels, want visible face", size, hour12, n)
+			}
+		}
+	}
+}
+
+func TestHandwrittenSmallSizeDetail(t *testing.T) {
+	now := time.Date(2026, 6, 15, 7, 23, 37, 0, clock.Belgrade)
+	const small = minSide
+	img12 := renderFaceMode(t, faceHandwritten, false, true, small, now).Image()
+	img24 := renderFaceMode(t, faceHandwritten, false, false, small, now).Image()
+	faceR := faceRadiusAt(small)
+	u := faceR / 130
+	if faceMinorTickFade(faceR) > 0.01 {
+		t.Fatalf("minor tick fade at %d px = %.3f, want faded out", small, faceMinorTickFade(faceR))
+	}
+
+	tickOuter := faceR - (tickOuterInset+1)*u
+	majorAngle := math.Pi/2 + 0.008*math.Sin(15*1.7)
+	majorLength := math.Max(float64((majorTickLength+0.5)*u), 3)
+	px, py := facePoint(small, float64(tickOuter)-majorLength/2, majorAngle)
+	if n := countDarkInkNear(img12, px, py, 2); n == 0 {
+		t.Errorf("%d px handwritten major tick at 3 o'clock has no ink", small)
+	}
+	minorAngle := math.Pi/30 + 0.008*math.Sin(1*1.7)
+	px, py = facePoint(small, float64(tickOuter)-1.5, minorAngle)
+	if n := countDarkInkNear(img12, px, py, 2); n != 0 {
+		t.Errorf("%d px handwritten minor tick still visible (%d ink pixels)", small, n)
+	}
+	for _, label := range []int{3, 6, 9, 12} {
+		px, py = facePoint(small, float64(faceR*0.72), float64(label)*math.Pi/6)
+		if n := countDarkInkNear(img12, px, py, 4); n == 0 {
+			t.Errorf("%d px handwritten 12h numeral %d has no ink", small, label)
+		}
+	}
+	for _, label := range []int{6, 12, 18, 24} {
+		px, py = facePoint(small, float64(faceR*0.74), float64(label)*math.Pi/12)
+		if n := countDarkInkNear(img24, px, py, 4); n == 0 {
+			t.Errorf("%d px handwritten 24h numeral %d has no ink", small, label)
+		}
+	}
+	px, py = facePoint(small, float64(faceR*0.74), math.Pi/12)
+	if n := countDarkInkNear(img24, px, py, 4); n != 0 {
+		t.Errorf("%d px handwritten 24h numeral 1 still visible (%d ink pixels)", small, n)
+	}
+
+	big24 := renderFaceMode(t, faceHandwritten, false, false, testSize, now).Image()
+	bigR := faceRadiusAt(testSize)
+	px, py = facePoint(testSize, float64(bigR*0.74), math.Pi/12)
+	if n := countDarkInkNear(big24, px, py, 7); n == 0 {
+		t.Errorf("%d px handwritten 24h numeral 1 has no ink", testSize)
+	}
+	bigMinorAngle := math.Pi/30 + 0.008*math.Sin(1*1.7)
+	px, py = facePoint(testSize, float64(bigR-(tickOuterInset+1))-3, bigMinorAngle)
+	if n := countDarkInkNear(big24, px, py, 2); n == 0 {
+		t.Errorf("%d px handwritten minor tick at 6 degrees has no ink", testSize)
+	}
+
+	for _, size := range []int{small, 200, 220, 240} {
+		for _, hour12 := range []bool{true, false} {
+			img := renderFaceMode(t, faceHandwritten, false, hour12, size, now).Image()
+			if n := countDarkInk(img); n < 150 {
+				t.Errorf("handwritten size %d hour12=%v has %d dark ink pixels, want visible face", size, hour12, n)
+			}
+		}
+	}
+}
+
+func TestFlipDateFontDoesNotScale(t *testing.T) {
+	now := time.Date(2026, 6, 15, 16, 42, 0, 0, clock.Belgrade)
+	var refSize, refSpacing, refHeight float32
+	var refWeight int
+	for i, size := range []int{320, 480, 640} {
+		inset := faceInsetFor(float32(size))
+		r := ui.Rect{X: 0, Y: inset, W: float32(size), H: float32(size) - inset}
+		for _, lang := range []Lang{langEN, langZH} {
+			for _, hour12 := range []bool{false, true} {
+				badge, span := flipBadgeLayout(r, now, hour12, lang, flipPalette(false))
+				if span.Size <= 10.5 {
+					t.Errorf("size %d lang %s hour12=%v date badge size %.2f, want larger than 10.5", size, lang, hour12, span.Size)
+				}
+				if span.Size != flipDateFontSize || span.LetterSpacing != flipDateSpacing || span.Weight != 600 {
+					t.Errorf("size %d lang %s hour12=%v span size=%.2f spacing=%.2f weight=%d, want %.1f/%.1f/600", size, lang, hour12, span.Size, span.LetterSpacing, span.Weight, float32(flipDateFontSize), float32(flipDateSpacing))
+				}
+				dw, _ := centeredSpanSize(span)
+				if math.Abs(float64(badge.W-(dw+18))) > 0.01 {
+					t.Errorf("size %d lang %s hour12=%v badge width %.2f, want text width %.2f + 18", size, lang, hour12, badge.W, dw)
+				}
+				if i == 0 && lang == langEN && !hour12 {
+					refSize, refSpacing, refHeight, refWeight = span.Size, span.LetterSpacing, badge.H, span.Weight
+				}
+				if span.Size != refSize || span.LetterSpacing != refSpacing || badge.H != refHeight || span.Weight != refWeight {
+					t.Errorf("size %d lang %s hour12=%v typography size=%.2f spacing=%.2f height=%.2f weight=%d, want constant %.2f/%.2f/%.2f/%d", size, lang, hour12, span.Size, span.LetterSpacing, badge.H, span.Weight, refSize, refSpacing, refHeight, refWeight)
+				}
+				if badge.Y < r.Y || badge.Y+badge.H > r.Y+r.H {
+					t.Errorf("size %d lang %s hour12=%v badge y %.1f..%.1f, want inside face %.1f..%.1f", size, lang, hour12, badge.Y, badge.Y+badge.H, r.Y, r.Y+r.H)
+				}
+			}
+		}
+	}
+	const small = minSide
+	for _, lang := range []Lang{langEN, langZH} {
+		for _, hour12 := range []bool{false, true} {
+			badge, _ := flipBadgeLayout(ui.Rect{W: small, H: small}, now, hour12, lang, flipPalette(false))
+			if badge.X < 0 || badge.X+badge.W > small {
+				t.Errorf("%d px lang %s hour12=%v date badge spans x %.1f..%.1f width %.1f, want inside 0..%d", small, lang, hour12, badge.X, badge.X+badge.W, badge.W, small)
+			}
+		}
+	}
+	zhBadge, _ := flipBadgeLayout(ui.Rect{W: small, H: small}, now, true, langZH, flipPalette(false))
+	if zhBadge.W > small*0.90 {
+		t.Errorf("%d px Chinese 12h date badge width %.1f, want within content width %.1f", small, zhBadge.W, small*0.90)
 	}
 }

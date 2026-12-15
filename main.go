@@ -40,6 +40,7 @@ type widget struct {
 	dragMax         int
 	workLimit       func() int
 	resize          func(int)
+	resizeCentered  func(int)
 	closeWin        func()
 	pin             func(bool)
 	saveLook        func(prefs)
@@ -391,6 +392,16 @@ type toolbarMetrics struct {
 	segPadY float32
 }
 
+func faceInsetFor(size float32) float32 {
+	if size <= minSide {
+		return 0
+	}
+	if size >= fullToolbarMin {
+		return toolbarHeight
+	}
+	return toolbarHeight * (size - minSide) / (fullToolbarMin - minSide)
+}
+
 func compactToolbar(size float32) bool {
 	return size < fullToolbarMin
 }
@@ -437,6 +448,10 @@ func resizedSide(start int, dx, dy float32) int {
 		delta = dy
 	}
 	return min(max(start+int(math.Round(float64(delta))), minSide), maxSide)
+}
+
+func centeredResizeLeft(oldX, oldW, newW int) int {
+	return oldX - (newW-oldW)/2
 }
 
 func (w *widget) inResizeZone(x, y float32) bool {
@@ -514,7 +529,9 @@ func (w *widget) handlePointer(ev ui.InputEvent) bool {
 		}
 		w.windowSize = target
 		w.dragSide = target
-		if w.resize != nil {
+		if w.resizeCentered != nil {
+			w.resizeCentered(target)
+		} else if w.resize != nil {
 			w.resize(target)
 		}
 		return true
@@ -604,36 +621,27 @@ func (w *widget) view(c *ui.Context) {
 	}
 	shown := root.Hovered() || w.dragging || w.interacting || w.menu != dropdownNone
 
-	compact := compactToolbar(float32(wSize))
-	if !compact {
-		w.toolbar(c, shown, trans, false)
-	}
-
 	dark := w.isDark()
 	handFamily := w.handFontFamily()
-	topInset := float32(toolbarHeight)
-	if compact {
-		topInset = 0
-	}
+	inset := faceInsetFor(float32(wSize))
 	ui.Box(c).Grow(1).Draw(func(p *ui.Painter, r ui.Rect) {
+		fr := ui.Rect{X: r.X, Y: r.Y + inset, W: r.W, H: r.H - inset}
 		if faceSwitching && w.switchFrom != w.face {
-			p.Clip(r, 0, func() {
-				h := r.H
+			p.Clip(fr, 0, func() {
+				h := fr.H
 				p.Transform(ui.Translation(0, -faceSwitch*h), 0, 0, func() {
-					drawFace(p, r, w.switchFrom, dark, w.hour12, now, hands, faceAnim{}, w.lang, trans, handFamily, topInset)
+					drawFace(p, fr, w.switchFrom, dark, w.hour12, now, hands, faceAnim{}, w.lang, trans, handFamily, inset)
 				})
 				p.Transform(ui.Translation(0, (1-faceSwitch)*h), 0, 0, func() {
-					drawFace(p, r, w.face, dark, w.hour12, now, hands, anim, w.lang, trans, handFamily, topInset)
+					drawFace(p, fr, w.face, dark, w.hour12, now, hands, anim, w.lang, trans, handFamily, inset)
 				})
 			})
 			return
 		}
-		drawFace(p, r, w.face, dark, w.hour12, now, hands, anim, w.lang, trans, handFamily, topInset)
+		drawFace(p, fr, w.face, dark, w.hour12, now, hands, anim, w.lang, trans, handFamily, inset)
 	})
 	w.updateNotice(c)
-	if compact {
-		w.toolbar(c, shown, trans, true)
-	}
+	w.toolbar(c, shown, trans)
 	if shown {
 		w.resizeHandle(c, w.dragging)
 	}
@@ -691,18 +699,14 @@ func (w *widget) faceAnimation(animNow, now time.Time) faceAnim {
 	return faceAnim{Active: true, Progress: float32(easeInOut(raw)), From: w.flipFrom}
 }
 
-func (w *widget) toolbar(c *ui.Context, shown bool, trans faceTransition, overlay bool) {
+func (w *widget) toolbar(c *ui.Context, shown bool, trans faceTransition) {
 	size := float32(w.windowSize)
 	m := toolbarMetricsFor(size)
 	padX, padY := float32(toolbarPadX), float32(toolbarPadY)
 	if compactToolbar(size) {
 		padX, padY = compactPadX, compactPadY
 	}
-	strip := ui.Box(c)
-	if overlay {
-		strip = strip.Absolute().Top(0).Left(0).Right(0)
-	}
-	strip.Height(toolbarHeight)
+	strip := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Height(toolbarHeight)
 	strip.Children(func() {
 		if !shown {
 			return
@@ -1349,6 +1353,23 @@ func resizeLimit(x, y int, work mygo.Rectangle) int {
 func wireWindow(w *widget, win *mygo.Window) {
 	w.resize = coalesce(func(side int) {
 		b := win.Bounds()
+		b.Width, b.Height = side, side
+		win.SetBounds(b)
+	})
+	w.resizeCentered = coalesce(func(side int) {
+		b := win.Bounds()
+		d := mygo.Screen.DisplayMatching(b)
+		x := centeredResizeLeft(b.X, b.Width, side)
+		if d.WorkArea.Width > 0 {
+			maxX := d.WorkArea.X + d.WorkArea.Width - side
+			if x > maxX {
+				x = maxX
+			}
+			if x < d.WorkArea.X {
+				x = d.WorkArea.X
+			}
+		}
+		b.X = x
 		b.Width, b.Height = side, side
 		win.SetBounds(b)
 	})

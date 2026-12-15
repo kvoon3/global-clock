@@ -10,6 +10,13 @@ import (
 
 const flipFont = "SF Pro Display, Helvetica Neue, Segoe UI, Arial"
 
+const (
+	flipDateFontSize = 13
+	flipDateSpacing  = 1.4
+	flipBadgeHeight  = 26
+	flipDateGap      = 12
+)
+
 var (
 	flipTextColor = ui.Hex("#f7f2e8")
 	flipDateColor = ui.Hex("#efe8d8")
@@ -124,9 +131,7 @@ func drawFlipFace(p *ui.Painter, r ui.Rect, now time.Time, anim faceAnim, hour12
 	tileW := (contentW - 2*g - colonGap) / 4
 	tileH := tileW * 1.70
 	radius := tileW * 0.18
-	dateGap := 14 * u
-	badgeH := 24 * u
-	blockH := tileH + dateGap + badgeH
+	blockH := tileH + flipDateGap + flipBadgeHeight
 	top := r.Y + (r.H-blockH)/2
 	x0 := r.X + (r.W-contentW)/2
 	xs := [4]float32{
@@ -265,30 +270,27 @@ func drawFlipFace(p *ui.Painter, r ui.Rect, now time.Time, anim faceAnim, hour12
 
 	badgeRect, dateSpan := flipBadgeLayout(r, now, hour12, lang, pal)
 	p.Fill(badgeRect, pal.badgeBg, badgeRect.H/2)
-	p.Stroke(badgeRect, pal.badgeBorder, badgeRect.H/2, 1*u)
+	p.Stroke(badgeRect, pal.badgeBorder, badgeRect.H/2, max(1*u, 0.8))
 	drawCenteredSpan(p, badgeRect.X+badgeRect.W/2, badgeRect.Y+badgeRect.H/2, dateSpan)
 }
 
 func flipBadgeLayout(r ui.Rect, now time.Time, hour12 bool, lang Lang, pal flipTheme) (ui.Rect, ui.Span) {
-	_, _, _, u := faceMetrics(r)
 	contentW := r.W * 0.90
 	g := contentW * 0.018
 	colonGap := contentW * 0.085
 	tileW := (contentW - 2*g - colonGap) / 4
 	tileH := tileW * 1.70
-	dateGap := 14 * u
-	badgeH := 24 * u
-	blockH := tileH + dateGap + badgeH
+	blockH := tileH + flipDateGap + flipBadgeHeight
 	top := r.Y + (r.H-blockH)/2
 	dateSpan := ui.Span{
 		Text:          flipBadgeTextLang(now, hour12, lang),
 		Font:          "SF Pro Text, Segoe UI, Helvetica Neue, Arial",
-		Size:          10.5 * u,
+		Size:          flipDateFontSize,
 		Weight:        600,
-		LetterSpacing: 1.4 * u,
+		LetterSpacing: flipDateSpacing,
 		Color:         pal.badgeText,
 	}
 	dw, _ := centeredSpanSize(dateSpan)
-	badgeW := dw + 18*u
-	return ui.Rect{X: r.X + (r.W-badgeW)/2, Y: top + tileH + dateGap, W: badgeW, H: badgeH}, dateSpan
+	badgeW := dw + 18
+	return ui.Rect{X: r.X + (r.W-badgeW)/2, Y: top + tileH + flipDateGap, W: badgeW, H: flipBadgeHeight}, dateSpan
 }

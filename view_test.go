@@ -362,6 +362,75 @@ func TestWheelZoomResizes(t *testing.T) {
 	}
 }
 
+func TestWheelZoomUsesCenteredResize(t *testing.T) {
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	var centered, dragged []int
+	w := &widget{
+		pinned:         defaultPinned,
+		resize:         func(s int) { dragged = append(dragged, s) },
+		resizeCentered: func(s int) { centered = append(centered, s) },
+	}
+	tt := ui.NewTesterWith(w.view, 320, 320, ui.TesterOptions{Now: now})
+	tt.Frame()
+	tt.Move(160, 160)
+	tt.Frame()
+	tt.Wheel(160, 160, 0, -99)
+	tt.Frame()
+	if len(centered) != 1 || centered[0] <= 320 || centered[0] > maxSide {
+		t.Fatalf("wheel up centered sizes = %v, want one enlarged size", centered)
+	}
+	if len(dragged) != 0 {
+		t.Fatalf("wheel zoom called top-left resize %v, want centered resize", dragged)
+	}
+	centered = nil
+	tt.Press(310, 310)
+	tt.Frame()
+	tt.Move(330, 330)
+	tt.Frame()
+	tt.Release(330, 330)
+	tt.Frame()
+	if len(dragged) != 1 || dragged[0] != 340 {
+		t.Fatalf("drag recorded %v, want [340] through top-left resize", dragged)
+	}
+	if len(centered) != 0 {
+		t.Fatalf("drag called centered resize %v, want top-left resize", centered)
+	}
+
+	var clamped []int
+	w2 := &widget{
+		pinned:         defaultPinned,
+		workLimit:      func() int { return 400 },
+		resizeCentered: func(s int) { clamped = append(clamped, s) },
+	}
+	tt2 := ui.NewTesterWith(w2.view, 390, 390, ui.TesterOptions{Now: now})
+	tt2.Frame()
+	tt2.Move(195, 195)
+	tt2.Frame()
+	tt2.Wheel(195, 195, 0, -99)
+	tt2.Frame()
+	if len(clamped) != 1 || clamped[0] != 400 {
+		t.Fatalf("wheel zoom with 400 px work limit recorded %v, want [400]", clamped)
+	}
+}
+
+func TestCenteredResizeLeft(t *testing.T) {
+	cases := []struct {
+		x, oldW, newW, want int
+	}{
+		{100, 320, 320, 100},
+		{100, 320, 400, 60},
+		{100, 320, 240, 140},
+		{100, 320, 321, 100},
+		{100, 321, 323, 99},
+		{-50, 200, 130, -15},
+	}
+	for _, tc := range cases {
+		if got := centeredResizeLeft(tc.x, tc.oldW, tc.newW); got != tc.want {
+			t.Errorf("centeredResizeLeft(%d, %d, %d) = %d, want %d", tc.x, tc.oldW, tc.newW, got, tc.want)
+		}
+	}
+}
+
 func TestResizeClampsToBounds(t *testing.T) {
 	if got := resizedSide(320, -500, -10); got != minSide {
 		t.Errorf("resizedSide(320, -500, -10) = %d, want min %d", got, minSide)
