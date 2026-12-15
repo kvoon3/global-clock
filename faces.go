@@ -177,16 +177,16 @@ func handsFor(t time.Time, hour12 bool) clock.Hands {
 	return clock.HandsOf24(t)
 }
 
-func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Time, hands clock.Hands, anim faceAnim, lang Lang, trans faceTransition, handFamily string, scriptColor string, topInset float32) {
+func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Time, hands clock.Hands, anim faceAnim, lang Lang, trans faceTransition, handFamily string, scriptColor string, topInset float32, background *ui.Bitmap) {
 	switch face {
 	case faceHandwritten:
-		drawHandwrittenFace(p, r, hands, dark, hour12, handFamily)
+		drawHandwrittenFace(p, r, hands, dark, hour12, handFamily, background)
 	case faceFlip:
 		drawFlipFace(p, r, now, anim, hour12, lang, dark)
 	case faceScript:
 		drawScriptFace(p, r, now, trans, dark, hour12, lang, handFamily, scriptColor, topInset)
 	default:
-		drawClassicFace(p, r, hands, dark, hour12)
+		drawClassicFace(p, r, hands, dark, hour12, background)
 	}
 }
 
@@ -234,7 +234,8 @@ func drawScriptFace(p *ui.Painter, r ui.Rect, now time.Time, trans faceTransitio
 			return
 		}
 		span := spanFor(s, size, ink.Alpha(alpha))
-		drawCenteredSpan(p, cx, cy+dy, span)
+		offset := scriptInkOffsetRatio(s, handFamily, 600) * size
+		drawCenteredSpan(p, cx-offset, cy+dy, span)
 	}
 	if trans.Active && trans.TextFrom != "" && trans.TextFrom != text {
 		prog := trans.Progress
@@ -252,7 +253,7 @@ func drawScriptFace(p *ui.Painter, r ui.Rect, now time.Time, trans faceTransitio
 	drawAt(text, 1, 0)
 }
 
-func drawClassicFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark, hour12 bool) {
+func drawClassicFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark, hour12 bool, background *ui.Bitmap) {
 	pal := classicPalette(dark)
 	cx, cy, faceR, u := faceMetrics(r)
 
@@ -260,7 +261,14 @@ func drawClassicFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark, hour12 b
 		faceR, 0, 3*u, 12*u, 0, pal.shadow)
 	var face ui.Path
 	face.Circle(cx, cy, faceR)
-	p.FillPath(&face, pal.face)
+	if background != nil {
+		square := ui.Rect{X: cx - faceR, Y: cy - faceR, W: 2 * faceR, H: 2 * faceR}
+		p.Clip(square, faceR, func() {
+			p.Image(background, square, ui.Cover)
+		})
+	} else {
+		p.FillPath(&face, pal.face)
+	}
 	p.StrokePath(&face, max(2*u, 1.3), pal.ring)
 
 	minorFade := faceMinorTickFade(faceR)
@@ -331,7 +339,7 @@ func drawHand(p *ui.Painter, cx, cy float32, angle float64, length, width float3
 	p.StrokePolyline([][2]float32{{float32(x0), float32(y0)}, {float32(x1), float32(y1)}}, width, color)
 }
 
-func drawHandwrittenFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark, hour12 bool, handFamily string) {
+func drawHandwrittenFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark, hour12 bool, handFamily string, background *ui.Bitmap) {
 	pal := handwrittenPalette(dark)
 	cx, cy, faceR, u := faceMetrics(r)
 
@@ -339,7 +347,14 @@ func drawHandwrittenFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark, hour
 		faceR, 0, 3*u, 12*u, 0, pal.shadow)
 	var face ui.Path
 	face.Circle(cx, cy, faceR)
-	p.FillPath(&face, pal.face)
+	if background != nil {
+		square := ui.Rect{X: cx - faceR, Y: cy - faceR, W: 2 * faceR, H: 2 * faceR}
+		p.Clip(square, faceR, func() {
+			p.Image(background, square, ui.Cover)
+		})
+	} else {
+		p.FillPath(&face, pal.face)
+	}
 
 	var ring ui.Path
 	const ringSteps = 72

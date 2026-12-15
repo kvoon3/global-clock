@@ -601,17 +601,16 @@ func (w *widget) view(c *ui.Context) {
 	if wSize > 0 {
 		cyFraction = 0.5 + inset/(2*wSize)
 	}
-	ui.Box(c).Grow(1).Draw(func(p *ui.Painter, r ui.Rect) {
-		if w.background != nil {
-			p.Clip(r, 18, func() {
-				p.Image(w.background, r, ui.Cover)
-			})
-		}
-	}).Children(func() {
+	ui.Box(c).Grow(1).Children(func() {
 		faceDraw := func(face int, faceAnim faceAnim) func(p *ui.Painter, r ui.Rect) {
 			return func(p *ui.Painter, r ui.Rect) {
+				if w.background != nil && (face == faceFlip || face == faceScript) {
+					p.Clip(r, 18, func() {
+						p.Image(w.background, r, ui.Cover)
+					})
+				}
 				fr := ui.Rect{X: r.X, Y: r.Y + inset, W: r.W, H: r.H - inset}
-				drawFace(p, fr, face, dark, w.hour12, now, hands, faceAnim, w.lang, trans, handFamily, w.scriptColor, inset)
+				drawFace(p, fr, face, dark, w.hour12, now, hands, faceAnim, w.lang, trans, handFamily, w.scriptColor, inset, w.background)
 			}
 		}
 		layer := func(face int, faceAnim faceAnim) ui.Element {

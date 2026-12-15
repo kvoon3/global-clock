@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"strconv"
 	"testing"
 	"time"
 
@@ -745,6 +746,48 @@ func TestScriptTimeText(t *testing.T) {
 				t.Errorf("scriptTimeText(%s, %v, %s) = %q, want %q", tc.now.Format("15:04"), tc.hour12, tc.lang, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestScriptFaceInkCenteredHorizontally(t *testing.T) {
+	now := time.Date(2026, 6, 15, 16, 42, 0, 0, time.UTC)
+	for _, opt := range handFontOptions {
+		for _, tc := range []struct {
+			name   string
+			now    time.Time
+			hour12 bool
+		}{
+			{"24h", now, false},
+			{"12h", now, true},
+			{"morning", time.Date(2026, 6, 15, 10, 8, 0, 0, time.UTC), false},
+		} {
+			for _, size := range []int{minSide, 180, testSize} {
+				t.Run(opt.Name+"/"+tc.name+"/"+strconv.Itoa(size), func(t *testing.T) {
+					w := &widget{face: faceScript, handFont: opt.ID, hour12: tc.hour12, lang: langEN, pinned: defaultPinned}
+					tt := ui.NewTesterWith(w.view, size, size, ui.TesterOptions{Now: tc.now})
+					tt.Frame()
+					img := tt.Image()
+					minX, maxX := size, -1
+					for y := 0; y < size; y++ {
+						for x := 0; x < size; x++ {
+							if pixelAt(img, x, y).A > 0 {
+								minX = min(minX, x)
+								maxX = max(maxX, x)
+							}
+						}
+					}
+					if maxX < minX {
+						t.Fatal("script face drew no visible ink")
+					}
+					center := (float64(minX+maxX) + 1) / 2
+					diff := center - float64(size)/2
+					if math.Abs(diff) > 1.5 {
+						t.Errorf("%s %s at %d: ink bounds %d..%d center %.1f, want within 1.5px of %.1f (diff %+.1f)",
+							opt.Name, tc.name, size, minX, maxX, center, float64(size)/2, diff)
+					}
+				})
+			}
+		}
 	}
 }
 
