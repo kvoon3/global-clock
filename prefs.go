@@ -12,24 +12,26 @@ import (
 const settingsFile = "settings.json"
 
 type prefs struct {
-	Face     int      `json:"face"`
-	Theme    string   `json:"theme,omitempty"`
-	Hour12   bool     `json:"hour12"`
-	Zone     string   `json:"zone,omitempty"`
-	Pinned   []string `json:"pinned"`
-	Language string   `json:"language,omitempty"`
-	Font     string   `json:"font,omitempty"`
+	Face        int      `json:"face"`
+	Theme       string   `json:"theme,omitempty"`
+	Hour12      bool     `json:"hour12"`
+	Zone        string   `json:"zone,omitempty"`
+	Pinned      []string `json:"pinned"`
+	Language    string   `json:"language,omitempty"`
+	Font        string   `json:"font,omitempty"`
+	ScriptColor string   `json:"scriptColor,omitempty"`
 }
 
 type storedPrefs struct {
-	Face     int      `json:"face"`
-	Dark     *bool    `json:"dark,omitempty"`
-	Theme    string   `json:"theme,omitempty"`
-	Hour12   bool     `json:"hour12"`
-	Zone     string   `json:"zone,omitempty"`
-	Pinned   []string `json:"pinned"`
-	Language string   `json:"language,omitempty"`
-	Font     string   `json:"font,omitempty"`
+	Face        int      `json:"face"`
+	Dark        *bool    `json:"dark,omitempty"`
+	Theme       string   `json:"theme,omitempty"`
+	Hour12      bool     `json:"hour12"`
+	Zone        string   `json:"zone,omitempty"`
+	Pinned      []string `json:"pinned"`
+	Language    string   `json:"language,omitempty"`
+	Font        string   `json:"font,omitempty"`
+	ScriptColor string   `json:"scriptColor,omitempty"`
 }
 
 func defaultPrefs() prefs {
@@ -96,13 +98,14 @@ func loadPrefs(path string) prefs {
 		theme = "dark"
 	}
 	p := prefs{
-		Face:     st.Face,
-		Theme:    theme,
-		Hour12:   st.Hour12,
-		Zone:     st.Zone,
-		Pinned:   normalizePinned(st.Pinned),
-		Language: normalizeLanguage(st.Language),
-		Font:     normalizeHandFont(st.Font),
+		Face:        st.Face,
+		Theme:       theme,
+		Hour12:      st.Hour12,
+		Zone:        st.Zone,
+		Pinned:      normalizePinned(st.Pinned),
+		Language:    normalizeLanguage(st.Language),
+		Font:        normalizeHandFont(st.Font),
+		ScriptColor: normalizeScriptColor(st.ScriptColor),
 	}
 	if p.Face < 0 || p.Face >= faceCount {
 		p.Face = faceClassic
@@ -132,14 +135,16 @@ func savePrefs(path string, p prefs) error {
 	p.Pinned = normalizePinned(p.Pinned)
 	p.Language = normalizeLanguage(p.Language)
 	p.Font = normalizeHandFont(p.Font)
+	p.ScriptColor = normalizeScriptColor(p.ScriptColor)
 	st := storedPrefs{
-		Face:     p.Face,
-		Theme:    p.Theme,
-		Hour12:   p.Hour12,
-		Zone:     p.Zone,
-		Pinned:   p.Pinned,
-		Language: p.Language,
-		Font:     p.Font,
+		Face:        p.Face,
+		Theme:       p.Theme,
+		Hour12:      p.Hour12,
+		Zone:        p.Zone,
+		Pinned:      p.Pinned,
+		Language:    p.Language,
+		Font:        p.Font,
+		ScriptColor: p.ScriptColor,
 	}
 	data, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {

@@ -580,6 +580,64 @@ func TestScriptFaceTextOnlyAndTheme(t *testing.T) {
 	}
 }
 
+func TestScriptFaceCustomColor(t *testing.T) {
+	now := time.Date(2026, 6, 15, 16, 42, 0, 0, clock.Belgrade)
+	render := func(face int, dark bool, scriptColor string, hour12 bool, lang Lang) *image.RGBA {
+		w := &widget{face: face, scriptColor: scriptColor, systemDark: dark, hour12: hour12, lang: lang, pinned: defaultPinned}
+		tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
+		tt.Frame()
+		return tt.Image()
+	}
+	count := func(img image.Image, pred func(color.RGBA) bool) int {
+		n := 0
+		for y := toolbarHeight; y < testSize; y++ {
+			for x := 0; x < testSize; x++ {
+				if c := pixelAt(img, x, y); c.A > 200 && pred(c) {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	red := render(faceScript, false, "#ef4444", false, langEN)
+	if n := count(red, func(c color.RGBA) bool { return c.R > 190 && c.G < 110 && c.B < 110 }); n < 400 {
+		t.Errorf("script face with #ef4444 has %d red text pixels, want visible red ink", n)
+	}
+	if n := count(red, isDark); n > 20 {
+		t.Errorf("script face with #ef4444 has %d dark ink pixels, want red ink instead", n)
+	}
+	defaultLight := render(faceScript, false, "", false, langEN)
+	if n := count(defaultLight, isDark); n < 400 {
+		t.Errorf("default script light face has %d dark ink pixels, want visible dark ink", n)
+	}
+	defaultDark := render(faceScript, true, "", false, langEN)
+	if n := count(defaultDark, isLight); n < 400 {
+		t.Errorf("default script dark face has %d light ink pixels, want visible light ink", n)
+	}
+	blue := render(faceScript, true, "#3b82f6", false, langEN)
+	if n := count(blue, func(c color.RGBA) bool { return c.B > 180 && c.R < 120 && c.G > 80 && c.G < 180 }); n < 400 {
+		t.Errorf("dark script face with #3b82f6 has %d blue text pixels, want visible blue ink", n)
+	}
+	if n := count(blue, isLight); n > 20 {
+		t.Errorf("dark script face with #3b82f6 has %d light ink pixels, want blue ink instead", n)
+	}
+	zh12 := render(faceScript, false, "#22c55e", true, langZH)
+	if n := count(zh12, func(c color.RGBA) bool { return c.G > 150 && c.R < 130 && c.B < 160 }); n < 250 {
+		t.Errorf("Chinese 12-hour script face with #22c55e has %d green text pixels, want visible green ink", n)
+	}
+	zh24 := render(faceScript, false, "#22c55e", false, langZH)
+	if bytes.Equal(zh12.Pix, zh24.Pix) {
+		t.Error("Chinese 12-hour script face with custom color renders identically to 24-hour")
+	}
+	for _, face := range []int{faceClassic, faceFlip} {
+		def := render(face, false, "", false, langEN)
+		custom := render(face, false, "#ef4444", false, langEN)
+		if !bytes.Equal(def.Pix, custom.Pix) {
+			t.Errorf("face %d rendering changed by scriptColor", face)
+		}
+	}
+}
+
 func TestScriptFacePlaceTransition(t *testing.T) {
 	w := &widget{face: faceScript}
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)

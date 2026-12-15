@@ -9,7 +9,7 @@ import (
 
 func TestPrefsRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")
-	want := prefs{Face: faceHandwritten, Theme: "dark", Hour12: true, Zone: "tokyo", Pinned: []string{"tokyo", "belgrade"}, Language: "zh-Hans", Font: "caveat"}
+	want := prefs{Face: faceHandwritten, Theme: "dark", Hour12: true, Zone: "tokyo", Pinned: []string{"tokyo", "belgrade"}, Language: "zh-Hans", Font: "caveat", ScriptColor: "#ef4444"}
 	if err := savePrefs(path, want); err != nil {
 		t.Fatalf("savePrefs: %v", err)
 	}
@@ -19,6 +19,9 @@ func TestPrefsRoundTrip(t *testing.T) {
 	}
 	if !containsString(string(raw), `"font": "caveat"`) {
 		t.Errorf("saved settings missing font: %s", raw)
+	}
+	if !containsString(string(raw), `"scriptColor": "#ef4444"`) {
+		t.Errorf("saved settings missing scriptColor: %s", raw)
 	}
 	if got := loadPrefs(path); !reflect.DeepEqual(got, want) {
 		t.Fatalf("loadPrefs = %+v, want %+v", got, want)
@@ -31,7 +34,7 @@ func TestPrefsRoundTrip(t *testing.T) {
 		t.Fatalf("invalid saved face loaded as %+v, want classic 24h system theme with default pinned places", got)
 	}
 	raw, _ = os.ReadFile(path)
-	for _, forbidden := range []string{`"theme"`, `"dark":`, `"font"`} {
+	for _, forbidden := range []string{`"theme"`, `"dark":`, `"font"`, `"scriptColor"`} {
 		if containsString(string(raw), forbidden) {
 			t.Errorf("system-following settings should not contain %s: %s", forbidden, raw)
 		}
@@ -83,6 +86,54 @@ func TestPrefsFontNormalization(t *testing.T) {
 	}
 	if got := loadPrefs(validSave); got.Font != "dancing" {
 		t.Errorf("saved normalized font loaded as %q, want dancing", got.Font)
+	}
+}
+
+func TestPrefsScriptColorNormalization(t *testing.T) {
+	dir := t.TempDir()
+	for name, tc := range map[string]struct {
+		raw  string
+		want string
+	}{
+		"canonical": {`{"scriptColor": " #EF4444 "}`, "#ef4444"},
+		"alpha":     {`{"scriptColor": "#3B82F680"}`, "#3b82f680"},
+		"short":     {`{"scriptColor": "#F0A"}`, "#ff00aa"},
+		"unknown":   {`{"scriptColor": "red"}`, ""},
+		"no-hash":   {`{"scriptColor": "ef4444"}`, ""},
+		"auto":      {`{"scriptColor": "auto"}`, ""},
+	} {
+		path := filepath.Join(dir, name+".json")
+		if err := os.WriteFile(path, []byte(tc.raw), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := loadPrefs(path); got.ScriptColor != tc.want {
+			t.Errorf("%s stored scriptColor loaded as %q, want %q", name, got.ScriptColor, tc.want)
+		}
+	}
+	normalized := filepath.Join(dir, "normalized.json")
+	if err := savePrefs(normalized, prefs{Face: faceClassic, ScriptColor: " #F00 "}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(normalized)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !containsString(string(raw), `"scriptColor": "#ff0000"`) {
+		t.Errorf("normalized scriptColor not saved: %s", raw)
+	}
+	if got := loadPrefs(normalized); got.ScriptColor != "#ff0000" {
+		t.Errorf("saved normalized scriptColor loaded as %q, want #ff0000", got.ScriptColor)
+	}
+	invalidSave := filepath.Join(dir, "invalid-save.json")
+	if err := savePrefs(invalidSave, prefs{Face: faceClassic, ScriptColor: "bogus"}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err = os.ReadFile(invalidSave)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if containsString(string(raw), `"scriptColor"`) {
+		t.Errorf("invalid scriptColor should be omitted on save: %s", raw)
 	}
 }
 

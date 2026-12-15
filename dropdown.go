@@ -30,6 +30,12 @@ func (w *widget) dropdownPanelSize(kind dropdownKind) (int, int) {
 	case dropdownFace:
 		return 176, 122
 	case dropdownSettings:
+		if w.face == faceScript {
+			if w.pickerOpen {
+				return 344, 560
+			}
+			return 344, 710
+		}
 		if faceUsesHandFont(w.face) {
 			return 344, 600
 		}
@@ -64,6 +70,9 @@ func (w *widget) closeDropdown() {
 	if w.menu == dropdownNone {
 		return
 	}
+	if w.menu == dropdownSettings {
+		w.pickerOpen = false
+	}
 	w.menu = dropdownNone
 	if w.menuHost != nil {
 		w.menuHost.Close()
@@ -76,6 +85,9 @@ func (w *widget) closeDropdown() {
 func (w *widget) dropdownDismissed(kind dropdownKind) {
 	if w.menu != kind {
 		return
+	}
+	if kind == dropdownSettings {
+		w.pickerOpen = false
 	}
 	w.menu = dropdownNone
 	if w.refresh != nil {
@@ -291,7 +303,16 @@ func (f *flyoutDropdowns) Close() {
 }
 
 func (f *flyoutDropdowns) Refresh() {
-	if f.fly != nil {
-		f.fly.Invalidate()
+	if f.fly == nil {
+		return
 	}
+	width, height := f.w.dropdownPanelSize(f.kind)
+	if b := f.fly.Bounds(); b.Width != width || b.Height != height {
+		f.fly.SetSize(width, height)
+	}
+	if !f.fly.IsVisible() {
+		f.fly.Show()
+		f.fly.Focus()
+	}
+	f.fly.Invalidate()
 }

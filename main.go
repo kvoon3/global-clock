@@ -77,6 +77,11 @@ type widget struct {
 	flipFrom        string
 	flipStart       time.Time
 	flipAnimating   bool
+	scriptColor     string
+	pickerOpen      bool
+	pickerColor     ui.Color
+	sampleColor     func() (ui.Color, bool)
+	onMain          func(func())
 }
 
 const (
@@ -283,7 +288,7 @@ func (w *widget) rememberLook() {
 	if w.saveLook != nil {
 		pins := make([]string, len(w.pinnedPlaces))
 		copy(pins, w.pinnedPlaces)
-		w.saveLook(prefs{Face: w.face, Theme: w.theme, Hour12: w.hour12, Zone: w.place().ID, Pinned: pins, Language: w.langPref, Font: w.handFont})
+		w.saveLook(prefs{Face: w.face, Theme: w.theme, Hour12: w.hour12, Zone: w.place().ID, Pinned: pins, Language: w.langPref, Font: w.handFont, ScriptColor: w.scriptColor})
 	}
 }
 
@@ -581,15 +586,15 @@ func (w *widget) view(c *ui.Context) {
 			p.Clip(fr, 0, func() {
 				h := fr.H
 				p.Transform(ui.Translation(0, -faceSwitch*h), 0, 0, func() {
-					drawFace(p, fr, w.switchFrom, dark, w.hour12, now, hands, faceAnim{}, w.lang, trans, handFamily, inset)
+					drawFace(p, fr, w.switchFrom, dark, w.hour12, now, hands, faceAnim{}, w.lang, trans, handFamily, w.scriptColor, inset)
 				})
 				p.Transform(ui.Translation(0, (1-faceSwitch)*h), 0, 0, func() {
-					drawFace(p, fr, w.face, dark, w.hour12, now, hands, anim, w.lang, trans, handFamily, inset)
+					drawFace(p, fr, w.face, dark, w.hour12, now, hands, anim, w.lang, trans, handFamily, w.scriptColor, inset)
 				})
 			})
 			return
 		}
-		drawFace(p, fr, w.face, dark, w.hour12, now, hands, anim, w.lang, trans, handFamily, inset)
+		drawFace(p, fr, w.face, dark, w.hour12, now, hands, anim, w.lang, trans, handFamily, w.scriptColor, inset)
 	})
 	w.updateNotice(c)
 	w.toolbar(c, shown, trans)
@@ -1139,6 +1144,7 @@ func main() {
 			p.Hour12 = true
 		}
 		w.face, w.hour12, w.handFont = p.Face, p.Hour12, p.Font
+		w.scriptColor = p.ScriptColor
 		w.theme = normalizeTheme(p.Theme)
 		if *darkFlag {
 			w.theme = "dark"
@@ -1150,6 +1156,10 @@ func main() {
 			w.saveLook = save
 		}
 		win := mygo.NewWindow(windowOptions(w))
+		w.onMain = func(fn func()) { win.Update(fn) }
+		if screenColorSupported {
+			w.sampleColor = sampleScreenColor
+		}
 		host := &flyoutDropdowns{w: w, win: win}
 		w.menuHost = host
 		w.openSettings = func() {

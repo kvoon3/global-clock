@@ -177,14 +177,14 @@ func handsFor(t time.Time, hour12 bool) clock.Hands {
 	return clock.HandsOf24(t)
 }
 
-func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Time, hands clock.Hands, anim faceAnim, lang Lang, trans faceTransition, handFamily string, topInset float32) {
+func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Time, hands clock.Hands, anim faceAnim, lang Lang, trans faceTransition, handFamily string, scriptColor string, topInset float32) {
 	switch face {
 	case faceHandwritten:
 		drawHandwrittenFace(p, r, hands, dark, hour12, handFamily)
 	case faceFlip:
 		drawFlipFace(p, r, now, anim, hour12, lang, dark)
 	case faceScript:
-		drawScriptFace(p, r, now, trans, dark, hour12, lang, handFamily, topInset)
+		drawScriptFace(p, r, now, trans, dark, hour12, lang, handFamily, scriptColor, topInset)
 	default:
 		drawClassicFace(p, r, hands, dark, hour12)
 	}
@@ -209,8 +209,8 @@ func scriptTimeText(t time.Time, hour12 bool, lang Lang) string {
 	return fmt.Sprintf("%d:%02d %s", h, t.Minute(), start)
 }
 
-func drawScriptFace(p *ui.Painter, r ui.Rect, now time.Time, trans faceTransition, dark, hour12 bool, lang Lang, handFamily string, topInset float32) {
-	pal := handwrittenPalette(dark)
+func drawScriptFace(p *ui.Painter, r ui.Rect, now time.Time, trans faceTransition, dark, hour12 bool, lang Lang, handFamily string, scriptColor string, topInset float32) {
+	ink := resolveScriptInk(scriptColor, dark)
 	_, _, faceR, _ := faceMetrics(r)
 	cx := r.X + r.W/2
 	cy := r.Y + r.H/2 - topInset/2
@@ -219,7 +219,7 @@ func drawScriptFace(p *ui.Painter, r ui.Rect, now time.Time, trans faceTransitio
 		return ui.Span{Text: s, Font: handFamily, Size: size, Weight: 600, Color: color}
 	}
 	const probeSize = 100
-	pw, ph := centeredSpanSize(spanFor(text, probeSize, pal.hand))
+	pw, ph := centeredSpanSize(spanFor(text, probeSize, ink))
 	size := float32(probeSize)
 	maxW := r.W * 0.94
 	maxH := r.H * 0.80
@@ -233,7 +233,7 @@ func drawScriptFace(p *ui.Painter, r ui.Rect, now time.Time, trans faceTransitio
 		if alpha <= 0.001 || s == "" {
 			return
 		}
-		span := spanFor(s, size, pal.hand.Alpha(alpha))
+		span := spanFor(s, size, ink.Alpha(alpha))
 		drawCenteredSpan(p, cx, cy+dy, span)
 	}
 	if trans.Active && trans.TextFrom != "" && trans.TextFrom != text {
