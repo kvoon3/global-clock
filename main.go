@@ -91,6 +91,8 @@ type widget struct {
 	backgroundParent   func() *mygo.Window
 }
 
+var toolbarColorAnim = ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut}
+
 const (
 	toolbarHeight        = 40
 	toolbarPadX          = 4
@@ -778,7 +780,8 @@ func (w *widget) placeTrigger(c *ui.Context, m toolbarMetrics, trans faceTransit
 	if pressed {
 		bg = controlPressBg
 	}
-	trigger.Background(bg)
+	trigger.Background(trigger.AnimateColor("bg", bg, toolbarColorAnim))
+	fg = trigger.AnimateColor("fg", fg, toolbarColorAnim)
 	trigger.Children(func() {
 		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
 			if compact {
@@ -838,7 +841,8 @@ func (w *widget) faceTrigger(c *ui.Context, m toolbarMetrics, compact bool) {
 	if pressed {
 		bg = controlPressBg
 	}
-	trigger.Background(bg)
+	trigger.Background(trigger.AnimateColor("bg", bg, toolbarColorAnim))
+	fg = trigger.AnimateColor("fg", fg, toolbarColorAnim)
 	trigger.Children(func() {
 		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
 			cy := r.Y + r.H/2
@@ -874,7 +878,8 @@ func toolbarIconButton(c *ui.Context, spec toolbarControl, size float32) ui.Elem
 	if spec.disabled {
 		fg = spec.color.Alpha(0.28)
 	}
-	b.Background(bg)
+	b.Background(b.AnimateColor("bg", bg, toolbarColorAnim))
+	fg = b.AnimateColor("fg", fg, toolbarColorAnim)
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
 		drawToolbarIcon(p, spec.icon, r.X+r.W/2, r.Y+r.H/2, size, fg, spec.filled)
 		if spec.badge {

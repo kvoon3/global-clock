@@ -94,7 +94,9 @@ func (s *settingsWindow) windowButton(c *ui.Context, key, label string, closeBtn
 			}
 		}
 	}
-	b.Background(bg)
+	anim := ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut}
+	b.Background(b.AnimateColor("bg", bg, anim))
+	fg = b.AnimateColor("fg", fg, anim)
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
 		draw(p, r.X+r.W/2, r.Y+r.H/2, fg)
 	})

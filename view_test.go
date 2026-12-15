@@ -795,6 +795,8 @@ func TestFaceSwitchingChangesLook(t *testing.T) {
 	if len(saved) != 1 || saved[0].Face != faceHandwritten {
 		t.Fatalf("saved = %+v, want one record with face handwritten", saved)
 	}
+	tt.Advance(faceAnimDuration)
+	tt.Frame()
 	if bytes.Equal(classic, tt.Image().Pix) {
 		t.Error("handwritten face did not change the rendered pixels")
 	}
