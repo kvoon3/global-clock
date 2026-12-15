@@ -121,37 +121,43 @@ func TestFlipDateBadgeTextCentered(t *testing.T) {
 	for _, size := range []int{320, 480} {
 		for _, lang := range []Lang{langEN, langZH} {
 			for _, hour12 := range []bool{false, true} {
-				w := &widget{face: faceFlip, lang: lang, pinned: defaultPinned}
-				tt := ui.NewTesterWith(w.view, size, size, ui.TesterOptions{Now: now})
-				tt.Frame()
-				img := tt.Image()
-				r := ui.Rect{X: 0, Y: toolbarHeight, W: float32(size), H: float32(size - toolbarHeight)}
-				badge, _ := flipBadgeLayout(r, now, hour12, lang)
-				_, _, _, u := faceMetrics(r)
-				top, bottom, n := 9999, -1, 0
-				for y := int(badge.Y) + 2; y < int(badge.Y+badge.H)-2; y++ {
-					for x := int(badge.X) + int(5*u); x < int(badge.X+badge.W)-int(5*u); x++ {
-						c := pixelAt(img, x, y)
-						if c.A > 200 && c.R > 170 && c.G > 160 && c.B > 145 {
-							n++
-							if y < top {
-								top = y
+				for _, dark := range []bool{false, true} {
+					w := &widget{face: faceFlip, lang: lang, hour12: hour12, systemDark: dark, pinned: defaultPinned}
+					tt := ui.NewTesterWith(w.view, size, size, ui.TesterOptions{Now: now})
+					tt.Frame()
+					img := tt.Image()
+					r := ui.Rect{X: 0, Y: toolbarHeight, W: float32(size), H: float32(size - toolbarHeight)}
+					badge, _ := flipBadgeLayout(r, now, hour12, lang, flipPalette(dark))
+					_, _, _, u := faceMetrics(r)
+					top, bottom, n := 9999, -1, 0
+					for y := int(badge.Y) + 2; y < int(badge.Y+badge.H)-2; y++ {
+						for x := int(badge.X) + int(5*u); x < int(badge.X+badge.W)-int(5*u); x++ {
+							c := pixelAt(img, x, y)
+							ink := c.A > 200 && c.R < 100 && c.G < 100 && c.B < 100
+							if dark {
+								ink = c.A > 200 && c.R > 170 && c.G > 160 && c.B > 145
 							}
-							if y > bottom {
-								bottom = y
+							if ink {
+								n++
+								if y < top {
+									top = y
+								}
+								if y > bottom {
+									bottom = y
+								}
 							}
 						}
 					}
-				}
-				if n < 20 {
-					t.Errorf("size %d lang %s hour12=%v: badge text ink pixels=%d, want visible date badge", size, lang, hour12, n)
-					continue
-				}
-				center := float64(top+bottom) / 2
-				badgeCenter := float64(badge.Y) + float64(badge.H)/2 - 0.5
-				diff := center - badgeCenter
-				if diff < -1.5 || diff > 1.5 {
-					t.Errorf("size %d lang %s hour12=%v: date badge text center %.1f, badge center %.1f (diff %+.1fpx)", size, lang, hour12, center, badgeCenter, diff)
+					if n < 20 {
+						t.Errorf("size %d lang %s hour12=%v dark=%v: badge text ink pixels=%d, want visible date badge", size, lang, hour12, dark, n)
+						continue
+					}
+					center := float64(top+bottom) / 2
+					badgeCenter := float64(badge.Y) + float64(badge.H)/2 - 0.5
+					diff := center - badgeCenter
+					if diff < -1.5 || diff > 1.5 {
+						t.Errorf("size %d lang %s hour12=%v dark=%v: date badge text center %.1f, badge center %.1f (diff %+.1fpx)", size, lang, hour12, dark, center, badgeCenter, diff)
+					}
 				}
 			}
 		}

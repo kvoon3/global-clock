@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -19,8 +20,6 @@ const (
 )
 
 var faceNames = [faceCount]string{"classic", "handwritten", "flip", "script"}
-
-func faceHasTheme(face int) bool { return face != faceFlip }
 
 type faceAnim struct {
 	Active   bool
@@ -149,27 +148,55 @@ type faceTransition struct {
 	FromZone  int
 }
 
-func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Time, hands clock.Hands, anim faceAnim, lang Lang, trans faceTransition) {
+func handsFor(t time.Time, hour12 bool) clock.Hands {
+	if hour12 {
+		return clock.HandsOf(t)
+	}
+	return clock.HandsOf24(t)
+}
+
+func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Time, hands clock.Hands, anim faceAnim, lang Lang, trans faceTransition, handFamily string) {
 	switch face {
 	case faceHandwritten:
-		drawHandwrittenFace(p, r, hands, dark)
+		drawHandwrittenFace(p, r, hands, dark, hour12, handFamily)
 	case faceFlip:
-		drawFlipFace(p, r, now, anim, hour12, lang)
+		drawFlipFace(p, r, now, anim, hour12, lang, dark)
 	case faceScript:
-		drawScriptFace(p, r, now, trans, dark)
+		drawScriptFace(p, r, now, trans, dark, hour12, lang, handFamily)
 	default:
-		drawClassicFace(p, r, hands, dark)
+		drawClassicFace(p, r, hands, dark, hour12)
 	}
 }
 
-func drawScriptFace(p *ui.Painter, r ui.Rect, now time.Time, trans faceTransition, dark bool) {
+func scriptTimeText(t time.Time, hour12 bool, lang Lang) string {
+	if !hour12 {
+		return t.Format("15:04")
+	}
+	h := t.Hour()
+	start := "AM"
+	zhStart := "上午"
+	if h >= 12 {
+		start = "PM"
+		zhStart = "下午"
+	}
+	h %= 12
+	if h == 0 {
+		h = 12
+	}
+	if lang.code() == langZH {
+		return fmt.Sprintf("%s%d:%02d", zhStart, h, t.Minute())
+	}
+	return fmt.Sprintf("%d:%02d %s", h, t.Minute(), start)
+}
+
+func drawScriptFace(p *ui.Painter, r ui.Rect, now time.Time, trans faceTransition, dark, hour12 bool, lang Lang, handFamily string) {
 	pal := handwrittenPalette(dark)
 	_, _, faceR, _ := faceMetrics(r)
 	cx := r.X + r.W/2
 	cy := r.Y + r.H/2 - toolbarHeight/2
-	text := now.Format("15:04")
+	text := scriptTimeText(now, hour12, lang)
 	spanFor := func(s string, size float32, color ui.Color) ui.Span {
-		return ui.Span{Text: s, Font: handFont, Size: size, Weight: 600, Color: color}
+		return ui.Span{Text: s, Font: handFamily, Size: size, Weight: 600, Color: color}
 	}
 	const probeSize = 100
 	pw, ph := centeredSpanSize(spanFor(text, probeSize, pal.hand))
@@ -205,7 +232,7 @@ func drawScriptFace(p *ui.Painter, r ui.Rect, now time.Time, trans faceTransitio
 	drawAt(text, 1, 0)
 }
 
-func drawClassicFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark bool) {
+func drawClassicFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark, hour12 bool) {
 	pal := classicPalette(dark)
 	cx, cy, faceR, u := faceMetrics(r)
 
@@ -228,11 +255,20 @@ func drawClassicFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark bool) {
 	}
 
 	numeralRadius := faceR * numeralRadiusFraction
-	for n := 1; n <= 12; n++ {
+	numeralCount := 12
+	numeralStep := math.Pi / 6
+	numeralLabelSize := float32(numeralSize) * u
+	if !hour12 {
+		numeralRadius = faceR * 0.74
+		numeralCount = 24
+		numeralStep = math.Pi / 12
+		numeralLabelSize = 13 * u
+	}
+	for n := 1; n <= numeralCount; n++ {
 		label := strconv.Itoa(n)
-		x, y := clock.Endpoint(float64(cx), float64(cy), float64(n)*math.Pi/6, float64(numeralRadius))
-		w, h := p.MeasureText(0, ui.Span{Text: label, Size: numeralSize * u})
-		p.Text(float32(x)-w/2, float32(y)-h/2, label, numeralSize*u, pal.numeral)
+		x, y := clock.Endpoint(float64(cx), float64(cy), float64(n)*numeralStep, float64(numeralRadius))
+		w, h := p.MeasureText(0, ui.Span{Text: label, Size: numeralLabelSize})
+		p.Text(float32(x)-w/2, float32(y)-h/2, label, numeralLabelSize, pal.numeral)
 	}
 
 	drawHand(p, cx, cy, hands.Hour, faceR*hourLengthFraction, hourWidth*u, pal.hand, handTailFraction)
@@ -254,7 +290,7 @@ func drawHand(p *ui.Painter, cx, cy float32, angle float64, length, width float3
 	p.StrokePolyline([][2]float32{{float32(x0), float32(y0)}, {float32(x1), float32(y1)}}, width, color)
 }
 
-func drawHandwrittenFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark bool) {
+func drawHandwrittenFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark, hour12 bool, handFamily string) {
 	pal := handwrittenPalette(dark)
 	cx, cy, faceR, u := faceMetrics(r)
 
@@ -299,10 +335,19 @@ func drawHandwrittenFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark bool)
 	}
 
 	numeralRadius := faceR * 0.72
-	for n := 1; n <= 12; n++ {
+	numeralCount := 12
+	numeralStep := math.Pi / 6
+	numeralLabelSize := 24 * u
+	if !hour12 {
+		numeralRadius = faceR * 0.74
+		numeralCount = 24
+		numeralStep = math.Pi / 12
+		numeralLabelSize = 15 * u
+	}
+	for n := 1; n <= numeralCount; n++ {
 		label := strconv.Itoa(n)
-		x, y := clock.Endpoint(float64(cx), float64(cy), float64(n)*math.Pi/6, float64(numeralRadius))
-		span := ui.Span{Text: label, Font: handFont, Size: 24 * u, Weight: 600, Color: pal.numeral}
+		x, y := clock.Endpoint(float64(cx), float64(cy), float64(n)*numeralStep, float64(numeralRadius))
+		span := ui.Span{Text: label, Font: handFamily, Size: numeralLabelSize, Weight: 600, Color: pal.numeral}
 		w, h := p.MeasureText(0, span)
 		p.RichText(float32(x)-w/2, float32(y)-h/2, 0, span)
 	}

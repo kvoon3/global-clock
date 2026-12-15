@@ -42,6 +42,43 @@ func TestHandsOfKnownTimes(t *testing.T) {
 	}
 }
 
+func TestHandsOf24KnownTimes(t *testing.T) {
+	cases := []struct {
+		name   string
+		t      time.Time
+		hour   float64
+		minute float64
+		second float64
+	}{
+		{"midnight", at(0, 0, 0), 0, 0, 0},
+		{"six", at(6, 0, 0), deg(90), 0, 0},
+		{"noon", at(12, 0, 0), deg(180), 0, 0},
+		{"eighteen", at(18, 0, 0), deg(270), 0, 0},
+		{"afternoon fractional", at(13, 30, 15), deg(202.5625), deg(181.5), deg(90)},
+		{"late evening", at(23, 45, 0), deg(356.25), deg(270), 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := HandsOf24(tc.t)
+			near(t, "Hour", h.Hour, tc.hour)
+			near(t, "Minute", h.Minute, tc.minute)
+			near(t, "Second", h.Second, tc.second)
+		})
+	}
+	noon := at(12, 0, 0)
+	if HandsOf24(noon).Hour == HandsOf(noon).Hour {
+		t.Error("HandsOf24 at noon equals 12-hour hour angle; want distinct 24-hour angle")
+	}
+}
+
+func TestHandsOf24ReadsFieldsAsGiven(t *testing.T) {
+	utc := time.Date(2026, 6, 15, 10, 8, 42, 0, time.UTC)
+	belgrade := time.Date(2026, 6, 15, 10, 8, 42, 0, Belgrade)
+	if got, want := HandsOf24(utc), HandsOf24(belgrade); got != want {
+		t.Errorf("HandsOf24(%v) = %+v, want %+v", utc, got, want)
+	}
+}
+
 func TestHandsOfReadsFieldsAsGiven(t *testing.T) {
 	utc := time.Date(2026, 6, 15, 10, 8, 42, 0, time.UTC)
 	belgrade := time.Date(2026, 6, 15, 10, 8, 42, 0, Belgrade)

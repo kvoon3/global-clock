@@ -24,6 +24,7 @@ type widget struct {
 	theme           string
 	systemDark      bool
 	hour12          bool
+	handFont        string
 	pinned          bool
 	dragging        bool
 	interacting     bool
@@ -225,6 +226,20 @@ func (w *widget) setHour12(v bool) {
 	w.notifyChanged()
 }
 
+func (w *widget) setHandFont(id string) {
+	id = normalizeHandFont(id)
+	if w.handFont == id {
+		return
+	}
+	w.handFont = id
+	w.rememberLook()
+	w.notifyChanged()
+}
+
+func (w *widget) handFontFamily() string {
+	return handFontFamily(w.handFont)
+}
+
 func (w *widget) setPinned(v bool) {
 	if w.pinned == v {
 		return
@@ -303,7 +318,7 @@ func (w *widget) rememberLook() {
 	if w.saveLook != nil {
 		pins := make([]string, len(w.pinnedPlaces))
 		copy(pins, w.pinnedPlaces)
-		w.saveLook(prefs{Face: w.face, Theme: w.theme, Hour12: w.hour12, Zone: w.place().ID, Pinned: pins, Language: w.langPref})
+		w.saveLook(prefs{Face: w.face, Theme: w.theme, Hour12: w.hour12, Zone: w.place().ID, Pinned: pins, Language: w.langPref, Font: w.handFont})
 	}
 }
 
@@ -491,13 +506,13 @@ func (w *widget) view(c *ui.Context) {
 	if w.now == nil && w.prevZone != w.zone {
 		oldZone := w.prevZone
 		oldNow := rawNow.In(clock.Places[oldZone].Zone)
-		startHands := clock.HandsOf(oldNow)
+		startHands := handsFor(oldNow, w.hour12)
 		if w.placeAnimating {
 			raw := clamp01(float64(rawNow.Sub(w.placeAnimStart)) / float64(placeAnimDuration))
 			startHands = lerpHands(w.placeFromHands, startHands, easeInOut(raw))
 		}
 		w.placeFromHands = startHands
-		w.placeFromText = oldNow.Format("15:04")
+		w.placeFromText = scriptTimeText(oldNow, w.hour12, w.lang)
 		w.placeFromZone = oldZone
 		w.placeAnimStart = rawNow
 		w.placeAnimating = true
@@ -519,7 +534,7 @@ func (w *widget) view(c *ui.Context) {
 			}
 		}
 	}
-	hands := clock.HandsOf(now)
+	hands := handsFor(now, w.hour12)
 	if trans.Active {
 		hands = lerpHands(trans.HandsFrom, hands, float64(trans.Progress))
 	}
@@ -557,20 +572,21 @@ func (w *widget) view(c *ui.Context) {
 	w.toolbar(c, shown, trans)
 
 	dark := w.isDark()
+	handFamily := w.handFontFamily()
 	ui.Box(c).Grow(1).Draw(func(p *ui.Painter, r ui.Rect) {
 		if faceSwitching && w.switchFrom != w.face {
 			p.Clip(r, 0, func() {
 				h := r.H
 				p.Transform(ui.Translation(0, -faceSwitch*h), 0, 0, func() {
-					drawFace(p, r, w.switchFrom, dark, w.hour12, now, hands, faceAnim{}, w.lang, trans)
+					drawFace(p, r, w.switchFrom, dark, w.hour12, now, hands, faceAnim{}, w.lang, trans, handFamily)
 				})
 				p.Transform(ui.Translation(0, (1-faceSwitch)*h), 0, 0, func() {
-					drawFace(p, r, w.face, dark, w.hour12, now, hands, anim, w.lang, trans)
+					drawFace(p, r, w.face, dark, w.hour12, now, hands, anim, w.lang, trans, handFamily)
 				})
 			})
 			return
 		}
-		drawFace(p, r, w.face, dark, w.hour12, now, hands, anim, w.lang, trans)
+		drawFace(p, r, w.face, dark, w.hour12, now, hands, anim, w.lang, trans, handFamily)
 	})
 	w.updateNotice(c)
 	if shown {
@@ -658,21 +674,11 @@ func (w *widget) toolbarControls() [5]toolbarControl {
 	if w.hour12 {
 		format.icon = iconFormat12
 	}
-	if w.face != faceFlip {
-		format.disabled = true
-		format.label = w.lang.tr("format_unavailable")
-		format.onClick = nil
-	}
 	themeIcon := iconSun
 	if w.isDark() {
 		themeIcon = iconMoon
 	}
 	theme := toolbarControl{icon: themeIcon, label: w.themeLabel(), color: iconColor, hoverColor: iconHoverColor, hoverBg: controlHoverBg, onClick: w.toggleTheme}
-	if !faceHasTheme(w.face) {
-		theme.disabled = true
-		theme.label = w.lang.tr("theme_unavailable")
-		theme.onClick = nil
-	}
 	settings := toolbarControl{icon: iconSettings, label: w.lang.tr("settings_title"), color: iconColor, hoverColor: iconHoverColor, hoverBg: controlHoverBg, onClick: w.openSettings}
 	if w.openSettings == nil {
 		settings.disabled = true
@@ -876,7 +882,7 @@ func (w *widget) facePicker(c *ui.Context, m toolbarMetrics) {
 		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
 			cx := r.X + r.W*0.43
 			cy := r.Y + r.H/2
-			drawFaceIcon(p, w.face, cx, cy, m.button, fg)
+			drawFaceIcon(p, w.face, cx, cy, m.button, fg, w.handFontFamily())
 			chx := r.X + r.W - 8.5
 			chy := cy - 0.5
 			p.StrokePolyline([][2]float32{{chx - 2.2, chy - 1.0}, {chx, chy + 1.4}, {chx + 2.2, chy - 1.0}}, 1.3, fg.Alpha(0.75))
@@ -896,7 +902,7 @@ func (w *widget) facePicker(c *ui.Context, m toolbarMetrics) {
 			item.Children(func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Box(c).Width(18).Height(18).Draw(func(p *ui.Painter, r ui.Rect) {
-						drawFaceIcon(p, i, r.X+r.W/2, r.Y+r.H/2, 20, textColor)
+						drawFaceIcon(p, i, r.X+r.W/2, r.Y+r.H/2, 20, textColor, w.handFontFamily())
 					})
 					centeredUI(c, w.lang.faceLabel(i), 11, 0, textColor)
 				})
@@ -1062,7 +1068,7 @@ func drawToolbarIcon(p *ui.Painter, icon toolbarIcon, cx, cy, size float32, colo
 	}
 }
 
-func drawFaceIcon(p *ui.Painter, face int, cx, cy, size float32, color ui.Color) {
+func drawFaceIcon(p *ui.Painter, face int, cx, cy, size float32, color ui.Color, handFamily string) {
 	switch face {
 	case faceHandwritten:
 		s := size * 0.62 / 24
@@ -1076,7 +1082,7 @@ func drawFaceIcon(p *ui.Painter, face int, cx, cy, size float32, color ui.Color)
 		p.Line(cx-size*0.14, cy-size*0.11, cx-size*0.14, cy+size*0.11, 1.4, color)
 		p.Line(cx+size*0.14, cy-size*0.11, cx+size*0.14, cy+size*0.11, 1.4, color)
 	case faceScript:
-		span := ui.Span{Text: "12", Font: handFont, Size: size * 0.52, Weight: 600, Color: color}
+		span := ui.Span{Text: "12", Font: handFamily, Size: size * 0.52, Weight: 600, Color: color}
 		w, h := p.MeasureText(0, span)
 		p.RichText(cx-w/2, cy-h/2-size*0.03, 0, span)
 	default:
@@ -1229,7 +1235,7 @@ func main() {
 		if *hour12Flag {
 			p.Hour12 = true
 		}
-		w.face, w.hour12 = p.Face, p.Hour12
+		w.face, w.hour12, w.handFont = p.Face, p.Hour12, p.Font
 		w.theme = normalizeTheme(p.Theme)
 		if *darkFlag {
 			w.theme = "dark"

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"image"
 	"image/color"
 	"testing"
 	"time"
@@ -18,12 +19,17 @@ func rgbaOf(c ui.Color) color.RGBA {
 	return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
 }
 
-func renderFace(t *testing.T, face int, dark bool, size int, now time.Time) *ui.Tester {
+func renderFaceMode(t *testing.T, face int, dark, hour12 bool, size int, now time.Time) *ui.Tester {
 	t.Helper()
-	w := &widget{face: face, systemDark: dark, pinned: defaultPinned}
+	w := &widget{face: face, systemDark: dark, hour12: hour12, pinned: defaultPinned}
 	tt := ui.NewTesterWith(w.view, size, size, ui.TesterOptions{Now: now})
 	tt.Frame()
 	return tt
+}
+
+func renderFace(t *testing.T, face int, dark bool, size int, now time.Time) *ui.Tester {
+	t.Helper()
+	return renderFaceMode(t, face, dark, false, size, now)
 }
 
 func TestDarkAnalogueFacesDrawLightHands(t *testing.T) {
@@ -32,7 +38,7 @@ func TestDarkAnalogueFacesDrawLightHands(t *testing.T) {
 	minute := deg((8 + 42.0/60) * 6)
 	second := deg(42 * 6)
 	for _, face := range []int{faceClassic, faceHandwritten} {
-		tt := renderFace(t, face, true, testSize, now)
+		tt := renderFaceMode(t, face, true, true, testSize, now)
 		img := tt.Image()
 		if n := sampleRay(img, 1, hour, hourR, 2, isLight); n < 8 {
 			t.Errorf("face %d dark hour hand: %d light px, want >= 8", face, n)
@@ -51,7 +57,7 @@ func TestDarkAnalogueFacesDrawLightHands(t *testing.T) {
 
 func TestHandwrittenLightFaceDrawsHands(t *testing.T) {
 	now := time.Date(2026, 6, 15, 10, 8, 42, 0, clock.Belgrade)
-	tt := renderFace(t, faceHandwritten, false, testSize, now)
+	tt := renderFaceMode(t, faceHandwritten, false, true, testSize, now)
 	img := tt.Image()
 	hour := deg((10 + 8.0/60 + 42.0/3600) * 30)
 	minute := deg((8 + 42.0/60) * 6)
@@ -100,22 +106,38 @@ func litRegion(img interface{ At(x, y int) color.Color }, x0, y0, w, h int) []by
 	return out
 }
 
-func TestFlipFaceCardsAndThemeIndependent(t *testing.T) {
+func TestFlipFaceLightAndDarkThemes(t *testing.T) {
 	now := time.Date(2026, 6, 15, 14, 8, 42, 0, clock.Belgrade)
-	img := renderFace(t, faceFlip, false, testSize, now).Image()
+	light := renderFace(t, faceFlip, false, testSize, now).Image()
 	dark := renderFace(t, faceFlip, true, testSize, now).Image()
-	if !bytes.Equal(img.Pix, dark.Pix) {
-		t.Error("flip clock should not have a light or dark variant")
+	if bytes.Equal(light.Pix, dark.Pix) {
+		t.Fatal("flip clock light and dark themes render identically")
 	}
-	if a := pixelAt(img, 2, 2).A; a != 0 {
-		t.Errorf("flip face corner alpha = %d, want transparent", a)
+	if a := pixelAt(light, 2, 2).A; a != 0 {
+		t.Errorf("light flip face corner alpha = %d, want transparent", a)
 	}
-	lit := countColorNear(img, 0, toolbarHeight, testSize, testSize-toolbarHeight, rgbaOf(flipTextColor), 24)
-	if lit < 2000 {
-		t.Errorf("flip clock has %d light numeral pixels, want rendered flip cards", lit)
+	if a := pixelAt(dark, 2, 2).A; a != 0 {
+		t.Errorf("dark flip face corner alpha = %d, want transparent", a)
+	}
+	lightPal := flipPalette(false)
+	darkPal := flipPalette(true)
+	if n := countColorNear(light, 0, toolbarHeight, testSize, testSize-toolbarHeight, rgbaOf(lightPal.digit), 24); n < 2000 {
+		t.Errorf("light flip clock has %d dark ink digit pixels, want visible rendered digits", n)
+	}
+	if n := countColorNear(dark, 0, toolbarHeight, testSize, testSize-toolbarHeight, rgbaOf(darkPal.digit), 24); n < 2000 {
+		t.Errorf("dark flip clock has %d light digit pixels, want visible rendered digits", n)
+	}
+	r := ui.Rect{X: 0, Y: toolbarHeight, W: testSize, H: testSize - toolbarHeight}
+	_, lightSpan := flipBadgeLayout(r, now, false, langEN, lightPal)
+	_, darkSpan := flipBadgeLayout(r, now, false, langEN, darkPal)
+	if lightSpan.Color != lightPal.badgeText || darkSpan.Color != darkPal.badgeText {
+		t.Errorf("flip badge colors = %v/%v, want palette colors %v/%v", lightSpan.Color, darkSpan.Color, lightPal.badgeText, darkPal.badgeText)
+	}
+	if lightSpan.Color == darkSpan.Color {
+		t.Error("flip badge text color is identical in light and dark themes")
 	}
 	later := renderFace(t, faceFlip, false, testSize, time.Date(2026, 6, 15, 14, 9, 42, 0, clock.Belgrade)).Image()
-	if bytes.Equal(litRegion(img, 10, toolbarHeight+30, 300, 170), litRegion(later, 10, toolbarHeight+30, 300, 170)) {
+	if bytes.Equal(litRegion(light, 10, toolbarHeight+30, 300, 170), litRegion(later, 10, toolbarHeight+30, 300, 170)) {
 		t.Error("flip clock did not change cards when the minute changed")
 	}
 }
@@ -348,7 +370,7 @@ func TestFaceTransitionAnimatesAndSettles(t *testing.T) {
 }
 
 func TestPlaceTransitionRapidRetargetStress(t *testing.T) {
-	w := &widget{zone: 0}
+	w := &widget{zone: 0, hour12: true}
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 	tt.Frame()
@@ -417,7 +439,7 @@ func TestPlaceTransitionRapidRetargetStress(t *testing.T) {
 	if w.placeAnimating {
 		t.Fatal("place transition still active after settling")
 	}
-	fresh := &widget{zone: w.zone}
+	fresh := &widget{zone: w.zone, hour12: true}
 	ftt := ui.NewTesterWith(fresh.view, testSize, testSize, ui.TesterOptions{Now: tt.Now()})
 	ftt.Frame()
 	if !bytes.Equal(
@@ -598,6 +620,198 @@ func TestScriptFacePlaceTransition(t *testing.T) {
 		litRegion(ftt.Image(), 0, top, testSize, h),
 	) {
 		t.Error("settled script transition differs from a fresh Shanghai render")
+	}
+}
+
+func TestClassic24HourDial(t *testing.T) {
+	now := time.Date(2026, 6, 15, 9, 0, 0, 0, clock.Belgrade)
+	h24 := renderFaceMode(t, faceClassic, false, false, testSize, now).Image()
+	h12 := renderFaceMode(t, faceClassic, false, true, testSize, now).Image()
+	assertRay(t, h24, "classic 24h hour hand", 1, deg(135), hourR, 2, 8, isDark)
+	if n := sampleRay(h24, 1, deg(270), hourR, 2, isDark); n != 0 {
+		t.Errorf("classic 24h dial has %d dark pixels at the 12h hour position", n)
+	}
+	assertRay(t, h12, "classic 12h hour hand", 1, deg(270), hourR, 2, 8, isDark)
+	if n := sampleRay(h12, 1, deg(135), hourR, 2, isDark); n != 0 {
+		t.Errorf("classic 12h dial has %d dark pixels at the 24h hour position", n)
+	}
+	if bytes.Equal(h24.Pix, h12.Pix) {
+		t.Error("classic 24-hour dial renders identically to the 12-hour dial")
+	}
+}
+
+func TestHandwritten24HourDial(t *testing.T) {
+	now := time.Date(2026, 6, 15, 9, 0, 0, 0, clock.Belgrade)
+	h24 := renderFaceMode(t, faceHandwritten, false, false, testSize, now).Image()
+	h12 := renderFaceMode(t, faceHandwritten, false, true, testSize, now).Image()
+	assertRay(t, h24, "handwritten 24h hour hand", 1, deg(135), hourR, 2, 8, isDark)
+	if n := sampleRay(h24, 1, deg(270), hourR, 2, isDark); n != 0 {
+		t.Errorf("handwritten 24h dial has %d dark pixels at the 12h hour position", n)
+	}
+	assertRay(t, h12, "handwritten 12h hour hand", 1, deg(270), hourR, 2, 8, isDark)
+	if n := sampleRay(h12, 1, deg(135), hourR, 2, isDark); n != 0 {
+		t.Errorf("handwritten 12h dial has %d dark pixels at the 24h hour position", n)
+	}
+	if bytes.Equal(h24.Pix, h12.Pix) {
+		t.Error("handwritten 24-hour dial renders identically to the 12-hour dial")
+	}
+}
+
+func TestScriptTimeText(t *testing.T) {
+	at := func(h, m int) time.Time { return time.Date(2026, 6, 15, h, m, 0, 0, clock.Belgrade) }
+	cases := []struct {
+		name   string
+		now    time.Time
+		hour12 bool
+		lang   Lang
+		want   string
+	}{
+		{"en 24h afternoon", at(16, 42), false, langEN, "16:42"},
+		{"en 24h midnight", at(0, 5), false, langEN, "00:05"},
+		{"zh 24h afternoon", at(16, 42), false, langZH, "16:42"},
+		{"en 12h afternoon", at(16, 42), true, langEN, "4:42 PM"},
+		{"en 12h midnight", at(0, 5), true, langEN, "12:05 AM"},
+		{"en 12h morning", at(9, 5), true, langEN, "9:05 AM"},
+		{"en 12h noon", at(12, 0), true, langEN, "12:00 PM"},
+		{"zh 12h afternoon", at(16, 42), true, langZH, "下午4:42"},
+		{"zh 12h midnight", at(0, 5), true, langZH, "上午12:05"},
+		{"zh 12h morning", at(9, 5), true, langZH, "上午9:05"},
+		{"zh 12h noon", at(12, 0), true, langZH, "下午12:00"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := scriptTimeText(tc.now, tc.hour12, tc.lang); got != tc.want {
+				t.Errorf("scriptTimeText(%s, %v, %s) = %q, want %q", tc.now.Format("15:04"), tc.hour12, tc.lang, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestScriptFace12HourRendering(t *testing.T) {
+	now := time.Date(2026, 6, 15, 16, 42, 0, 0, clock.Belgrade)
+	h24 := renderFaceMode(t, faceScript, false, false, testSize, now).Image()
+	h12 := renderFaceMode(t, faceScript, false, true, testSize, now).Image()
+	if bytes.Equal(h24.Pix, h12.Pix) {
+		t.Error("script face 12-hour mode renders identically to 24-hour mode")
+	}
+	darkPixels := 0
+	minX, maxX, minY, maxY := testSize, -1, testSize, -1
+	for y := toolbarHeight; y < testSize; y++ {
+		for x := 0; x < testSize; x++ {
+			c := pixelAt(h12, x, y)
+			if isDark(c) {
+				darkPixels++
+			}
+			if c.A > 0 {
+				minX, maxX = min(minX, x), max(maxX, x)
+				minY, maxY = min(minY, y), max(maxY, y)
+			}
+		}
+	}
+	if darkPixels < 400 {
+		t.Errorf("script 12-hour face has %d dark text pixels, want visible 12-hour text", darkPixels)
+	}
+	if maxX < minX || maxY < minY {
+		t.Fatal("script 12-hour face drew no visible pixels")
+	}
+	cx := float64(minX+maxX) / 2
+	cy := float64(minY+maxY) / 2
+	if diff := cx - testSize/2; diff < -6 || diff > 6 {
+		t.Errorf("script 12-hour text center x = %.1f, want near %d", cx, testSize/2)
+	}
+	if diff := cy - float64(testSize)/2; diff < -8 || diff > 8 {
+		t.Errorf("script 12-hour text center y = %.1f, want near %d", cy, testSize/2)
+	}
+	if maxX-minX < testSize*78/100 {
+		t.Errorf("script 12-hour text width = %d px, want a large text filling the window", maxX-minX)
+	}
+}
+
+func TestScriptFacePlaceTransition12Hour(t *testing.T) {
+	w := &widget{face: faceScript, hour12: true}
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
+	tt.Frame()
+	before := append([]byte(nil), tt.Image().Pix...)
+	tt.Move(160, 190)
+	tt.Frame()
+	if err := tt.Click("Choose time zone"); err != nil {
+		t.Fatalf("opening place menu: %v", err)
+	}
+	tt.Frame()
+	if err := tt.Click("China · Shanghai"); err != nil {
+		t.Fatalf("choosing Shanghai: %v", err)
+	}
+	tt.Frame()
+	if !w.placeAnimating {
+		t.Fatal("12-hour script place transition did not start")
+	}
+	if got, want := w.placeFromText, "2:00 PM"; got != want {
+		t.Errorf("place transition old text = %q, want %q", got, want)
+	}
+	tt.Advance(140 * time.Millisecond)
+	mid := append([]byte(nil), tt.Image().Pix...)
+	if bytes.Equal(before, mid) {
+		t.Error("12-hour script text transition did not move mid-flight")
+	}
+	tt.Advance(600 * time.Millisecond)
+	settled := tt.Image()
+	if bytes.Equal(mid, append([]byte(nil), settled.Pix...)) {
+		t.Error("12-hour script text transition did not settle to the new time")
+	}
+	fresh := &widget{face: faceScript, zone: 1, hour12: true}
+	ftt := ui.NewTesterWith(fresh.view, testSize, testSize, ui.TesterOptions{Now: tt.Now()})
+	ftt.Frame()
+	top := toolbarHeight + 30
+	h := testSize - top - resizeZone
+	if !bytes.Equal(
+		litRegion(settled, 0, top, testSize, h),
+		litRegion(ftt.Image(), 0, top, testSize, h),
+	) {
+		t.Error("settled 12-hour script transition differs from a fresh Shanghai render")
+	}
+}
+
+func TestHandFontSelectionChangesRendering(t *testing.T) {
+	now := time.Date(2026, 6, 15, 16, 42, 0, 0, clock.Belgrade)
+	render := func(face int, fontID string) *image.RGBA {
+		w := &widget{face: face, handFont: fontID, pinned: defaultPinned}
+		tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
+		tt.Frame()
+		return tt.Image()
+	}
+	for _, face := range []int{faceHandwritten, faceScript} {
+		base := render(face, "")
+		for _, opt := range handFontOptions {
+			img := render(face, opt.ID)
+			ink := 0
+			for y := toolbarHeight; y < testSize; y++ {
+				for x := 0; x < testSize; x++ {
+					if isDark(pixelAt(img, x, y)) {
+						ink++
+					}
+				}
+			}
+			minInk := 120
+			if face == faceHandwritten {
+				minInk = 1000
+			}
+			if ink < minInk {
+				t.Errorf("%s with font %q has %d visible ink pixels, want >= %d", faceNames[face], opt.ID, ink, minInk)
+			}
+			if opt.ID != "" && bytes.Equal(base.Pix, img.Pix) {
+				t.Errorf("%s renders identically with %s as with the system script font", faceNames[face], opt.Name)
+			}
+		}
+	}
+	for _, face := range []int{faceClassic, faceFlip} {
+		base := render(face, "")
+		for _, opt := range handFontOptions[1:] {
+			img := render(face, opt.ID)
+			if !bytes.Equal(base.Pix, img.Pix) {
+				t.Errorf("%s face changed pixels with font %s", faceNames[face], opt.Name)
+			}
+		}
 	}
 }
 

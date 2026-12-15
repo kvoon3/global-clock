@@ -86,7 +86,7 @@ func assertRay(t *testing.T, img image.Image, name string, scale, angle, radius 
 }
 
 func TestViewDrawsDeterministicPixels(t *testing.T) {
-	w := &widget{}
+	w := &widget{hour12: true}
 	now := time.Date(2026, 6, 15, 10, 8, 42, 0, clock.Belgrade)
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 	tt.Frame()
@@ -125,7 +125,7 @@ func TestViewTicksEverySecond(t *testing.T) {
 }
 
 func TestViewMinuteRollover(t *testing.T) {
-	w := &widget{}
+	w := &widget{hour12: true}
 	start := time.Date(2026, 6, 15, 10, 59, 0, 0, clock.Belgrade)
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: start})
 	tt.Frame()
@@ -142,7 +142,7 @@ func TestViewMinuteRollover(t *testing.T) {
 
 func TestViewHourHandFollowsMinutes(t *testing.T) {
 	render := func(now time.Time) *image.RGBA {
-		w := &widget{}
+		w := &widget{hour12: true}
 		tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 		tt.Frame()
 		return tt.Image()
@@ -234,7 +234,7 @@ func TestToolbarAppearsOnHover(t *testing.T) {
 
 func TestZoneSwitchChangesHands(t *testing.T) {
 	var saved []prefs
-	w := &widget{saveLook: func(p prefs) { saved = append(saved, p) }, pinnedPlaces: defaultPinnedPlaces()}
+	w := &widget{hour12: true, saveLook: func(p prefs) { saved = append(saved, p) }, pinnedPlaces: defaultPinnedPlaces()}
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 	tt.Frame()
@@ -553,7 +553,7 @@ func opaqueInCorner(img image.Image, size int) int {
 }
 
 func TestToolbarFitsAtEverySize(t *testing.T) {
-	labels := []string{"Choose time zone", "Choose face", "Time format not available", "Switch to dark face", "Settings", "Unpin", "Close"}
+	labels := []string{"Choose time zone", "Choose face", "Switch to 12-hour time", "Switch to dark face", "Settings", "Unpin", "Close"}
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	for _, size := range []int{260, 300, 320, 359, 360, 400, 479, 480, 640, 800} {
 		w := &widget{pinned: defaultPinned}
@@ -607,6 +607,37 @@ func TestToolbarKeepsContentWidthCenteredAtEverySize(t *testing.T) {
 	}
 }
 
+func TestSetHandFontNormalizesSavesAndRefreshes(t *testing.T) {
+	var saved []prefs
+	refreshed := 0
+	w := &widget{handFont: "system", saveLook: func(p prefs) { saved = append(saved, p) }, refresh: func() { refreshed++ }}
+	w.setHandFont(" Caveat ")
+	if w.handFont != "caveat" {
+		t.Fatalf("handFont = %q, want caveat", w.handFont)
+	}
+	if len(saved) != 1 || saved[0].Font != "caveat" || refreshed != 1 {
+		t.Fatalf("after Caveat: saved = %+v refreshed = %d, want one save with Font caveat", saved, refreshed)
+	}
+	w.setHandFont("CAVEAT")
+	if len(saved) != 1 || refreshed != 1 {
+		t.Fatalf("unchanged normalized font saved again: saved = %+v refreshed = %d", saved, refreshed)
+	}
+	if got := w.handFontFamily(); got != "Caveat" {
+		t.Errorf("handFontFamily() = %q, want Caveat", got)
+	}
+	w.setHandFont("not-a-font")
+	if w.handFont != "" || len(saved) != 2 || saved[1].Font != "" || refreshed != 2 {
+		t.Fatalf("after unknown font: handFont=%q saved=%+v refreshed=%d, want system font saved", w.handFont, saved, refreshed)
+	}
+	if got := w.handFontFamily(); got != handFont {
+		t.Errorf("handFontFamily() = %q, want system script stack", got)
+	}
+	w.setHandFont("dancing")
+	if got := w.handFontFamily(); got != "Dancing Script" {
+		t.Errorf("handFontFamily() = %q, want Dancing Script", got)
+	}
+}
+
 func TestFaceSwitchingChangesLook(t *testing.T) {
 	var saved []prefs
 	w := &widget{pinned: defaultPinned, saveLook: func(p prefs) { saved = append(saved, p) }}
@@ -649,24 +680,33 @@ func TestFaceSwitchingChangesLook(t *testing.T) {
 	}
 }
 
-func TestThemeToggleDisabledOnFlipClock(t *testing.T) {
+func TestThemeToggleWorksOnFlipClock(t *testing.T) {
 	var saved []prefs
 	w := &widget{face: faceFlip, saveLook: func(p prefs) { saved = append(saved, p) }}
-	now := time.Date(2026, 6, 15, 10, 8, 42, 0, clock.Belgrade)
+	now := time.Date(2026, 6, 15, 14, 8, 42, 0, clock.Belgrade)
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 	tt.Frame()
 	tt.Move(160, 200)
 	tt.Frame()
-	if _, ok := tt.Find("Theme not available"); !ok {
-		t.Error("flip clock: theme control not marked unavailable")
+	light := append([]byte(nil), tt.Image().Pix...)
+	if _, ok := tt.Find("Switch to dark face"); !ok {
+		t.Fatal("flip clock: theme control not found")
 	}
-	if _, ok := tt.Find("Switch to dark face"); ok {
-		t.Error("flip clock: theme control should be disabled")
+	if err := tt.Click("Switch to dark face"); err != nil {
+		t.Fatalf("clicking theme toggle on flip clock: %v", err)
 	}
-	_ = tt.Click("Theme not available")
 	tt.Frame()
-	if w.theme != "" || len(saved) != 0 {
-		t.Errorf("flip clock: disabled theme click changed state (theme=%q saved=%+v)", w.theme, saved)
+	if !w.isDark() || w.theme != "dark" {
+		t.Fatalf("flip clock: after toggle isDark=%v theme=%q, want dark override", w.isDark(), w.theme)
+	}
+	if len(saved) != 1 || saved[0].Theme != "dark" {
+		t.Fatalf("flip clock: saved = %+v, want one record with theme dark", saved)
+	}
+	if bytes.Equal(light, tt.Image().Pix) {
+		t.Error("flip clock: dark theme renders identical pixels to light theme")
+	}
+	if _, ok := tt.Find("Switch to light face (system default)"); !ok {
+		t.Error("flip clock: theme label did not flip after toggling")
 	}
 }
 
@@ -704,25 +744,43 @@ func TestTimeFormatToggleOnFlipClock(t *testing.T) {
 	}
 }
 
-func TestTimeFormatDisabledOnAnalogueFaces(t *testing.T) {
-	for _, face := range []int{faceClassic, faceHandwritten} {
+func TestTimeFormatToggleWorksOnEveryFace(t *testing.T) {
+	now := time.Date(2026, 6, 15, 16, 42, 0, 0, clock.Belgrade)
+	for _, face := range []int{faceClassic, faceHandwritten, faceFlip, faceScript} {
 		var saved []prefs
 		w := &widget{face: face, saveLook: func(p prefs) { saved = append(saved, p) }}
-		now := time.Date(2026, 6, 15, 12, 0, 0, 0, clock.Belgrade)
 		tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 		tt.Frame()
 		tt.Move(160, 200)
 		tt.Frame()
-		if _, ok := tt.Find("Time format not available"); !ok {
-			t.Errorf("face %d: time format control not marked unavailable", face)
+		before := append([]byte(nil), tt.Image().Pix...)
+		if _, ok := tt.Find("Switch to 12-hour time"); !ok {
+			t.Errorf("face %d: time format control not found in enabled state", face)
 		}
-		if _, ok := tt.Find("Switch to 12-hour time"); ok {
-			t.Errorf("face %d: time format control should be disabled", face)
+		if err := tt.Click("Switch to 12-hour time"); err != nil {
+			t.Errorf("face %d: clicking time format: %v", face, err)
+			continue
 		}
-		_ = tt.Click("Time format not available")
 		tt.Frame()
-		if w.hour12 || len(saved) != 0 {
-			t.Errorf("face %d: disabled format click changed state (hour12=%v saved=%+v)", face, w.hour12, saved)
+		if !w.hour12 {
+			t.Errorf("face %d: hour12 is false after clicking time format", face)
+		}
+		if len(saved) != 1 || !saved[0].Hour12 {
+			t.Errorf("face %d: saved = %+v, want one record with hour12 true", face, saved)
+		}
+		if bytes.Equal(before, tt.Image().Pix) {
+			t.Errorf("face %d: turning on 12-hour time did not change rendering", face)
+		}
+		if _, ok := tt.Find("Switch to 24-hour time"); !ok {
+			t.Errorf("face %d: time format label did not flip to Switch to 24-hour time", face)
+		}
+		if err := tt.Click("Switch to 24-hour time"); err != nil {
+			t.Errorf("face %d: clicking time format back: %v", face, err)
+			continue
+		}
+		tt.Frame()
+		if w.hour12 {
+			t.Errorf("face %d: hour12 is true after toggling back", face)
 		}
 	}
 }

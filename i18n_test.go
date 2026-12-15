@@ -71,7 +71,7 @@ func TestChineseToolbarAndPlaceMenu(t *testing.T) {
 	tt.Frame()
 	tt.Move(160, 190)
 	tt.Frame()
-	for _, label := range []string{"选择时区", "选择表盘", "当前表盘不支持时间格式", "切换到深色表盘", "设置", "取消置顶", "关闭"} {
+	for _, label := range []string{"选择时区", "选择表盘", "切换到 12 小时制", "切换到深色表盘", "设置", "取消置顶", "关闭"} {
 		if _, ok := tt.Find(label); !ok {
 			t.Errorf("Chinese toolbar label %q not found", label)
 		}
