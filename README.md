@@ -12,7 +12,8 @@ A small desktop clock widget for macOS and Windows, written in pure Go with
 - Four faces: classic analogue, handwritten, flip clock, handwritten text
   (`HH:mm` in the script font, sized to fill the window). Every face supports
   light and dark themes and 12-hour or 24-hour time. Small analogue dials
-  simplify their ticks and numerals as they shrink. Switching faces crossfades
+  simplify their ticks and numerals as they shrink; handwritten text keeps its
+  visible ink horizontally centered at small sizes. Switching faces crossfades
   with blur and scale instead of sliding vertically.
 - Six bundled handwriting fonts (Caveat, Shadows Into Light, Indie Flower,
   Sacramento, Dancing Script, Pacifico) plus the system script stack,
@@ -21,16 +22,21 @@ A small desktop clock widget for macOS and Windows, written in pure Go with
   color-space picker, and a screen eyedropper on Windows that magnifies the
   pixels around the cursor in a live preview and swaps the pointer for a
   dropper.
-- Six embedded Unsplash photo backgrounds selectable from a thumbnail grid,
-  plus custom background images (PNG, JPEG, WebP, BMP, GIF) that fill the
-  clock behind the current face.
+- Twelve embedded Unsplash photo backgrounds selectable from a thumbnail grid
+  (six landscapes plus six architecture, minimal, and moody presets), plus
+  custom background images (PNG, JPEG, WebP, BMP, GIF). Analog dials render the
+  photo inside the circular dial with a theme wash and contrast halos so ticks,
+  numerals, and hands stay crisp; flip and handwritten text fill the rounded
+  window behind the face.
 - A hover toolbar with time zone, face, settings, pin on top, and close.
-  Settings open as a wider borderless popup window with the same translucent
-  pure black chrome, a custom minimize, fullscreen, and close header, and
-  General, Face, and About tabs. Theme, language, 12/24-hour time, and
-  face-specific options such as the handwriting font, text color, and
-  background live there. Dropdown menus, tabs, switches, choices, and toolbar
-  hover states transition smoothly.
+  Settings open as a wider borderless popup with a solid pure black surface,
+  a custom minimize, fullscreen, and close header, and an adaptive height
+  capped to the display work area with scrolling past the maximum. A single
+  left sidebar lists General, Face, and About; the selected item carries a
+  full-round white capsule that slides smoothly between rows. Theme, language,
+  12/24-hour time, and face-specific options such as the handwriting font,
+  text color, and background live there. Dropdown menus, tabs, switches,
+  choices, and toolbar hover states transition smoothly.
 - Stepless resizing from 130 to 800 px off the corner handle, or the mouse
   wheel. The clock starts at 130 px, its toolbar compacts to fit, and wheel
   zoom stays anchored at the top center.
@@ -86,4 +92,5 @@ name, test, or the docs instead.
 in [ROADMAP.md](ROADMAP.md). The bundled fonts under `resources/fonts` use the
 SIL Open Font License; their licenses are in `resources/fonts/licenses`. The
 bundled background photos are from Unsplash under the Unsplash License; their
-sources are listed in `resources/backgrounds/CREDITS.md`.
+sources are listed in `resources/backgrounds/CREDITS.md`. Dynamic backgrounds
+are noted as a future direction in `ROADMAP.md`.

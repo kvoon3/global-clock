@@ -4,9 +4,11 @@
 
 - Classic and handwritten dials stay legible at small sizes with fading ticks and reduced numerals, minimum stroke widths, and a continuous face area that removes the 260 px resize jump. Wheel zoom stays anchored at the top center.
 - Handwritten text color palette with a theme-aware black/white default dot, solid color dots, a MyGo ColorPicker view, and a screen eyedropper (Windows) with a magnified 11x11 color preview window and dropper cursor.
-- Settings open in a wider standalone borderless popup window centered on the clock display, capped to the work area, with custom minimize, fullscreen, and close controls and General, Face, and About tabs. Face-specific sections still appear only for the relevant faces.
+- Settings open in a wider standalone borderless popup window with an opaque pure black surface, adaptive height capped to the work area (scrolling when content exceeds the maximum), custom minimize, fullscreen, and close controls, and a single left sidebar whose full-round white capsule slides smoothly between General, Face, and About. Face-specific sections still appear only for the relevant faces.
 - Smooth transitions across the UI: face switches crossfade with blur and scale, dropdown flyouts scale/fade in and out, place rows slide when pinned, and tabs, switches, choices, buttons, menus, and toolbar hover colors animate.
-- Six embedded Unsplash photo backgrounds selectable from a thumbnail grid in the Face tab, plus custom background images; selections persist in settings.
+- Twelve embedded Unsplash photo backgrounds selectable from a thumbnail grid in the Face tab (six landscapes plus six brutalist, concrete, dune, fog, dusk-cliff, and streetlight presets), plus custom background images; selections persist in settings.
+- Classic and handwritten analog dials draw background photos inside the dial circle with a theme wash and contrast halos so ticks, numerals, hands, and ring stay crisp; flip and handwritten text keep full-window backgrounds.
+- Handwritten text horizontally centers its visible ink bounds, fixing small-size off-center rendering for script fonts such as Caveat.
 - Toolbar reduced to time zone, face, settings, pin, and close; theme and 12/24-hour time stay in settings. The face picker icon is fixed, and widget chrome uses slightly translucent pure black without outer borders.
 - Chinese 12-hour handwritten text drops the 上午/下午 suffix; the flip clock date badge uses a fixed 13 px font that no longer scales with the window.
 - Flip clock light theme; themes work on every face.
