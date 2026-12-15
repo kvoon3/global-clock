@@ -30,8 +30,10 @@ A small desktop clock widget for macOS and Windows, written in pure Go with
   Settings open as a wider borderless popup with a solid pure black surface,
   a custom minimize, fullscreen, and close header, and an adaptive height
   capped to the display work area with scrolling past the maximum. A single
-  left sidebar lists General, Face, and About; the selected item carries a
-  full-round white capsule that slides smoothly between rows. Theme, language,
+  left sidebar lists General, Clock, Handwriting, Text color, and Background
+  (face-specific tabs appear only when relevant) with About pinned at the
+  bottom; the selected item carries a full-round white capsule that slides
+  smoothly between rows, including down to About. Theme, language,
   12/24-hour time, and face-specific options such as the handwriting font,
   text color, and background live there. Dropdown menus, tabs, switches,
   choices, and toolbar hover states transition smoothly.
