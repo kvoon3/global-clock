@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Add macOS packaging through CI: a release workflow (`.github/workflows/release.yml`) runs on `v<version>` tag pushes, builds on a macOS runner, and uploads the app bundle, dmg, signed update archive, `install.sh`, update manifest, and `SHA256SUMS` to the draft release.
+- Sign macOS builds ad hoc until a Developer ID certificate exists. `install.sh` is the install path because Gatekeeper blocks direct downloads of ad-hoc-signed apps.
+- Require the `MYGO_UPDATER_PRIVATE_KEY` repository secret for signed update archives in CI.
+
 ## 0.4.0
 
 - Windows installer (NSIS): per-user install, Start menu and optional desktop

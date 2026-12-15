@@ -45,8 +45,9 @@ Render a fixed time:
 name in English or Chinese, or the legacy aliases `Shenzhen` / `Huizhou`. Set
 `GLOBAL_CLOCK_DATA_DIR` to give an instance its own settings.json.
 
-Signed builds and Windows installers are produced by `go tool mygo build`; see
-[docs/RELEASE.md](docs/RELEASE.md).
+Signed builds, the Windows installer and the macOS package come from
+`go tool mygo build`; `.github/workflows/release.yml` builds the macOS assets
+on `v<version>` tags. See [docs/RELEASE.md](docs/RELEASE.md).
 
 ## Tests
 
