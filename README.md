@@ -17,7 +17,9 @@ A small desktop clock widget for macOS and Windows, written in pure Go with
   Sacramento, Dancing Script, Pacifico) plus the system script stack,
   selectable for the handwritten faces. Handwritten text also offers a text
   color palette with a theme-aware black/white default, solid color dots, a
-  color-space picker, and a screen eyedropper on Windows.
+  color-space picker, and a screen eyedropper on Windows that magnifies the
+  pixels around the cursor in a live preview and swaps the pointer for a
+  dropper.
 - Custom background images (PNG, JPEG, WebP, BMP, GIF) fill the clock behind
   the current face.
 - A hover toolbar with time zone, face, settings, pin on top, and close.

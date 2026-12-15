@@ -6,6 +6,6 @@ import "github.com/egoist/mygo/ui"
 
 const screenColorSupported = false
 
-func sampleScreenColor() (ui.Color, bool) {
+func sampleScreenColor(publish func(eyedropPreviewFrame)) (ui.Color, bool) {
 	return ui.Color{}, false
 }

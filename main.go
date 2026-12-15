@@ -18,75 +18,76 @@ import (
 const appVersion = "0.4.0"
 
 type widget struct {
-	now              func(time.Time) time.Time
-	zone             int
-	face             int
-	theme            string
-	systemDark       bool
-	hour12           bool
-	handFont         string
-	settingsTab      int
-	pinned           bool
-	dragging         bool
-	interacting      bool
-	menu             dropdownKind
-	menuHost         dropdownHost
-	placeAnchor      ui.Rect
-	faceAnchor       ui.Rect
-	windowSize       int
-	dragStartX       float32
-	dragStartY       float32
-	dragStart        int
-	dragSide         int
-	dragMax          int
-	workLimit        func() int
-	resize           func(int)
-	resizeCentered   func(int)
-	closeWin         func()
-	pin              func(bool)
-	saveLook         func(prefs)
-	checkUpdate      func()
-	openSettings     func()
-	updateAvailable  string
-	refresh          func()
-	pinChanged       func(bool)
-	settingsWin      *settingsWindow
-	tray             *trayController
-	present          func()
-	lang             Lang
-	systemLang       Lang
-	langPref         string
-	loginOpen        func() bool
-	loginSet         func(bool) error
-	startAtLogin     bool
-	loginErr         bool
-	pinnedPlaces     []string
-	zoneReady        bool
-	prevZone         int
-	placeFromHands   clock.Hands
-	placeFromText    string
-	placeFromZone    int
-	placeAnimStart   time.Time
-	placeAnimating   bool
-	faceReady        bool
-	prevFace         int
-	switchFrom       int
-	switchStart      time.Time
-	switchAnimating  bool
-	animFace         int
-	flipDigits       string
-	flipFrom         string
-	flipStart        time.Time
-	flipAnimating    bool
-	scriptColor      string
-	pickerOpen       bool
-	pickerColor      ui.Color
-	sampleColor      func() (ui.Color, bool)
-	onMain           func(func())
-	backgroundPath   string
-	background       *ui.Bitmap
-	backgroundErr    bool
-	backgroundPicker func(title string) (string, error)
+	now                func(time.Time) time.Time
+	zone               int
+	face               int
+	theme              string
+	systemDark         bool
+	hour12             bool
+	handFont           string
+	settingsTab        int
+	pinned             bool
+	dragging           bool
+	interacting        bool
+	menu               dropdownKind
+	menuHost           dropdownHost
+	placeAnchor        ui.Rect
+	faceAnchor         ui.Rect
+	windowSize         int
+	dragStartX         float32
+	dragStartY         float32
+	dragStart          int
+	dragSide           int
+	dragMax            int
+	workLimit          func() int
+	resize             func(int)
+	resizeCentered     func(int)
+	closeWin           func()
+	pin                func(bool)
+	saveLook           func(prefs)
+	checkUpdate        func()
+	openSettings       func()
+	updateAvailable    string
+	refresh            func()
+	pinChanged         func(bool)
+	settingsWin        *settingsWindow
+	tray               *trayController
+	present            func()
+	lang               Lang
+	systemLang         Lang
+	langPref           string
+	loginOpen          func() bool
+	loginSet           func(bool) error
+	startAtLogin       bool
+	loginErr           bool
+	pinnedPlaces       []string
+	zoneReady          bool
+	prevZone           int
+	placeFromHands     clock.Hands
+	placeFromText      string
+	placeFromZone      int
+	placeAnimStart     time.Time
+	placeAnimating     bool
+	faceReady          bool
+	prevFace           int
+	switchFrom         int
+	switchStart        time.Time
+	switchAnimating    bool
+	animFace           int
+	flipDigits         string
+	flipFrom           string
+	flipStart          time.Time
+	flipAnimating      bool
+	scriptColor        string
+	pickerOpen         bool
+	pickerColor        ui.Color
+	sampleColor        colorSampler
+	makeEyedropPreview func() eyedropPreview
+	onMain             func(func())
+	backgroundPath     string
+	background         *ui.Bitmap
+	backgroundErr      bool
+	backgroundPicker   func(title string) (string, error)
 }
 
 const (
@@ -1200,6 +1201,9 @@ func main() {
 		}
 		if screenColorSupported {
 			w.sampleColor = sampleScreenColor
+			w.makeEyedropPreview = func() eyedropPreview {
+				return newEyedropperPreview(w)
+			}
 		}
 		host := &flyoutDropdowns{w: w, win: win}
 		w.menuHost = host

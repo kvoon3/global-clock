@@ -187,12 +187,23 @@ func (w *widget) startEyedropper() {
 	if sample == nil {
 		return
 	}
+	var preview eyedropPreview
+	if w.makeEyedropPreview != nil {
+		preview = w.makeEyedropPreview()
+	}
 	if w.settingsWin != nil {
 		w.settingsWin.hide()
 	}
 	go func() {
-		col, ok := sample()
+		col, ok := sample(func(frame eyedropPreviewFrame) {
+			if preview != nil {
+				preview.update(frame)
+			}
+		})
 		w.runOnMain(func() {
+			if preview != nil {
+				preview.close()
+			}
 			w.pickerOpen = true
 			if ok {
 				w.pickerColor = col

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"image"
 	"math"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,6 +14,47 @@ import (
 )
 
 var errTestLogin = errors.New("startup entry unavailable")
+
+type fakeEyedropPreview struct {
+	mu     sync.Mutex
+	frames []eyedropPreviewFrame
+	closes int
+}
+
+func (f *fakeEyedropPreview) update(frame eyedropPreviewFrame) {
+	f.mu.Lock()
+	f.frames = append(f.frames, frame)
+	f.mu.Unlock()
+}
+
+func (f *fakeEyedropPreview) close() {
+	f.mu.Lock()
+	f.closes++
+	f.mu.Unlock()
+}
+
+func (f *fakeEyedropPreview) framesSnapshot() []eyedropPreviewFrame {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]eyedropPreviewFrame(nil), f.frames...)
+}
+
+func (f *fakeEyedropPreview) closeCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.closes
+}
+
+func syntheticEyedropFrame(center ui.Color) eyedropPreviewFrame {
+	var grid [11][11]ui.Color
+	for y := 0; y < 11; y++ {
+		for x := 0; x < 11; x++ {
+			grid[y][x] = ui.RGB(uint8(10+x*20), uint8(20+y*18), 180)
+		}
+	}
+	grid[5][5] = center
+	return eyedropPreviewFrame{X: 640, Y: 360, Center: center, Grid: grid}
+}
 
 func defaultSettingsNow() time.Time {
 	return time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
@@ -200,8 +242,8 @@ func TestSettingsGeneralTab(t *testing.T) {
 			t.Error("pin callback got false after re-pin, want true")
 		}
 	case <-time.After(time.Second):
-			t.Error("pin callback was not called on re-pin")
-		}
+		t.Error("pin callback was not called on re-pin")
+	}
 	click("Start with Windows: Off")
 	if !w.startAtLogin || !loginOn || len(loginCalls) != 1 || !loginCalls[0] {
 		t.Errorf("startup toggle on: startAtLogin=%v loginOn=%v calls=%v", w.startAtLogin, loginOn, loginCalls)
@@ -647,7 +689,15 @@ func TestSettingsScriptColorEyedropper(t *testing.T) {
 			saveLook: func(p prefs) { saved = append(saved, p) },
 			refresh:  func() { refreshCalls++ },
 		}
-		w.sampleColor = func() (ui.Color, bool) {
+		preview := &fakeEyedropPreview{}
+		created := 0
+		frame := syntheticEyedropFrame(ui.RGB(0, 255, 0))
+		w.makeEyedropPreview = func() eyedropPreview {
+			created++
+			return preview
+		}
+		w.sampleColor = func(publish func(eyedropPreviewFrame)) (ui.Color, bool) {
+			publish(frame)
 			close(sampled)
 			<-release
 			return ui.RGB(0, 255, 0), true
@@ -670,6 +720,15 @@ func TestSettingsScriptColorEyedropper(t *testing.T) {
 		case <-time.After(2 * time.Second):
 			t.Fatal("sampleColor was not called")
 		}
+		if created != 1 {
+			t.Errorf("preview created %d times, want 1", created)
+		}
+		if frames := preview.framesSnapshot(); len(frames) != 1 || frames[0] != frame {
+			t.Errorf("preview frames = %+v, want the published frame", frames)
+		}
+		if preview.closeCount() != 0 {
+			t.Errorf("preview closed while sampling, closes = %d", preview.closeCount())
+		}
 		if !st.s.hidden {
 			t.Error("settings window was not hidden while sampling the screen")
 		}
@@ -678,6 +737,9 @@ func TestSettingsScriptColorEyedropper(t *testing.T) {
 		case <-done:
 		case <-time.After(2 * time.Second):
 			t.Fatal("eyedropper did not post back to the main thread")
+		}
+		if preview.closeCount() != 1 {
+			t.Errorf("preview closes = %d after success, want 1", preview.closeCount())
 		}
 		if st.s.hidden {
 			t.Error("settings window stayed hidden after eyedropper")
@@ -712,7 +774,11 @@ func TestSettingsScriptColorEyedropper(t *testing.T) {
 			scriptColor: "#ef4444",
 			saveLook:    func(p prefs) { saved = append(saved, p) },
 		}
-		w.sampleColor = func() (ui.Color, bool) {
+		preview := &fakeEyedropPreview{}
+		frame := syntheticEyedropFrame(ui.RGB(0, 255, 0))
+		w.makeEyedropPreview = func() eyedropPreview { return preview }
+		w.sampleColor = func(publish func(eyedropPreviewFrame)) (ui.Color, bool) {
+			publish(frame)
 			close(sampled)
 			<-release
 			return ui.Color{}, false
@@ -737,6 +803,9 @@ func TestSettingsScriptColorEyedropper(t *testing.T) {
 		case <-time.After(2 * time.Second):
 			t.Fatal("sampleColor was not called")
 		}
+		if frames := preview.framesSnapshot(); len(frames) != 1 || frames[0] != frame {
+			t.Errorf("preview frames = %+v, want the published frame", frames)
+		}
 		if !st.s.hidden {
 			t.Error("settings window was not hidden while sampling the screen")
 		}
@@ -745,6 +814,9 @@ func TestSettingsScriptColorEyedropper(t *testing.T) {
 		case <-done:
 		case <-time.After(2 * time.Second):
 			t.Fatal("eyedropper cancel did not post back to the main thread")
+		}
+		if preview.closeCount() != 1 {
+			t.Errorf("preview closes = %d after cancel, want 1", preview.closeCount())
 		}
 		if st.s.hidden {
 			t.Error("settings window stayed hidden after canceled eyedropper")
@@ -771,7 +843,13 @@ func TestSettingsScriptColorEyedropper(t *testing.T) {
 		done := make(chan struct{})
 		opened := 0
 		w := &widget{pinned: defaultPinned, face: faceScript, lang: langEN}
-		w.sampleColor = func() (ui.Color, bool) { return ui.Color{}, false }
+		preview := &fakeEyedropPreview{}
+		frame := syntheticEyedropFrame(ui.RGB(0, 255, 0))
+		w.makeEyedropPreview = func() eyedropPreview { return preview }
+		w.sampleColor = func(publish func(eyedropPreviewFrame)) (ui.Color, bool) {
+			publish(frame)
+			return ui.Color{}, false
+		}
 		w.onMain = func(fn func()) {
 			fn()
 			close(done)
@@ -782,6 +860,12 @@ func TestSettingsScriptColorEyedropper(t *testing.T) {
 		case <-done:
 		case <-time.After(2 * time.Second):
 			t.Fatal("eyedropper did not post back to the main thread")
+		}
+		if preview.closeCount() != 1 {
+			t.Errorf("preview closes = %d without settings window, want 1", preview.closeCount())
+		}
+		if frames := preview.framesSnapshot(); len(frames) != 1 || frames[0] != frame {
+			t.Errorf("preview frames = %+v, want the published frame", frames)
 		}
 		if opened != 1 {
 			t.Errorf("openSettings calls = %d, want 1", opened)

@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Classic and handwritten dials stay legible at small sizes with fading ticks and reduced numerals, minimum stroke widths, and a continuous face area that removes the 260 px resize jump. Wheel zoom stays anchored at the top center.
-- Handwritten text color palette with a theme-aware black/white default dot, solid color dots, a MyGo ColorPicker view, and a screen eyedropper (Windows).
+- Handwritten text color palette with a theme-aware black/white default dot, solid color dots, a MyGo ColorPicker view, and a screen eyedropper (Windows) with a magnified color preview and dropper cursor.
 - Settings open from a toolbar dropdown instead of a separate window, with face-specific sections: the handwriting font picker and text color appear only on handwritten faces.
 - Toolbar reduced to time zone, face, settings, pin, and close; theme and 12/24-hour time stay in settings. The face picker icon is fixed, and widget chrome uses slightly translucent pure black.
 - Custom background image behind the face, persisted in settings.
