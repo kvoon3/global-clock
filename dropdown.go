@@ -141,7 +141,7 @@ func (w *widget) placeMenuView(c *ui.Context) {
 				b.Background(bg)
 				textColor := idleLabelColor
 				if idx == w.zone {
-					textColor = faceColor
+					textColor = uiTextColor
 				}
 				b.Children(func() {
 					centeredUI(c, label, 11, 0, textColor)
@@ -213,7 +213,7 @@ func (w *widget) faceMenuView(c *ui.Context) {
 			b.Background(bg)
 			textColor := idleLabelColor
 			if i == w.face {
-				textColor = faceColor
+				textColor = uiTextColor
 			}
 			b.Children(func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {

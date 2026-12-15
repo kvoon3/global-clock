@@ -684,19 +684,17 @@ func opaqueInCorner(img image.Image, size int) int {
 }
 
 func TestToolbarFitsAtEverySize(t *testing.T) {
-	tinyLabels := []string{"Choose time zone", "Choose face", "Settings", "Unpin", "Close"}
-	labels := []string{"Choose time zone", "Choose face", "Switch to 12-hour time", "Switch to dark face", "Settings", "Unpin", "Close"}
-	absentInTiny := []string{"Switch to 12-hour time", "Switch to dark face"}
+	labels := []string{"Choose time zone", "Choose face", "Settings", "Unpin", "Close"}
+	absent := []string{"Switch to 12-hour time", "Switch to 24-hour time", "Switch to dark face", "Switch to light face", "Switch to light face (system default)", "Switch to dark face (system default)"}
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
-	check := func(size int, want, absent []string) {
-		t.Helper()
+	for _, size := range []int{130, 140, 155, 159, 160, 180, 259, 260, 300, 320, 640, 800} {
 		w := &widget{pinned: defaultPinned}
 		tt := ui.NewTesterWith(w.view, size, size, ui.TesterOptions{Now: now})
 		tt.Frame()
 		tt.Move(float32(size)/2, float32(size)*0.7)
 		tt.Frame()
 		top := toolbarHeightFor(float32(size))
-		for _, label := range want {
+		for _, label := range labels {
 			r, ok := tt.Find(label)
 			if !ok {
 				t.Errorf("size %d: %q not found in toolbar", size, label)
@@ -708,18 +706,46 @@ func TestToolbarFitsAtEverySize(t *testing.T) {
 		}
 		for _, label := range absent {
 			if _, ok := tt.Find(label); ok {
-				t.Errorf("size %d: %q shown in compact toolbar, want hidden", size, label)
+				t.Errorf("size %d: %q shown in toolbar, want moved into Settings", size, label)
 			}
 		}
 		if _, ok := tt.Find("Huizhou"); ok {
 			t.Errorf("size %d: unified Huizhou/Shenzhen zone still shows Huizhou", size)
 		}
 	}
-	for _, size := range []int{130, 140, 155, 159} {
-		check(size, tinyLabels, absentInTiny)
+}
+
+func TestToolbarExposesOnlyFiveControls(t *testing.T) {
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	w := &widget{pinned: defaultPinned}
+	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
+	tt.Frame()
+	tt.Move(160, 200)
+	tt.Frame()
+	top := toolbarHeightFor(testSize)
+	want := map[string]bool{"Choose time zone": true, "Choose face": true, "Settings": true, "Unpin": true, "Close": true}
+	got := map[string]bool{}
+	for _, info := range tt.AccessAll() {
+		if info.Role != ui.RoleButton || info.Bounds.H <= 0 {
+			continue
+		}
+		if info.Bounds.Y >= top || info.Bounds.Y+info.Bounds.H <= 0 {
+			continue
+		}
+		got[info.Name] = true
 	}
-	for _, size := range []int{160, 180, 259, 260, 300, 320, 640, 800} {
-		check(size, labels, nil)
+	if len(got) != len(want) {
+		t.Errorf("toolbar accessible controls = %v, want exactly %d", got, len(want))
+	}
+	for label := range want {
+		if !got[label] {
+			t.Errorf("toolbar accessible control %q missing", label)
+		}
+	}
+	for _, label := range []string{"Switch to 12-hour time", "Switch to 24-hour time", "Switch to dark face", "Switch to light face"} {
+		if got[label] || tt.HasText(label) {
+			t.Errorf("removed toolbar control %q still exposed", label)
+		}
 	}
 }
 
@@ -825,65 +851,88 @@ func TestFaceSwitchingChangesLook(t *testing.T) {
 
 func TestThemeToggleWorksOnFlipClock(t *testing.T) {
 	var saved []prefs
-	w := &widget{face: faceFlip, saveLook: func(p prefs) { saved = append(saved, p) }}
+	refreshed := 0
+	host := &fakeDropdownHost{}
+	w := &widget{face: faceFlip, menuHost: host, saveLook: func(p prefs) { saved = append(saved, p) }, refresh: func() { refreshed++ }}
 	now := time.Date(2026, 6, 15, 14, 8, 42, 0, clock.Belgrade)
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 	tt.Frame()
 	tt.Move(160, 200)
 	tt.Frame()
 	light := append([]byte(nil), tt.Image().Pix...)
-	if _, ok := tt.Find("Switch to dark face"); !ok {
-		t.Fatal("flip clock: theme control not found")
+	panel := dropdownPanelTester(t, w, dropdownSettings, now)
+	if err := panel.Click("Dark"); err != nil {
+		t.Fatalf("clicking Dark on flip clock: %v", err)
 	}
-	if err := tt.Click("Switch to dark face"); err != nil {
-		t.Fatalf("clicking theme toggle on flip clock: %v", err)
-	}
+	panel.Frame()
 	tt.Frame()
 	if !w.isDark() || w.theme != "dark" {
-		t.Fatalf("flip clock: after toggle isDark=%v theme=%q, want dark override", w.isDark(), w.theme)
+		t.Fatalf("flip clock: after Dark isDark=%v theme=%q, want dark override", w.isDark(), w.theme)
 	}
 	if len(saved) != 1 || saved[0].Theme != "dark" {
 		t.Fatalf("flip clock: saved = %+v, want one record with theme dark", saved)
 	}
+	if refreshed == 0 || host.refreshes == 0 {
+		t.Fatalf("flip clock: refresh=%d host refreshes=%d, want both", refreshed, host.refreshes)
+	}
 	if bytes.Equal(light, tt.Image().Pix) {
 		t.Error("flip clock: dark theme renders identical pixels to light theme")
 	}
-	if _, ok := tt.Find("Switch to light face (system default)"); !ok {
-		t.Error("flip clock: theme label did not flip after toggling")
+	if err := panel.Click("System"); err != nil {
+		t.Fatalf("clicking System on flip clock: %v", err)
+	}
+	panel.Frame()
+	tt.Frame()
+	if w.isDark() || w.theme != "" {
+		t.Fatalf("flip clock: after System isDark=%v theme=%q, want system light", w.isDark(), w.theme)
+	}
+	if len(saved) != 2 || saved[1].Theme != "" {
+		t.Fatalf("flip clock: saved = %+v, want second record with no theme override", saved)
+	}
+	if !bytes.Equal(light, tt.Image().Pix) {
+		t.Error("flip clock: returning to system light did not restore light pixels")
 	}
 }
 
 func TestTimeFormatToggleOnFlipClock(t *testing.T) {
 	var saved []prefs
-	w := &widget{face: faceFlip, saveLook: func(p prefs) { saved = append(saved, p) }}
+	refreshed := 0
+	host := &fakeDropdownHost{}
+	w := &widget{face: faceFlip, menuHost: host, saveLook: func(p prefs) { saved = append(saved, p) }, refresh: func() { refreshed++ }}
 	now := time.Date(2026, 6, 15, 16, 42, 0, 0, clock.Belgrade)
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 	tt.Frame()
 	tt.Move(160, 200)
 	tt.Frame()
 	before := append([]byte(nil), tt.Image().Pix...)
-	if err := tt.Click("Switch to 12-hour time"); err != nil {
-		t.Fatalf("clicking time format: %v", err)
+	panel := dropdownPanelTester(t, w, dropdownSettings, now)
+	if err := panel.Click("12-hour"); err != nil {
+		t.Fatalf("clicking 12-hour: %v", err)
 	}
+	panel.Frame()
 	tt.Frame()
 	if !w.hour12 {
-		t.Fatal("hour12 is false after clicking time format")
+		t.Fatal("hour12 is false after clicking 12-hour")
 	}
 	if len(saved) != 1 || !saved[0].Hour12 {
 		t.Fatalf("saved = %+v, want one record with hour12 true", saved)
 	}
+	if refreshed == 0 || host.refreshes == 0 {
+		t.Fatalf("12-hour: refresh=%d host refreshes=%d, want both", refreshed, host.refreshes)
+	}
 	if bytes.Equal(before, tt.Image().Pix) {
 		t.Error("turning on 12-hour time did not change the flip clock rendering")
 	}
-	if _, ok := tt.Find("Switch to 24-hour time"); !ok {
-		t.Error("time format label did not flip to Switch to 24-hour time")
+	if err := panel.Click("24-hour"); err != nil {
+		t.Fatalf("clicking 24-hour: %v", err)
 	}
-	if err := tt.Click("Switch to 24-hour time"); err != nil {
-		t.Fatalf("clicking time format back: %v", err)
-	}
+	panel.Frame()
 	tt.Frame()
 	if w.hour12 {
-		t.Fatal("hour12 is true after toggling back")
+		t.Fatal("hour12 is true after clicking 24-hour")
+	}
+	if len(saved) != 2 || saved[1].Hour12 {
+		t.Fatalf("saved = %+v, want second record with hour12 false", saved)
 	}
 }
 
@@ -891,39 +940,44 @@ func TestTimeFormatToggleWorksOnEveryFace(t *testing.T) {
 	now := time.Date(2026, 6, 15, 16, 42, 0, 0, clock.Belgrade)
 	for _, face := range []int{faceClassic, faceHandwritten, faceFlip, faceScript} {
 		var saved []prefs
-		w := &widget{face: face, saveLook: func(p prefs) { saved = append(saved, p) }}
+		refreshed := 0
+		host := &fakeDropdownHost{}
+		w := &widget{face: face, menuHost: host, saveLook: func(p prefs) { saved = append(saved, p) }, refresh: func() { refreshed++ }}
 		tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 		tt.Frame()
 		tt.Move(160, 200)
 		tt.Frame()
 		before := append([]byte(nil), tt.Image().Pix...)
-		if _, ok := tt.Find("Switch to 12-hour time"); !ok {
-			t.Errorf("face %d: time format control not found in enabled state", face)
-		}
-		if err := tt.Click("Switch to 12-hour time"); err != nil {
-			t.Errorf("face %d: clicking time format: %v", face, err)
+		panel := dropdownPanelTester(t, w, dropdownSettings, now)
+		if err := panel.Click("12-hour"); err != nil {
+			t.Errorf("face %d: clicking 12-hour: %v", face, err)
 			continue
 		}
+		panel.Frame()
 		tt.Frame()
 		if !w.hour12 {
-			t.Errorf("face %d: hour12 is false after clicking time format", face)
+			t.Errorf("face %d: hour12 is false after clicking 12-hour", face)
 		}
 		if len(saved) != 1 || !saved[0].Hour12 {
 			t.Errorf("face %d: saved = %+v, want one record with hour12 true", face, saved)
 		}
+		if refreshed == 0 || host.refreshes == 0 {
+			t.Errorf("face %d: refresh=%d host refreshes=%d, want both", face, refreshed, host.refreshes)
+		}
 		if bytes.Equal(before, tt.Image().Pix) {
 			t.Errorf("face %d: turning on 12-hour time did not change rendering", face)
 		}
-		if _, ok := tt.Find("Switch to 24-hour time"); !ok {
-			t.Errorf("face %d: time format label did not flip to Switch to 24-hour time", face)
-		}
-		if err := tt.Click("Switch to 24-hour time"); err != nil {
-			t.Errorf("face %d: clicking time format back: %v", face, err)
+		if err := panel.Click("24-hour"); err != nil {
+			t.Errorf("face %d: clicking 24-hour: %v", face, err)
 			continue
 		}
+		panel.Frame()
 		tt.Frame()
 		if w.hour12 {
-			t.Errorf("face %d: hour12 is true after toggling back", face)
+			t.Errorf("face %d: hour12 is true after clicking 24-hour", face)
+		}
+		if len(saved) != 2 || saved[1].Hour12 {
+			t.Errorf("face %d: saved = %+v, want second record with hour12 false", face, saved)
 		}
 	}
 }
@@ -997,55 +1051,138 @@ func TestWindowRemovesSystemBorder(t *testing.T) {
 	}
 }
 
+func snapshotRGBA(src *image.RGBA) *image.RGBA {
+	dst := image.NewRGBA(src.Bounds())
+	copy(dst.Pix, src.Pix)
+	return dst
+}
+
+func rectPixelsEqual(a, b image.Image, r ui.Rect) bool {
+	x0, y0 := int(math.Floor(float64(r.X))), int(math.Floor(float64(r.Y)))
+	x1, y1 := int(math.Ceil(float64(r.X+r.W))), int(math.Ceil(float64(r.Y+r.H)))
+	for y := y0; y < y1; y++ {
+		for x := x0; x < x1; x++ {
+			if pixelAt(a, x, y) != pixelAt(b, x, y) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func relativeCropEqual(a image.Image, ra ui.Rect, b image.Image, rb ui.Rect, w int) bool {
+	ax, ay := int(math.Round(float64(ra.X))), int(math.Round(float64(ra.Y)))
+	bx, by := int(math.Round(float64(rb.X))), int(math.Round(float64(rb.Y)))
+	h := int(math.Round(float64(ra.H)))
+	if hb := int(math.Round(float64(rb.H))); hb < h {
+		h = hb
+	}
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			if pixelAt(a, ax+x, ay+y) != pixelAt(b, bx+x, by+y) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func TestFaceTriggerIconStaysFixed(t *testing.T) {
+	now := time.Date(2026, 6, 15, 10, 8, 42, 0, clock.Belgrade)
+	w := &widget{pinned: defaultPinned, face: faceClassic, now: func(time.Time) time.Time { return now }}
+	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
+	tt.Frame()
+	tt.Move(160, 200)
+	tt.Frame()
+	faceRect, ok := tt.Find("Choose face")
+	if !ok {
+		t.Fatal("Choose face button not found")
+	}
+	classic := snapshotRGBA(tt.Image())
+	for _, face := range []int{faceFlip, faceScript, faceHandwritten} {
+		w.face = face
+		tt.Frame()
+		img := tt.Image()
+		if !rectPixelsEqual(classic, img, faceRect) {
+			t.Errorf("face %d: Choose face trigger pixels changed, want the fixed classic dial icon", face)
+		}
+		if rectPixelsEqual(classic, img, ui.Rect{X: 0, Y: toolbarHeight, W: testSize, H: testSize - toolbarHeight}) {
+			t.Errorf("face %d: face rendering below the toolbar did not change", face)
+		}
+	}
+	w.face = faceClassic
+	menu := dropdownPanelTester(t, w, dropdownFace, now)
+	flipRow, okFlip := menu.Find("Flip clock")
+	handRow, okHand := menu.Find("Handwritten face")
+	scriptRow, okScript := menu.Find("Handwritten text")
+	if !okFlip || !okHand || !okScript {
+		t.Fatalf("face menu rows missing: flip=%v handwritten=%v script=%v", okFlip, okHand, okScript)
+	}
+	if relativeCropEqual(menu.Image(), flipRow, menu.Image(), handRow, 26) {
+		t.Error("face menu flip and handwritten rows show identical icons")
+	}
+	if relativeCropEqual(menu.Image(), handRow, menu.Image(), scriptRow, 26) {
+		t.Error("face menu handwritten and script rows show identical icons")
+	}
+}
+
 func TestThemeToggleChangesFaceAndSaves(t *testing.T) {
 	var saved []prefs
-	w := &widget{pinned: defaultPinned, saveLook: func(p prefs) { saved = append(saved, p) }}
+	refreshed := 0
+	host := &fakeDropdownHost{}
+	w := &widget{
+		pinned:   defaultPinned,
+		menuHost: host,
+		saveLook: func(p prefs) { saved = append(saved, p) },
+		refresh:  func() { refreshed++ },
+	}
 	now := time.Date(2026, 6, 15, 10, 8, 42, 0, clock.Belgrade)
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 	tt.Frame()
 	tt.Move(160, 200)
 	tt.Frame()
 	light := append([]byte(nil), tt.Image().Pix...)
-
-	if err := tt.Click("Switch to dark face"); err != nil {
-		t.Fatalf("clicking theme toggle: %v", err)
+	panel := dropdownPanelTester(t, w, dropdownSettings, now)
+	click := func(label string) {
+		t.Helper()
+		if err := panel.Click(label); err != nil {
+			t.Fatalf("clicking %q: %v", label, err)
+		}
+		panel.Frame()
+		tt.Frame()
 	}
-	tt.Frame()
+	click("Dark")
 	if !w.isDark() || w.theme != "dark" {
-		t.Fatalf("after toggle: isDark=%v theme=%q, want dark override", w.isDark(), w.theme)
+		t.Fatalf("after Dark: isDark=%v theme=%q, want dark override", w.isDark(), w.theme)
 	}
 	if len(saved) != 1 || saved[0].Theme != "dark" {
 		t.Fatalf("saved = %+v, want one record with theme dark", saved)
 	}
+	if refreshed == 0 || host.refreshes == 0 {
+		t.Fatalf("after Dark: refresh=%d host refreshes=%d, want both", refreshed, host.refreshes)
+	}
 	if bytes.Equal(light, tt.Image().Pix) {
 		t.Error("dark face renders identical pixels to light face")
 	}
-	if _, ok := tt.Find("Switch to light face (system default)"); !ok {
-		t.Error("theme button label did not indicate switching back to the system default")
-	}
-	if err := tt.Click("Switch to light face (system default)"); err != nil {
-		t.Fatalf("clicking theme toggle back: %v", err)
-	}
-	tt.Frame()
+	click("System")
 	if w.isDark() || w.theme != "" {
-		t.Fatalf("after toggle back: isDark=%v theme=%q, want following system light", w.isDark(), w.theme)
+		t.Fatalf("after System: isDark=%v theme=%q, want following system light", w.isDark(), w.theme)
 	}
 	if len(saved) != 2 || saved[1].Theme != "" {
 		t.Fatalf("saved = %+v, want second record with no theme override", saved)
 	}
-	tt.Move(160, 200)
-	tt.Frame()
 	if !bytes.Equal(light, tt.Image().Pix) {
 		t.Error("returning to system light did not restore the light face pixels")
 	}
-	if _, ok := tt.Find("Switch to dark face"); !ok {
-		t.Error("theme button label did not return to Switch to dark face")
+	click("Light")
+	if w.isDark() || w.theme != "light" || len(saved) != 3 || saved[2].Theme != "light" {
+		t.Fatalf("after Light: isDark=%v theme=%q saved=%+v", w.isDark(), w.theme, saved)
 	}
 }
 
 func TestPinToggle(t *testing.T) {
-	var calls []bool
-	w := &widget{pinned: defaultPinned, pin: func(v bool) { calls = append(calls, v) }}
+	pinCalls := make(chan bool, 2)
+	w := &widget{pinned: defaultPinned, pin: func(v bool) { pinCalls <- v }}
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 	tt.Frame()
@@ -1059,27 +1196,37 @@ func TestPinToggle(t *testing.T) {
 		}
 		tt.Frame()
 	}
+	expectPin := func(step string, want bool) {
+		t.Helper()
+		select {
+		case got := <-pinCalls:
+			if got != want {
+				t.Fatalf("%s: pin callback got %v, want %v", step, got, want)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("%s: pin callback was not called", step)
+		}
+		if len(pinCalls) != 0 {
+			t.Fatalf("%s: extra pin callbacks queued", step)
+		}
+	}
 
 	click("Unpin")
-	if len(calls) != 1 || calls[0] != false {
-		t.Fatalf("after unpinning, pin calls = %v, want [false]", calls)
-	}
+	expectPin("after unpinning", false)
 	if _, ok := tt.Find("Pin on top"); !ok {
 		t.Error("toolbar still shows Unpin after unpinning")
 	}
 
 	click("Pin on top")
-	if len(calls) != 2 || calls[1] != true {
-		t.Fatalf("after re-pinning, pin calls = %v, want [false true]", calls)
-	}
+	expectPin("after re-pinning", true)
 	if _, ok := tt.Find("Unpin"); !ok {
 		t.Error("toolbar still shows Pin on top after re-pinning")
 	}
 }
 
 func TestCloseButtonCloses(t *testing.T) {
-	closed := false
-	w := &widget{closeWin: func() { closed = true }}
+	closed := make(chan struct{}, 1)
+	w := &widget{closeWin: func() { closed <- struct{}{} }}
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 	tt.Frame()
@@ -1088,7 +1235,9 @@ func TestCloseButtonCloses(t *testing.T) {
 	if err := tt.Click("Close"); err != nil {
 		t.Fatalf("clicking close: %v", err)
 	}
-	if !closed {
+	select {
+	case <-closed:
+	case <-time.After(time.Second):
 		t.Error("close button did not call closeWin")
 	}
 }
@@ -1128,30 +1277,17 @@ func TestWindowDefaultsToMinimumSize(t *testing.T) {
 
 func TestCompactToolbarLayout(t *testing.T) {
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
-	tiny := []string{"Choose time zone", "Choose face", "Settings", "Unpin", "Close"}
-	full := []string{"Choose time zone", "Choose face", "Switch to 12-hour time", "Switch to dark face", "Settings", "Unpin", "Close"}
-	cases := []struct {
-		size   int
-		labels []string
-	}{
-		{130, tiny},
-		{140, tiny},
-		{159, tiny},
-		{160, full},
-		{200, full},
-		{259, full},
-		{260, full},
-	}
-	for _, tc := range cases {
+	labels := []string{"Choose time zone", "Choose face", "Settings", "Unpin", "Close"}
+	for _, size := range []int{130, 140, 159, 160, 200, 259, 260} {
 		w := &widget{pinned: defaultPinned}
-		tt := ui.NewTesterWith(w.view, tc.size, tc.size, ui.TesterOptions{Now: now})
+		tt := ui.NewTesterWith(w.view, size, size, ui.TesterOptions{Now: now})
 		tt.Frame()
-		tt.Move(float32(tc.size)/2, float32(tc.size)*0.7)
+		tt.Move(float32(size)/2, float32(size)*0.7)
 		tt.Frame()
 		img := tt.Image()
-		minX, maxX := tc.size, -1
+		minX, maxX := size, -1
 		for y := 0; y < toolbarHeight; y++ {
-			for x := 0; x < tc.size; x++ {
+			for x := 0; x < size; x++ {
 				c := pixelAt(img, x, y)
 				if c.A > 220 && c.R < 90 && c.G < 90 && c.B < 90 {
 					minX = min(minX, x)
@@ -1160,25 +1296,25 @@ func TestCompactToolbarLayout(t *testing.T) {
 			}
 		}
 		if maxX < minX {
-			t.Fatalf("size %d: no toolbar pill pixels found", tc.size)
+			t.Fatalf("size %d: no toolbar pill pixels found", size)
 		}
 		pillW := maxX - minX + 1
-		if pillW >= tc.size {
-			t.Errorf("size %d: pill spans %d px, want narrower than the window", tc.size, pillW)
+		if pillW >= size {
+			t.Errorf("size %d: pill spans %d px, want narrower than the window", size, pillW)
 		}
-		leftGap, rightGap := minX, tc.size-1-maxX
+		leftGap, rightGap := minX, size-1-maxX
 		if diff := leftGap - rightGap; diff < -2 || diff > 2 {
-			t.Errorf("size %d: pill gaps left=%d right=%d, want centered", tc.size, leftGap, rightGap)
+			t.Errorf("size %d: pill gaps left=%d right=%d, want centered", size, leftGap, rightGap)
 		}
-		top := toolbarHeightFor(float32(tc.size))
-		for _, label := range tc.labels {
+		top := toolbarHeightFor(float32(size))
+		for _, label := range labels {
 			r, ok := tt.Find(label)
 			if !ok {
-				t.Errorf("size %d: %q not found in toolbar", tc.size, label)
+				t.Errorf("size %d: %q not found in toolbar", size, label)
 				continue
 			}
-			if r.X < 0 || r.X+r.W > float32(tc.size) || r.Y < 0 || r.Y+r.H > top {
-				t.Errorf("size %d: %q spans x %.1f..%.1f y %.1f..%.1f, want inside 0..%d x 0..%.0f", tc.size, label, r.X, r.X+r.W, r.Y, r.Y+r.H, tc.size, top)
+			if r.X < 0 || r.X+r.W > float32(size) || r.Y < 0 || r.Y+r.H > top {
+				t.Errorf("size %d: %q spans x %.1f..%.1f y %.1f..%.1f, want inside 0..%d x 0..%.0f", size, label, r.X, r.X+r.W, r.Y, r.Y+r.H, size, top)
 			}
 		}
 	}
@@ -1247,13 +1383,13 @@ func TestCompactToolbarMenus(t *testing.T) {
 	const size = 130
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	host := &fakeDropdownHost{}
-	var pinCalls []bool
-	closed := false
+	pinCalls := make(chan bool, 2)
+	closed := make(chan struct{}, 1)
 	w := &widget{
 		pinned:   defaultPinned,
 		menuHost: host,
-		pin:      func(v bool) { pinCalls = append(pinCalls, v) },
-		closeWin: func() { closed = true },
+		pin:      func(v bool) { pinCalls <- v },
+		closeWin: func() { closed <- struct{}{} },
 	}
 	tt := ui.NewTesterWith(w.view, size, size, ui.TesterOptions{Now: now})
 	tt.Frame()
@@ -1309,8 +1445,13 @@ func TestCompactToolbarMenus(t *testing.T) {
 		t.Fatalf("clicking Unpin: %v", err)
 	}
 	tt.Frame()
-	if len(pinCalls) != 1 || pinCalls[0] != false {
-		t.Fatalf("pin calls = %v, want [false]", pinCalls)
+	select {
+	case v := <-pinCalls:
+		if v {
+			t.Fatalf("pin callback got %v, want false", v)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("pin callback was not called")
 	}
 	if _, ok := tt.Find("Pin on top"); !ok {
 		t.Error("toolbar did not relabel pin action to Pin on top")
@@ -1319,7 +1460,9 @@ func TestCompactToolbarMenus(t *testing.T) {
 		t.Fatalf("clicking Close: %v", err)
 	}
 	tt.Frame()
-	if !closed {
+	select {
+	case <-closed:
+	case <-time.After(time.Second):
 		t.Error("Close button did not call closeWin at compact size")
 	}
 }

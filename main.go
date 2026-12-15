@@ -86,7 +86,6 @@ const (
 	compactPadX       = 3
 	compactPadY       = 2
 	fullToolbarMin    = 260
-	compactExtrasMin  = 160
 	defaultPinned     = true
 	stateKey          = "main-v5"
 	minSide           = 130
@@ -97,7 +96,6 @@ const (
 	handleSize        = 26
 	handleInset       = 8
 	faceTriggerExtra  = 2
-	formatButtonExtra = 2
 	placeTriggerW     = 92
 	placeAnimDuration = 480 * time.Millisecond
 	flipAnimDuration  = 480 * time.Millisecond
@@ -107,23 +105,21 @@ const (
 )
 
 var (
-	pillColor       = ui.RGBA(38, 36, 31, 0.94)
-	pillBorder      = ui.RGBA(247, 242, 232, 0.12)
-	pillShadow      = ui.RGBA(0, 0, 0, 0.28)
-	trackColor      = ui.RGBA(247, 242, 232, 0.08)
-	idleLabelColor  = ui.RGBA(247, 242, 232, 0.68)
-	idleLabelHover  = ui.RGBA(247, 242, 232, 0.12)
-	iconColor       = ui.RGBA(247, 242, 232, 0.82)
-	iconHoverColor  = ui.Hex("#f7f2e8")
-	controlHoverBg  = ui.RGBA(247, 242, 232, 0.12)
-	controlPressBg  = ui.RGBA(247, 242, 232, 0.20)
+	uiTextColor     = ui.Hex("#ffffff")
+	pillColor       = ui.RGBA(0, 0, 0, 0.88)
+	pillBorder      = ui.RGBA(255, 255, 255, 0.12)
+	pillShadow      = ui.RGBA(0, 0, 0, 0.40)
+	trackColor      = ui.RGBA(255, 255, 255, 0.08)
+	idleLabelColor  = ui.RGBA(255, 255, 255, 0.66)
+	iconColor       = ui.RGBA(255, 255, 255, 0.82)
+	iconHoverColor  = ui.Hex("#ffffff")
+	controlHoverBg  = ui.RGBA(255, 255, 255, 0.10)
+	controlPressBg  = ui.RGBA(255, 255, 255, 0.18)
 	pinActiveColor  = ui.Hex("#e0645f")
 	closeHoverBg    = ui.RGBA(199, 62, 58, 0.35)
 	closeHoverColor = ui.Hex("#ffb4ad")
 	pinIcon         = ui.MustParsePath("M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z")
-	moonIcon        = ui.MustParsePath("M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.39 5.39 0 0 1-4.4 2.26 5.4 5.4 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z")
 	handIcon        = ui.MustParsePath("M3 17 C4 10 6 5 9 8 C11 10 8 15 6 16 C5 16 7 12 11 13 C14 14 15 9 17 6 C18 4 19 5 18 8")
-	updateIcon      = ui.MustParsePath("M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0 0 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74A7.93 7.93 0 0 0 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z")
 	settingsIcon    = ui.MustParsePath("M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z")
 )
 
@@ -146,20 +142,6 @@ func (w *widget) isDark() bool {
 		return false
 	}
 	return w.systemDark
-}
-
-func (w *widget) toggleTheme() {
-	targetDark := !w.isDark()
-	switch {
-	case targetDark == w.systemDark:
-		w.theme = ""
-	case targetDark:
-		w.theme = "dark"
-	default:
-		w.theme = "light"
-	}
-	w.rememberLook()
-	w.notifyChanged()
 }
 
 func (w *widget) notifyChanged() {
@@ -266,28 +248,6 @@ func (w *widget) setSystemDark(dark bool) {
 	w.systemDark = dark
 }
 
-func (w *widget) themeLabel() string {
-	current := w.isDark()
-	target := !current
-	if w.theme != "" && target == w.systemDark {
-		if target {
-			return w.lang.tr("switch_dark_system")
-		}
-		return w.lang.tr("switch_light_system")
-	}
-	if current {
-		return w.lang.tr("switch_light")
-	}
-	return w.lang.tr("switch_dark")
-}
-
-func (w *widget) formatLabel(hour12 bool) string {
-	if hour12 {
-		return w.lang.tr("switch_24")
-	}
-	return w.lang.tr("switch_12")
-}
-
 func defaultPinnedPlaces() []string {
 	return []string{"shanghai", "belgrade"}
 }
@@ -364,11 +324,6 @@ type toolbarIcon int
 const (
 	iconPin toolbarIcon = iota
 	iconClose
-	iconSun
-	iconMoon
-	iconFormat12
-	iconFormat24
-	iconUpdate
 	iconSettings
 )
 
@@ -404,10 +359,6 @@ func faceInsetFor(size float32) float32 {
 
 func compactToolbar(size float32) bool {
 	return size < fullToolbarMin
-}
-
-func tinyToolbar(size float32) bool {
-	return size < compactExtrasMin
 }
 
 func toolbarMetricsFor(size float32) toolbarMetrics {
@@ -717,7 +668,7 @@ func (w *widget) toolbar(c *ui.Context, shown bool, trans faceTransition) {
 				w.placeTrigger(c, m, trans, compactToolbar(size))
 				w.faceTrigger(c, m, compactToolbar(size))
 				for _, spec := range w.toolbarControls(size) {
-					b := toolbarIconButton(c, spec, m.button, compactToolbar(size))
+					b := toolbarIconButton(c, spec, m.button)
 					if spec.icon == iconSettings {
 						w.settingsAnchor = b.Bounds()
 					}
@@ -728,18 +679,6 @@ func (w *widget) toolbar(c *ui.Context, shown bool, trans faceTransition) {
 }
 
 func (w *widget) toolbarControls(size float32) []toolbarControl {
-	format := toolbarControl{icon: iconFormat24, label: w.formatLabel(w.hour12), color: iconColor, hoverColor: iconHoverColor, hoverBg: controlHoverBg, onClick: func() {
-		w.hour12 = !w.hour12
-		w.rememberLook()
-	}}
-	if w.hour12 {
-		format.icon = iconFormat12
-	}
-	themeIcon := iconSun
-	if w.isDark() {
-		themeIcon = iconMoon
-	}
-	theme := toolbarControl{icon: themeIcon, label: w.themeLabel(), color: iconColor, hoverColor: iconHoverColor, hoverBg: controlHoverBg, onClick: w.toggleTheme}
 	settings := toolbarControl{icon: iconSettings, label: w.lang.tr("settings_title"), badge: w.updateAvailable != "" && compactToolbar(size), color: iconColor, hoverColor: iconHoverColor, hoverBg: controlHoverBg, onClick: func() {
 		w.toggleDropdown(dropdownSettings, w.settingsAnchor)
 	}}
@@ -755,10 +694,7 @@ func (w *widget) toolbarControls(size float32) []toolbarControl {
 			go w.closeWin()
 		}
 	}}
-	if tinyToolbar(size) {
-		return []toolbarControl{settings, pin, close}
-	}
-	return []toolbarControl{format, theme, settings, pin, close}
+	return []toolbarControl{settings, pin, close}
 }
 
 func fitSpanText(p *ui.Painter, s string, span ui.Span, maxW float32) string {
@@ -862,11 +798,11 @@ func (w *widget) faceTrigger(c *ui.Context, m toolbarMetrics, compact bool) {
 		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
 			cy := r.Y + r.H/2
 			if compact {
-				drawFaceIcon(p, w.face, r.X+r.W/2, cy, m.button, fg, w.handFontFamily())
+				drawFaceIcon(p, faceClassic, r.X+r.W/2, cy, m.button, fg, "")
 				return
 			}
 			cx := r.X + r.W*0.43
-			drawFaceIcon(p, w.face, cx, cy, m.button, fg, w.handFontFamily())
+			drawFaceIcon(p, faceClassic, cx, cy, m.button, fg, "")
 			chx := r.X + r.W - 8.5
 			chy := cy - 0.5
 			p.StrokePolyline([][2]float32{{chx - 2.2, chy - 1.0}, {chx, chy + 1.4}, {chx + 2.2, chy - 1.0}}, 1.3, fg.Alpha(0.75))
@@ -878,12 +814,8 @@ func (w *widget) faceTrigger(c *ui.Context, m toolbarMetrics, compact bool) {
 	})
 }
 
-func toolbarIconButton(c *ui.Context, spec toolbarControl, size float32, compact bool) ui.Element {
-	width := size
-	if !compact && (spec.icon == iconFormat12 || spec.icon == iconFormat24) {
-		width = size + formatButtonExtra
-	}
-	b := ui.ButtonBase(c).Width(width).Height(size).Radius(999).Label(spec.label).Disabled(spec.disabled).DimDisabled(false)
+func toolbarIconButton(c *ui.Context, spec toolbarControl, size float32) ui.Element {
+	b := ui.ButtonBase(c).Width(size).Height(size).Radius(999).Label(spec.label).Disabled(spec.disabled).DimDisabled(false)
 	hovered := b.Hovered() && !spec.disabled
 	bg := ui.Transparent
 	fg := spec.color
@@ -930,20 +862,20 @@ func (w *widget) updateNotice(c *ui.Context) {
 	}
 	accessible := w.lang.trf("update_available_fmt", w.updateAvailable)
 	text := w.lang.trf("update_notice_fmt", w.updateAvailable)
-	span := ui.Span{Text: text, Font: "Segoe UI, SF Pro Text, Helvetica Neue, Arial", Size: 11, Weight: 600, Color: faceColor}
+	span := ui.Span{Text: text, Font: "Segoe UI, SF Pro Text, Helvetica Neue, Arial", Size: 11, Weight: 600, Color: uiTextColor}
 	tw, _ := centeredSpanSize(span)
 	const padX, dotSize, gap = float32(10), float32(8), float32(6)
 	width := padX + dotSize + gap + tw + padX
 	b := ui.ButtonBase(c.Key("update-notice")).Label(accessible).Absolute().Right(12).Top(toolbarHeight + 8).Width(width).Height(28).Radius(999)
 	hovered := b.Hovered()
 	bg := pillColor
-	border := ui.RGBA(247, 242, 232, 0.16)
+	border := pillBorder
 	if hovered {
-		bg = ui.RGBA(52, 49, 43, 0.97)
-		border = ui.RGBA(247, 242, 232, 0.28)
+		bg = ui.RGBA(18, 18, 18, 0.95)
+		border = ui.RGBA(255, 255, 255, 0.20)
 	}
 	if b.Pressed() {
-		bg = ui.RGBA(62, 58, 50, 0.98)
+		bg = ui.RGBA(30, 30, 30, 0.96)
 	}
 	b.Background(bg).Border(1, border).Shadow(0, 2, 8, 0, ui.RGBA(0, 0, 0, 0.28))
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -992,7 +924,7 @@ func (w *widget) resizeHandle(c *ui.Context, dragging bool) {
 		badge.Draw(func(p *ui.Painter, r ui.Rect) {
 			p.Fill(r, pillColor, 6)
 			p.Stroke(r, pillBorder, 6, 1)
-			span := ui.Span{Text: fmt.Sprintf("%d px", w.dragSide), Size: 10, Weight: 600, Color: faceColor}
+			span := ui.Span{Text: fmt.Sprintf("%d px", w.dragSide), Size: 10, Weight: 600, Color: uiTextColor}
 			tw, th := p.MeasureText(0, span)
 			p.RichText(r.X+(r.W-tw)/2, r.Y+(r.H-th)/2, 0, span)
 		})
@@ -1013,36 +945,6 @@ func drawToolbarIcon(p *ui.Painter, icon toolbarIcon, cx, cy, size float32, colo
 			} else {
 				p.StrokePath(pinIcon, 1.8/s, color)
 			}
-		})
-	case iconSun:
-		rad := size * 0.14
-		var sun ui.Path
-		sun.Circle(cx, cy, rad)
-		p.StrokePath(&sun, 1.5, color)
-		for i := 0; i < 8; i++ {
-			a := float64(i) * math.Pi / 4
-			x0 := cx + float32(math.Sin(a))*rad*1.65
-			y0 := cy - float32(math.Cos(a))*rad*1.65
-			x1 := cx + float32(math.Sin(a))*rad*2.25
-			y1 := cy - float32(math.Cos(a))*rad*2.25
-			p.Line(x0, y0, x1, y1, 1.5, color)
-		}
-	case iconMoon:
-		s := size * 0.62 / 24
-		p.Transform(ui.Scaling(s, s).Then(ui.Translation(cx-12*s, cy-12*s)), 0, 0, func() {
-			p.FillPath(moonIcon, color)
-		})
-	case iconFormat12, iconFormat24:
-		text := "24h"
-		if icon == iconFormat12 {
-			text = "12h"
-		}
-		span := ui.Span{Text: text, Font: "Bahnschrift, DIN Alternate, Segoe UI", Size: size * 0.42, Weight: 700, Color: color}
-		drawCenteredSpan(p, cx, cy, span)
-	case iconUpdate:
-		s := size * 0.68 / 24
-		p.Transform(ui.Scaling(s, s).Then(ui.Translation(cx-12*s, cy-12*s)), 0, 0, func() {
-			p.FillPath(updateIcon, color)
 		})
 	case iconSettings:
 		s := size * 0.70 / 24

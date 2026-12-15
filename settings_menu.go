@@ -18,7 +18,7 @@ func (w *widget) settingsMenuView(c *ui.Context) {
 	root := ui.Column(c).Fill().Background(pillColor).Border(1, pillBorder).Radius(14).Padding(12).Gap(8)
 	root.Children(func() {
 		ui.Row(c).Width(312).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, w.lang.tr("settings_title")).FontSize(16).FontWeight(700).TextColor(faceColor).SingleLine()
+			ui.Text(c, w.lang.tr("settings_title")).FontSize(16).FontWeight(700).TextColor(uiTextColor).SingleLine()
 			ui.Text(c, fmt.Sprintf("v%s", currentAppVersion())).FontSize(10).FontWeight(600).TextColor(idleLabelColor.Alpha(0.55)).SingleLine()
 		})
 		ui.Scroll(c).Key("settings-scroll").Grow(1).Width(312).Gap(7).Children(func() {
@@ -33,7 +33,7 @@ func (w *widget) settingsMenuView(c *ui.Context) {
 }
 
 func settingsSection(c *ui.Context, title string, children func()) {
-	ui.Column(c).Width(312).Background(ui.RGBA(247, 242, 232, 0.06)).Radius(10).Padding(8, 10).Gap(5).Children(func() {
+	ui.Column(c).Width(312).Background(ui.RGBA(255, 255, 255, 0.06)).Radius(10).Padding(8, 10).Gap(5).Children(func() {
 		ui.Text(c, title).FontSize(10).FontWeight(700).TextColor(idleLabelColor.Alpha(0.55)).SingleLine()
 		children()
 	})
@@ -42,13 +42,13 @@ func settingsSection(c *ui.Context, title string, children func()) {
 func (w *widget) settingsAppearanceSection(c *ui.Context) {
 	settingsSection(c, w.lang.tr("settings_appearance"), func() {
 		ui.Row(c).Width(292).AlignItems(ui.Center).Gap(6).Children(func() {
-			ui.Text(c, w.lang.tr("settings_theme")).Width(58).FontSize(11).FontWeight(600).TextColor(faceColor).SingleLine()
+			ui.Text(c, w.lang.tr("settings_theme")).Width(58).FontSize(11).FontWeight(600).TextColor(uiTextColor).SingleLine()
 			settingsChoice(c, "settings-theme-system", w.lang.tr("theme_system"), w.theme == "", func() { w.setThemePreference("") })
 			settingsChoice(c, "settings-theme-light", w.lang.tr("theme_light"), w.theme == "light", func() { w.setThemePreference("light") })
 			settingsChoice(c, "settings-theme-dark", w.lang.tr("theme_dark"), w.theme == "dark", func() { w.setThemePreference("dark") })
 		})
 		ui.Row(c).Width(292).AlignItems(ui.Center).Gap(6).Children(func() {
-			ui.Text(c, w.lang.tr("settings_language")).Width(58).FontSize(11).FontWeight(600).TextColor(faceColor).SingleLine()
+			ui.Text(c, w.lang.tr("settings_language")).Width(58).FontSize(11).FontWeight(600).TextColor(uiTextColor).SingleLine()
 			settingsChoice(c, "settings-lang-system", w.lang.tr("lang_system"), w.langPref == "", func() { w.setLanguagePref("") })
 			settingsChoice(c, "settings-lang-english", w.lang.tr("lang_english"), w.langPref == "en", func() { w.setLanguagePref("en") })
 			settingsChoice(c, "settings-lang-chinese", w.lang.tr("lang_chinese"), w.langPref == "zh-Hans", func() { w.setLanguagePref("zh-Hans") })
@@ -85,17 +85,17 @@ func (w *widget) settingsFontCell(c *ui.Context, opt handFontOption) {
 	b := ui.ButtonBase(c.Key("settings-font-" + key)).Label(displayName).Grow(1).Height(42).Radius(8)
 	selected := w.handFont == opt.ID
 	bg := ui.Transparent
-	borderColor := ui.RGBA(247, 242, 232, 0.10)
+	borderColor := ui.RGBA(255, 255, 255, 0.10)
 	if selected {
 		bg = controlHoverBg
-		borderColor = faceColor.Alpha(0.7)
+		borderColor = uiTextColor.Alpha(0.7)
 	} else if b.Hovered() {
 		bg = controlHoverBg
 	}
 	b.Background(bg).Border(1, borderColor)
 	b.Children(func() {
 		ui.Column(c).Center().Gap(0).Children(func() {
-			centeredUI(c, "12:34", 15, 600, faceColor).Font(opt.Family)
+			centeredUI(c, "12:34", 15, 600, uiTextColor).Font(opt.Family)
 			centeredUI(c, displayName, 9, 600, idleLabelColor.Alpha(0.65))
 		})
 	})
@@ -105,12 +105,12 @@ func (w *widget) settingsFontCell(c *ui.Context, opt handFontOption) {
 func (w *widget) settingsClockSection(c *ui.Context) {
 	settingsSection(c, w.lang.tr("settings_clock"), func() {
 		ui.Row(c).Width(292).AlignItems(ui.Center).Gap(6).Children(func() {
-			ui.Text(c, w.lang.tr("settings_time_format")).Width(72).FontSize(11).FontWeight(600).TextColor(faceColor).SingleLine()
+			ui.Text(c, w.lang.tr("settings_time_format")).Width(72).FontSize(11).FontWeight(600).TextColor(uiTextColor).SingleLine()
 			settingsChoice(c, "settings-format-24", w.lang.tr("format_24"), !w.hour12, func() { w.setHour12(false) })
 			settingsChoice(c, "settings-format-12", w.lang.tr("format_12"), w.hour12, func() { w.setHour12(true) })
 		})
 		ui.Row(c).Width(292).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, w.lang.tr("settings_always_on_top")).FontSize(11).FontWeight(600).TextColor(faceColor).SingleLine()
+			ui.Text(c, w.lang.tr("settings_always_on_top")).FontSize(11).FontWeight(600).TextColor(uiTextColor).SingleLine()
 			pinLabelKey := "settings_always_on_top_off"
 			if w.pinned {
 				pinLabelKey = "settings_always_on_top_on"
@@ -119,7 +119,7 @@ func (w *widget) settingsClockSection(c *ui.Context) {
 		})
 		ui.Column(c).Width(292).Gap(3).Children(func() {
 			ui.Row(c).Width(292).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, w.lang.tr("settings_start_at_login")).FontSize(11).FontWeight(600).TextColor(faceColor).SingleLine()
+				ui.Text(c, w.lang.tr("settings_start_at_login")).FontSize(11).FontWeight(600).TextColor(uiTextColor).SingleLine()
 				loginLabelKey := "settings_start_at_login_off"
 				if w.startAtLogin {
 					loginLabelKey = "settings_start_at_login_on"
@@ -138,7 +138,7 @@ func (w *widget) settingsClockSection(c *ui.Context) {
 func (w *widget) settingsUpdatesSection(c *ui.Context) {
 	settingsSection(c, w.lang.tr("settings_updates"), func() {
 		ui.Row(c).Width(292).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, w.lang.trf("settings_version_fmt", currentAppVersion())).FontSize(11).FontWeight(600).TextColor(faceColor).SingleLine()
+			ui.Text(c, w.lang.trf("settings_version_fmt", currentAppVersion())).FontSize(11).FontWeight(600).TextColor(uiTextColor).SingleLine()
 			status := w.lang.tr("settings_update_uptodate")
 			statusColor := idleLabelColor
 			if w.updateAvailable != "" {
@@ -166,8 +166,8 @@ func settingsChoice(c *ui.Context, key, label string, selected bool, onClick fun
 	bg := ui.Transparent
 	fg := idleLabelColor
 	if selected {
-		bg = faceColor
-		fg = ui.Hex("#26241f")
+		bg = uiTextColor
+		fg = ui.Hex("#0a0a0a")
 	} else if hovered {
 		bg = controlHoverBg
 		if b.Pressed() {
@@ -185,18 +185,18 @@ func settingsSwitch(c *ui.Context, key, label string, on bool, onClick func()) {
 	b := ui.ButtonBase(c.Key(key)).Label(label).Width(38).Height(20).Radius(999)
 	b.Background(ui.Transparent)
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
-		track := ui.RGBA(247, 242, 232, 0.22)
+		track := ui.RGBA(255, 255, 255, 0.22)
 		if on {
-			track = faceColor
+			track = uiTextColor
 		} else if b.Hovered() {
-			track = ui.RGBA(247, 242, 232, 0.30)
+			track = ui.RGBA(255, 255, 255, 0.30)
 		}
 		p.Fill(r, track, r.H/2)
 		kx := r.X + 10
-		knobColor := faceColor
+		knobColor := uiTextColor
 		if on {
 			kx = r.X + r.W - 10
-			knobColor = ui.Hex("#26241f")
+			knobColor = ui.Hex("#0a0a0a")
 		}
 		var knob ui.Path
 		knob.Circle(kx, r.Y+r.H/2, 7)
@@ -209,10 +209,10 @@ func settingsButton(c *ui.Context, key, label string, primary bool, onClick func
 	b := ui.ButtonBase(c.Key(key)).Height(30).Padding(0, 12).Radius(8)
 	hovered := b.Hovered()
 	bg := ui.Transparent
-	fg := faceColor
+	fg := uiTextColor
 	border := pillBorder
 	if primary {
-		bg, fg, border = faceColor, ui.Hex("#26241f"), faceColor
+		bg, fg, border = uiTextColor, ui.Hex("#0a0a0a"), uiTextColor
 	} else if hovered {
 		bg = controlHoverBg
 		if b.Pressed() {
