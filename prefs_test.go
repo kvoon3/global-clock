@@ -146,10 +146,14 @@ func TestPrefsBackgroundNormalization(t *testing.T) {
 		raw  string
 		want string
 	}{
-		"trimmed": {`{"background": "  C:\\pics\\sky.png  "}`, `C:\pics\sky.png`},
-		"spaces":  {`{"background": "   "}`, ""},
-		"empty":   {`{"background": ""}`, ""},
-		"omitted": {`{"face": 0}`, ""},
+		"trimmed":         {`{"background": "  C:\\pics\\sky.png  "}`, `C:\pics\sky.png`},
+		"spaces":          {`{"background": "   "}`, ""},
+		"empty":           {`{"background": ""}`, ""},
+		"omitted":         {`{"face": 0}`, ""},
+		"builtin":         {`{"background": "builtin:beach"}`, "builtin:beach"},
+		"builtin-spaces":  {`{"background": "  builtin:beach  "}`, "builtin:beach"},
+		"builtin-unknown": {`{"background": "builtin:nope"}`, ""},
+		"builtin-empty":   {`{"background": "builtin:"}`, ""},
 	} {
 		path := filepath.Join(dir, name+".json")
 		if err := os.WriteFile(path, []byte(tc.raw), 0o644); err != nil {
@@ -183,6 +187,46 @@ func TestPrefsBackgroundNormalization(t *testing.T) {
 	}
 	if containsString(string(raw), `"background"`) {
 		t.Errorf("empty background should be omitted on save: %s", raw)
+	}
+}
+
+func TestPrefsBuiltinBackgroundRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "settings.json")
+	want := prefs{Face: faceClassic, Pinned: defaultPinnedPlaces(), Background: "builtin:beach"}
+	if err := savePrefs(path, want); err != nil {
+		t.Fatalf("savePrefs: %v", err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !containsString(string(raw), `"background": "builtin:beach"`) {
+		t.Errorf("saved settings missing builtin background: %s", raw)
+	}
+	if got := loadPrefs(path); !reflect.DeepEqual(got, want) {
+		t.Fatalf("loadPrefs = %+v, want %+v", got, want)
+	}
+	invalid := filepath.Join(dir, "invalid.json")
+	if err := os.WriteFile(invalid, []byte(`{"background": "builtin:nope"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadPrefs(invalid); got.Background != "" {
+		t.Errorf("invalid builtin background loaded as %q, want empty", got.Background)
+	}
+	unknownSave := filepath.Join(dir, "unknown-save.json")
+	if err := savePrefs(unknownSave, prefs{Face: faceClassic, Pinned: defaultPinnedPlaces(), Background: "builtin:nope"}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err = os.ReadFile(unknownSave)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if containsString(string(raw), `"background"`) {
+		t.Errorf("unknown builtin background should be omitted on save: %s", raw)
+	}
+	if got := loadPrefs(unknownSave); got.Background != "" {
+		t.Errorf("saved unknown builtin background loaded as %q, want empty", got.Background)
 	}
 }
 

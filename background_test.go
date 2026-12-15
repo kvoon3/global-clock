@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -283,7 +284,7 @@ func TestBackgroundChooseAndRemoveFlow(t *testing.T) {
 		lang:     langEN,
 		saveLook: func(p prefs) { saved = append(saved, p) },
 		refresh:  func() { refreshCalls++ },
-		backgroundPicker: func(title string) (string, error) {
+		backgroundPicker: func(title string, parent *mygo.Window) (string, error) {
 			pickedTitle = title
 			close(picked)
 			return imgPath, nil
@@ -355,10 +356,18 @@ func TestBackgroundChooseAndRemoveFlow(t *testing.T) {
 func TestBackgroundPickerCancelKeepsState(t *testing.T) {
 	picked := make(chan struct{})
 	mainPosted := make(chan struct{}, 1)
+	parentWin := &mygo.Window{}
+	parentCalls := 0
+	var pickerParent *mygo.Window
 	w := &widget{
 		face: faceClassic,
 		lang: langEN,
-		backgroundPicker: func(title string) (string, error) {
+		backgroundParent: func() *mygo.Window {
+			parentCalls++
+			return parentWin
+		},
+		backgroundPicker: func(title string, parent *mygo.Window) (string, error) {
+			pickerParent = parent
 			close(picked)
 			return "", nil
 		},
@@ -368,10 +377,16 @@ func TestBackgroundPickerCancelKeepsState(t *testing.T) {
 		},
 	}
 	w.chooseBackground()
+	if parentCalls != 1 {
+		t.Errorf("backgroundParent calls = %d, want 1 before picker starts", parentCalls)
+	}
 	select {
 	case <-picked:
 	case <-time.After(2 * time.Second):
 		t.Fatal("backgroundPicker was not called")
+	}
+	if pickerParent != parentWin {
+		t.Errorf("picker parent = %p, want %p", pickerParent, parentWin)
 	}
 	select {
 	case <-mainPosted:
@@ -383,6 +398,191 @@ func TestBackgroundPickerCancelKeepsState(t *testing.T) {
 	}
 	w2 := &widget{face: faceClassic, lang: langEN}
 	w2.chooseBackground()
+}
+
+func TestBackgroundDialogParent(t *testing.T) {
+	mainWin := &mygo.Window{}
+	settingsWin := &mygo.Window{}
+	s := &settingsWindow{win: settingsWin}
+	if got := backgroundDialogParent(s, mainWin); got != settingsWin {
+		t.Errorf("visible settings parent = %p, want settings window %p", got, settingsWin)
+	}
+	s.hidden = true
+	if got := backgroundDialogParent(s, mainWin); got != mainWin {
+		t.Errorf("hidden settings parent = %p, want main window %p", got, mainWin)
+	}
+	s.hidden = false
+	s.win = nil
+	if got := backgroundDialogParent(s, mainWin); got != mainWin {
+		t.Errorf("unopened settings parent = %p, want main window %p", got, mainWin)
+	}
+	if got := backgroundDialogParent(nil, mainWin); got != mainWin {
+		t.Errorf("nil settings parent = %p, want main window %p", got, mainWin)
+	}
+}
+
+func TestBuiltinBackgroundPresets(t *testing.T) {
+	want := []struct {
+		id   string
+		w, h int
+	}{
+		{"mountain-lake", 800, 533},
+		{"beach", 800, 532},
+		{"forest", 800, 533},
+		{"misty-mountain", 800, 477},
+		{"night-peak", 800, 534},
+		{"alpine-lake", 800, 533},
+	}
+	if len(builtinBackgrounds) != len(want) {
+		t.Fatalf("builtinBackgrounds len = %d, want %d", len(builtinBackgrounds), len(want))
+	}
+	for i, tc := range want {
+		p := builtinBackgrounds[i]
+		if p.ID != tc.id {
+			t.Errorf("preset %d ID = %q, want %q", i, p.ID, tc.id)
+		}
+		if p.NameKey == "" {
+			t.Errorf("preset %q NameKey is empty", p.ID)
+		}
+		if len(p.Data) == 0 {
+			t.Errorf("preset %q Data is empty", p.ID)
+		}
+		if p.Bitmap == nil {
+			t.Fatalf("preset %q Bitmap is nil", p.ID)
+		}
+		if w, h := p.Bitmap.Size(); w != tc.w || h != tc.h {
+			t.Errorf("preset %q bitmap size = %dx%d, want %dx%d", p.ID, w, h, tc.w, tc.h)
+		}
+		if got := normalizeBackground("  builtin:" + tc.id + "  "); got != "builtin:"+tc.id {
+			t.Errorf("normalizeBackground(builtin:%s) = %q", tc.id, got)
+		}
+		for _, lang := range []Lang{langEN, langZH} {
+			label := lang.tr(p.NameKey)
+			if label == "" || label == p.NameKey {
+				t.Errorf("preset %q missing %s translation for %q", p.ID, lang, p.NameKey)
+			}
+		}
+		if b, err := readBackground("builtin:" + tc.id); err != nil || b != p.Bitmap {
+			t.Errorf("readBackground(builtin:%s) = %v, %v; want predecoded preset bitmap", tc.id, b, err)
+		}
+	}
+	for i := range builtinBackgrounds {
+		for j := i + 1; j < len(builtinBackgrounds); j++ {
+			if bytes.Equal(builtinBackgrounds[i].Data, builtinBackgrounds[j].Data) {
+				t.Errorf("presets %q and %q share image data", builtinBackgrounds[i].ID, builtinBackgrounds[j].ID)
+			}
+		}
+	}
+	if got := normalizeBackground("builtin:nope"); got != "" {
+		t.Errorf("normalizeBackground(builtin:nope) = %q, want empty", got)
+	}
+	if b, err := readBackground("builtin:nope"); err == nil || b != nil {
+		t.Errorf("readBackground(builtin:nope) = %v, %v; want error", b, err)
+	}
+	if b, err := readBackground("builtin:"); err == nil || b != nil {
+		t.Errorf("readBackground(builtin:) = %v, %v; want error", b, err)
+	}
+}
+
+func TestBuiltinBackgroundSetPersistsAndLoads(t *testing.T) {
+	var saved []prefs
+	refreshCalls := 0
+	w := &widget{
+		hour12:   true,
+		saveLook: func(p prefs) { saved = append(saved, p) },
+		refresh:  func() { refreshCalls++ },
+	}
+	if !w.setBuiltinBackground("beach") {
+		t.Fatal("setBuiltinBackground(beach) returned false")
+	}
+	beach, _ := lookupBuiltinBackground("beach")
+	if w.backgroundPath != "builtin:beach" {
+		t.Errorf("backgroundPath = %q, want builtin:beach", w.backgroundPath)
+	}
+	if w.background != beach.Bitmap || w.backgroundErr {
+		t.Errorf("after setBuiltinBackground: bitmap=%v err=%v, want preset bitmap and no error", w.background == beach.Bitmap, w.backgroundErr)
+	}
+	if len(saved) != 1 || saved[0].Background != "builtin:beach" {
+		t.Errorf("saved = %+v, want one record with builtin:beach", saved)
+	}
+	if refreshCalls == 0 {
+		t.Error("setBuiltinBackground did not notify changed")
+	}
+	if w.setBuiltinBackground("nope") {
+		t.Error("setBuiltinBackground(nope) returned true")
+	}
+	if w.backgroundPath != "builtin:beach" || w.background != beach.Bitmap || w.backgroundErr {
+		t.Errorf("invalid builtin mutated state: path=%q bitmap=%v err=%v", w.backgroundPath, w.background == beach.Bitmap, w.backgroundErr)
+	}
+	if len(saved) != 1 {
+		t.Errorf("invalid builtin saved prefs: %+v", saved)
+	}
+	w.clearBackground()
+	if w.backgroundPath != "" || w.background != nil || w.backgroundErr {
+		t.Errorf("after clear: path=%q background=%v err=%v, want cleared", w.backgroundPath, w.background, w.backgroundErr)
+	}
+	if len(saved) != 2 || saved[1].Background != "" {
+		t.Errorf("saved after clear = %+v, want empty background record", saved)
+	}
+	for _, p := range builtinBackgrounds {
+		lw := &widget{backgroundPath: "builtin:" + p.ID}
+		if !lw.loadBackground(lw.backgroundPath) {
+			t.Fatalf("loadBackground(builtin:%s) returned false", p.ID)
+		}
+		if lw.background != p.Bitmap || lw.backgroundErr || lw.backgroundPath != "builtin:"+p.ID {
+			t.Errorf("loadBackground(builtin:%s): path=%q bitmap=%v err=%v", p.ID, lw.backgroundPath, lw.background == p.Bitmap, lw.backgroundErr)
+		}
+	}
+	bad := &widget{backgroundPath: "builtin:nope"}
+	if bad.loadBackground(bad.backgroundPath) {
+		t.Error("loadBackground(builtin:nope) succeeded")
+	}
+	if !bad.backgroundErr || bad.background != nil {
+		t.Errorf("after failed builtin load: err=%v background=%v, want error and nil", bad.backgroundErr, bad.background)
+	}
+}
+
+func TestBuiltinBackgroundRendering(t *testing.T) {
+	now := time.Date(2026, 6, 15, 10, 8, 42, 0, time.UTC)
+	beach := &widget{hour12: true}
+	if !beach.setBuiltinBackground("beach") {
+		t.Fatal("setBuiltinBackground(beach) returned false")
+	}
+	beachImg := renderWidgetImage(beach, testSize, now)
+	if c := pixelAt(beachImg, 20, 20); c.A != 255 {
+		t.Errorf("classic near-corner pixel = %v, want opaque image", c)
+	}
+	if c := pixelAt(beachImg, 160, 10); c.A != 255 {
+		t.Errorf("classic top pixel = %v, want opaque image", c)
+	}
+	if c := pixelAt(beachImg, 1, 1); c.A != 0 {
+		t.Errorf("classic corner pixel = %v, want rounded clip transparency", c)
+	}
+	forest := &widget{hour12: true}
+	if !forest.setBuiltinBackground("forest") {
+		t.Fatal("setBuiltinBackground(forest) returned false")
+	}
+	forestImg := renderWidgetImage(forest, testSize, now)
+	if pixelAt(beachImg, 160, 10) == pixelAt(forestImg, 160, 10) {
+		t.Errorf("beach and forest renders have identical top pixel %v", pixelAt(beachImg, 160, 10))
+	}
+	if pixelAt(beachImg, 20, 20) == pixelAt(forestImg, 20, 20) {
+		t.Errorf("beach and forest renders have identical near-corner pixel %v", pixelAt(beachImg, 20, 20))
+	}
+	if pixelAt(beachImg, 160, 180) != pixelAt(forestImg, 160, 180) {
+		t.Errorf("face center pixels beach=%v forest=%v differ, want face drawn above background", pixelAt(beachImg, 160, 180), pixelAt(forestImg, 160, 180))
+	}
+	plain := &widget{hour12: true}
+	plainImg := renderWidgetImage(plain, testSize, now)
+	if c := pixelAt(plainImg, 160, 10); c.A != 0 {
+		t.Errorf("no-background top pixel alpha = %d, want transparent", c.A)
+	}
+	if pixelAt(beachImg, 160, 10) == pixelAt(plainImg, 160, 10) {
+		t.Errorf("builtin background render matches no-background top pixel %v", pixelAt(plainImg, 160, 10))
+	}
+	if c := pixelAt(plainImg, 160, 180); c != pixelAt(beachImg, 160, 180) {
+		t.Errorf("classic face center differs with builtin background: plain=%v beach=%v", c, pixelAt(beachImg, 160, 180))
+	}
 }
 
 func TestBackgroundErrorFitsSettingsPanel(t *testing.T) {

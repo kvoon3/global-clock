@@ -27,6 +27,13 @@ type settingsWindow struct {
 	normalBounds mygo.Rectangle
 }
 
+func backgroundDialogParent(settings *settingsWindow, main *mygo.Window) *mygo.Window {
+	if settings != nil && settings.win != nil && !settings.hidden {
+		return settings.win
+	}
+	return main
+}
+
 func newSettingsWindow(w *widget, main *mygo.Window) *settingsWindow {
 	return &settingsWindow{w: w, main: main}
 }

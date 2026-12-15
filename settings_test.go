@@ -137,6 +137,16 @@ func assertSettingsLabelsInside(t *testing.T, tt *ui.Tester, labels []string, wi
 	}
 }
 
+func countSettingsText(tt *ui.Tester, text string) int {
+	n := 0
+	for _, label := range tt.Texts() {
+		if label == text {
+			n++
+		}
+	}
+	return n
+}
+
 func TestSettingsGeneralTab(t *testing.T) {
 	now := defaultSettingsNow()
 	var saved []prefs
@@ -1120,5 +1130,186 @@ func TestSettingsTabTransition(t *testing.T) {
 	assertSettingsLabelsInside(t, st.tt, []string{"Handwriting", "Background", "Choose Image…"}, settingsWindowW, settingsWindowMaxH)
 	if _, ok := st.tt.Find("Appearance"); ok {
 		t.Error("General page still shown after switching to Face")
+	}
+}
+
+func TestSettingsBackgroundPresetGrid(t *testing.T) {
+	now := defaultSettingsNow()
+	presetLabels := []string{"Mountain dusk", "Beach sunset", "Forest light", "Misty ridge", "Starry peak", "Emerald lake"}
+	innerW := float32(settingsWindowW - 2*settingsPad - 28)
+	tileW := (innerW - 16) / 3
+	for _, face := range []int{faceClassic, faceScript} {
+		w := &widget{pinned: defaultPinned, face: face, lang: langEN}
+		st := newSettingsTester(t, w, now)
+		st.switchTab("Face")
+		labels := append([]string{"Background", "No image", "Choose Image…"}, presetLabels...)
+		assertSettingsLabelsInside(t, st.tt, labels, settingsWindowW, settingsWindowMaxH)
+		var rects [6]ui.Rect
+		for i, label := range presetLabels {
+			r, ok := st.tt.Find(label)
+			if !ok {
+				t.Fatalf("face %d missing preset label %q", face, label)
+			}
+			rects[i] = r
+			if math.Abs(float64(r.W-tileW)) > 0.5 || math.Abs(float64(r.H-64)) > 0.5 {
+				t.Errorf("face %d preset %q size = %.1fx%.1f, want %.1fx64", face, label, r.W, r.H, tileW)
+			}
+		}
+		for row := 0; row < 2; row++ {
+			for col := 0; col < 3; col++ {
+				r := rects[row*3+col]
+				if col == 0 {
+					continue
+				}
+				prev := rects[row*3+col-1]
+				if math.Abs(float64(r.Y-prev.Y)) > 0.5 {
+					t.Errorf("face %d row %d col %d y = %.1f, want %.1f", face, row, col, r.Y, prev.Y)
+				}
+				if gap := r.X - (prev.X + prev.W); math.Abs(float64(gap-8)) > 0.5 {
+					t.Errorf("face %d row %d gap after col %d = %.1f, want 8", face, row, col-1, gap)
+				}
+			}
+		}
+		if gap := rects[3].Y - (rects[0].Y + rects[0].H); math.Abs(float64(gap-8)) > 0.5 {
+			t.Errorf("face %d row gap = %.1f, want 8", face, gap)
+		}
+	}
+}
+
+func TestSettingsBackgroundPresetSelection(t *testing.T) {
+	now := defaultSettingsNow()
+	var saved []prefs
+	refreshCalls := 0
+	pickerCalls := make(chan string, 1)
+	w := &widget{
+		pinned:   defaultPinned,
+		face:     faceClassic,
+		lang:     langEN,
+		saveLook: func(p prefs) { saved = append(saved, p) },
+		refresh:  func() { refreshCalls++ },
+		backgroundPicker: func(title string, parent *mygo.Window) (string, error) {
+			pickerCalls <- title
+			return "", nil
+		},
+	}
+	st := newSettingsTester(t, w, now)
+	st.switchTab("Face")
+	if got := countSettingsText(st.tt, "Beach sunset"); got != 1 {
+		t.Fatalf("Beach sunset labels before selection = %d, want 1 tile label", got)
+	}
+	st.click("Beach sunset")
+	if w.backgroundPath != "builtin:beach" || w.background == nil || w.backgroundErr {
+		t.Errorf("after Beach sunset: path=%q background=%v err=%v", w.backgroundPath, w.background != nil, w.backgroundErr)
+	}
+	if len(saved) == 0 || saved[len(saved)-1].Background != "builtin:beach" {
+		t.Errorf("saved = %+v, want background builtin:beach", saved)
+	}
+	if refreshCalls == 0 {
+		t.Error("choosing a preset did not refresh the main window")
+	}
+	if got := countSettingsText(st.tt, "Beach sunset"); got != 2 {
+		t.Errorf("Beach sunset labels after selection = %d, want status and tile", got)
+	}
+	if r, ok := st.tt.Find("Beach sunset"); !ok || r.W < 300 {
+		t.Errorf("status label rect = %+v ok=%v, want full-width preset name", r, ok)
+	}
+	starryRect, ok := st.tt.Find("Starry peak")
+	if !ok {
+		t.Fatal("Starry peak tile not found")
+	}
+	edgeX := int(math.Round(float64(starryRect.X + starryRect.W/2)))
+	edgeY := int(starryRect.Y) + 1
+	beforeEdge := pixelAt(st.tt.Image(), edgeX, edgeY)
+	st.click("Starry peak")
+	if w.backgroundPath != "builtin:night-peak" {
+		t.Errorf("backgroundPath = %q after Starry peak, want builtin:night-peak", w.backgroundPath)
+	}
+	if len(saved) == 0 || saved[len(saved)-1].Background != "builtin:night-peak" {
+		t.Errorf("saved = %+v, want background builtin:night-peak", saved)
+	}
+	if got := countSettingsText(st.tt, "Starry peak"); got != 2 {
+		t.Errorf("Starry peak labels after selection = %d, want status and tile", got)
+	}
+	if got := countSettingsText(st.tt, "Beach sunset"); got != 1 {
+		t.Errorf("Beach sunset labels after switching = %d, want tile only", got)
+	}
+	afterEdge := pixelAt(st.tt.Image(), edgeX, edgeY)
+	if afterEdge == beforeEdge {
+		t.Errorf("selected tile edge pixel unchanged at %v; want outline", afterEdge)
+	}
+	if afterEdge.R < 230 || afterEdge.G < 230 || afterEdge.B < 230 || afterEdge.A < 230 {
+		t.Errorf("selected tile edge pixel = %v, want white outline", afterEdge)
+	}
+	if c := pixelAt(st.tt.Image(), edgeX, int(starryRect.Y+32)); c.A < 200 {
+		t.Errorf("selected tile center pixel = %v, want visible thumbnail image", c)
+	}
+	st.click("Remove")
+	if w.backgroundPath != "" || w.background != nil || w.backgroundErr {
+		t.Errorf("after Remove: path=%q background=%v err=%v, want cleared", w.backgroundPath, w.background != nil, w.backgroundErr)
+	}
+	if len(saved) == 0 || saved[len(saved)-1].Background != "" {
+		t.Errorf("saved after Remove = %+v, want empty background", saved)
+	}
+	if got := countSettingsText(st.tt, "No image"); got != 1 {
+		t.Errorf("No image labels after Remove = %d, want 1", got)
+	}
+	if got := countSettingsText(st.tt, "Starry peak"); got != 1 {
+		t.Errorf("Starry peak labels after Remove = %d, want tile only", got)
+	}
+	if _, ok := st.tt.Find("Remove"); ok {
+		t.Error("Remove button still shown after clearing the background")
+	}
+	if c := pixelAt(st.tt.Image(), edgeX, edgeY); c != beforeEdge {
+		t.Errorf("unselected tile edge pixel = %v, want original %v", c, beforeEdge)
+	}
+	if err := st.tt.Click("Choose Image…"); err != nil {
+		t.Fatalf("clicking Choose Image…: %v", err)
+	}
+	st.tt.Frame()
+	select {
+	case title := <-pickerCalls:
+		if title != w.lang.tr("settings_background_pick_title") {
+			t.Errorf("picker title = %q, want %q", title, w.lang.tr("settings_background_pick_title"))
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Choose Image… did not open the picker")
+	}
+}
+
+func TestSettingsBackgroundPresetChinese(t *testing.T) {
+	now := defaultSettingsNow()
+	var saved []prefs
+	names := []string{"雪山云海", "海滩日落", "林间阳光", "云雾山脊", "星空山峰", "碧绿湖泊"}
+	w := &widget{
+		pinned:   defaultPinned,
+		face:     faceScript,
+		lang:     langZH,
+		saveLook: func(p prefs) { saved = append(saved, p) },
+	}
+	st := newSettingsTester(t, w, now)
+	st.switchTab("表盘")
+	assertSettingsLabelsInside(t, st.tt, append([]string{"背景图片", "未设置", "选择图片…"}, names...), settingsWindowW, settingsWindowMaxH)
+	if got := countSettingsText(st.tt, "海滩日落"); got != 1 {
+		t.Fatalf("海滩日落 labels before selection = %d, want 1 tile label", got)
+	}
+	st.click("海滩日落")
+	if w.backgroundPath != "builtin:beach" {
+		t.Errorf("backgroundPath = %q after 海滩日落, want builtin:beach", w.backgroundPath)
+	}
+	if len(saved) == 0 || saved[len(saved)-1].Background != "builtin:beach" {
+		t.Errorf("saved = %+v, want background builtin:beach", saved)
+	}
+	if got := countSettingsText(st.tt, "海滩日落"); got != 2 {
+		t.Errorf("海滩日落 labels after selection = %d, want status and tile", got)
+	}
+	if r, ok := st.tt.Find("海滩日落"); !ok || r.W < 300 {
+		t.Errorf("status label rect = %+v ok=%v, want full-width preset name", r, ok)
+	}
+	st.click("移除")
+	if w.backgroundPath != "" || w.background != nil || w.backgroundErr {
+		t.Errorf("after 移除: path=%q background=%v err=%v, want cleared", w.backgroundPath, w.background != nil, w.backgroundErr)
+	}
+	if got := countSettingsText(st.tt, "未设置"); got != 1 {
+		t.Errorf("未设置 labels after 移除 = %d, want 1", got)
 	}
 }

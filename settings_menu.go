@@ -322,16 +322,39 @@ func darkPickerTheme() *ui.Theme {
 	return &t
 }
 
+func (w *widget) backgroundStatusLabel() string {
+	if w.backgroundPath == "" {
+		return w.lang.tr("settings_background_none")
+	}
+	if b, ok := builtinBackgroundFromSpec(w.backgroundPath); ok {
+		return w.lang.tr(b.NameKey)
+	}
+	return filepath.Base(w.backgroundPath)
+}
+
 func (w *widget) settingsBackgroundSection(c *ui.Context, cardW float32) {
 	settingsSection(c, w.lang.tr("settings_background"), cardW, func(innerW float32) {
-		if w.backgroundPath != "" {
-			ui.Text(c, filepath.Base(w.backgroundPath)).Width(innerW).FontSize(11).FontWeight(600).TextColor(uiTextColor).SingleLine()
-		} else {
-			ui.Text(c, w.lang.tr("settings_background_none")).Width(innerW).FontSize(11).FontWeight(600).TextColor(idleLabelColor).SingleLine()
+		statusColor := uiTextColor
+		if w.backgroundPath == "" {
+			statusColor = idleLabelColor
 		}
+		ui.Text(c, w.backgroundStatusLabel()).Width(innerW).FontSize(11).FontWeight(600).TextColor(statusColor).SingleLine()
 		if w.backgroundErr {
 			ui.Text(c, w.lang.tr("settings_background_error")).FontSize(10).TextColor(pinActiveColor).SingleLine()
 		}
+		ui.Column(c).Width(innerW).Gap(8).Children(func() {
+			for i := 0; i < len(builtinBackgrounds); i += 3 {
+				ui.Row(c).Width(innerW).Gap(8).Children(func() {
+					for j := i; j < i+3; j++ {
+						if j >= len(builtinBackgrounds) {
+							ui.Box(c).Grow(1).Height(64)
+							continue
+						}
+						w.settingsBackgroundPreset(c, builtinBackgrounds[j])
+					}
+				})
+			}
+		})
 		ui.Row(c).Width(innerW).Gap(6).Children(func() {
 			settingsButton(c, "settings-bg-choose", w.lang.tr("btn_choose_image"), false, w.chooseBackground)
 			if w.backgroundPath != "" {
@@ -339,6 +362,27 @@ func (w *widget) settingsBackgroundSection(c *ui.Context, cardW float32) {
 			}
 		})
 	})
+}
+
+func (w *widget) settingsBackgroundPreset(c *ui.Context, preset builtinBackground) {
+	label := w.lang.tr(preset.NameKey)
+	b := ui.ButtonBase(c.Key("settings-bg-preset-" + preset.ID)).Label(label).Grow(1).Height(64).Radius(8)
+	selected := w.backgroundPath == builtinBackgroundPrefix+preset.ID
+	hovered := b.Hovered()
+	b.Background(ui.Transparent)
+	b.Draw(func(p *ui.Painter, r ui.Rect) {
+		if preset.Bitmap != nil {
+			p.Clip(r, 8, func() {
+				p.Image(preset.Bitmap, r, ui.Cover)
+			})
+		}
+		if selected {
+			p.Stroke(r, uiTextColor, 8, 2)
+		} else if hovered {
+			p.Stroke(r, ui.RGBA(255, 255, 255, 0.35), 8, 1.5)
+		}
+	})
+	b.OnClick(func() { w.setBuiltinBackground(preset.ID) })
 }
 
 func (w *widget) settingsColorPickerPanel(c *ui.Context, contentW float32) {

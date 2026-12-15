@@ -87,7 +87,8 @@ type widget struct {
 	backgroundPath     string
 	background         *ui.Bitmap
 	backgroundErr      bool
-	backgroundPicker   func(title string) (string, error)
+	backgroundPicker   func(title string, parent *mygo.Window) (string, error)
+	backgroundParent   func() *mygo.Window
 }
 
 const (
@@ -1185,9 +1186,12 @@ func main() {
 		}
 		win := mygo.NewWindow(windowOptions(w))
 		w.onMain = func(fn func()) { win.Update(fn) }
-		w.backgroundPicker = func(title string) (string, error) {
+		w.backgroundParent = func() *mygo.Window {
+			return backgroundDialogParent(w.settingsWin, win)
+		}
+		w.backgroundPicker = func(title string, parent *mygo.Window) (string, error) {
 			paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-				Parent: win,
+				Parent: parent,
 				Title:  title,
 				Filters: []mygo.FileFilter{{
 					Name:       "Images",
