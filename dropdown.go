@@ -34,12 +34,12 @@ func (w *widget) dropdownPanelSize(kind dropdownKind) (int, int) {
 			if w.pickerOpen {
 				return 344, 560
 			}
-			return 344, 710
+			return 344, 820
 		}
 		if faceUsesHandFont(w.face) {
-			return 344, 600
+			return 344, 700
 		}
-		return 344, 380
+		return 344, 460
 	}
 	return 0, 0
 }

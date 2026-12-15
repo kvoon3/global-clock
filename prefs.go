@@ -20,6 +20,7 @@ type prefs struct {
 	Language    string   `json:"language,omitempty"`
 	Font        string   `json:"font,omitempty"`
 	ScriptColor string   `json:"scriptColor,omitempty"`
+	Background  string   `json:"background,omitempty"`
 }
 
 type storedPrefs struct {
@@ -32,6 +33,7 @@ type storedPrefs struct {
 	Language    string   `json:"language,omitempty"`
 	Font        string   `json:"font,omitempty"`
 	ScriptColor string   `json:"scriptColor,omitempty"`
+	Background  string   `json:"background,omitempty"`
 }
 
 func defaultPrefs() prefs {
@@ -106,6 +108,7 @@ func loadPrefs(path string) prefs {
 		Language:    normalizeLanguage(st.Language),
 		Font:        normalizeHandFont(st.Font),
 		ScriptColor: normalizeScriptColor(st.ScriptColor),
+		Background:  normalizeBackground(st.Background),
 	}
 	if p.Face < 0 || p.Face >= faceCount {
 		p.Face = faceClassic
@@ -136,6 +139,7 @@ func savePrefs(path string, p prefs) error {
 	p.Language = normalizeLanguage(p.Language)
 	p.Font = normalizeHandFont(p.Font)
 	p.ScriptColor = normalizeScriptColor(p.ScriptColor)
+	p.Background = normalizeBackground(p.Background)
 	st := storedPrefs{
 		Face:        p.Face,
 		Theme:       p.Theme,
@@ -145,6 +149,7 @@ func savePrefs(path string, p prefs) error {
 		Language:    p.Language,
 		Font:        p.Font,
 		ScriptColor: p.ScriptColor,
+		Background:  p.Background,
 	}
 	data, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {

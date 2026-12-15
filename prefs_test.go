@@ -9,7 +9,7 @@ import (
 
 func TestPrefsRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")
-	want := prefs{Face: faceHandwritten, Theme: "dark", Hour12: true, Zone: "tokyo", Pinned: []string{"tokyo", "belgrade"}, Language: "zh-Hans", Font: "caveat", ScriptColor: "#ef4444"}
+	want := prefs{Face: faceHandwritten, Theme: "dark", Hour12: true, Zone: "tokyo", Pinned: []string{"tokyo", "belgrade"}, Language: "zh-Hans", Font: "caveat", ScriptColor: "#ef4444", Background: `C:\pics\sky.png`}
 	if err := savePrefs(path, want); err != nil {
 		t.Fatalf("savePrefs: %v", err)
 	}
@@ -23,6 +23,9 @@ func TestPrefsRoundTrip(t *testing.T) {
 	if !containsString(string(raw), `"scriptColor": "#ef4444"`) {
 		t.Errorf("saved settings missing scriptColor: %s", raw)
 	}
+	if !containsString(string(raw), `"background": "C:\\pics\\sky.png"`) {
+		t.Errorf("saved settings missing background: %s", raw)
+	}
 	if got := loadPrefs(path); !reflect.DeepEqual(got, want) {
 		t.Fatalf("loadPrefs = %+v, want %+v", got, want)
 	}
@@ -34,7 +37,7 @@ func TestPrefsRoundTrip(t *testing.T) {
 		t.Fatalf("invalid saved face loaded as %+v, want classic 24h system theme with default pinned places", got)
 	}
 	raw, _ = os.ReadFile(path)
-	for _, forbidden := range []string{`"theme"`, `"dark":`, `"font"`, `"scriptColor"`} {
+	for _, forbidden := range []string{`"theme"`, `"dark":`, `"font"`, `"scriptColor"`, `"background"`} {
 		if containsString(string(raw), forbidden) {
 			t.Errorf("system-following settings should not contain %s: %s", forbidden, raw)
 		}
@@ -134,6 +137,52 @@ func TestPrefsScriptColorNormalization(t *testing.T) {
 	}
 	if containsString(string(raw), `"scriptColor"`) {
 		t.Errorf("invalid scriptColor should be omitted on save: %s", raw)
+	}
+}
+
+func TestPrefsBackgroundNormalization(t *testing.T) {
+	dir := t.TempDir()
+	for name, tc := range map[string]struct {
+		raw  string
+		want string
+	}{
+		"trimmed": {`{"background": "  C:\\pics\\sky.png  "}`, `C:\pics\sky.png`},
+		"spaces":  {`{"background": "   "}`, ""},
+		"empty":   {`{"background": ""}`, ""},
+		"omitted": {`{"face": 0}`, ""},
+	} {
+		path := filepath.Join(dir, name+".json")
+		if err := os.WriteFile(path, []byte(tc.raw), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := loadPrefs(path); got.Background != tc.want {
+			t.Errorf("%s stored background loaded as %q, want %q", name, got.Background, tc.want)
+		}
+	}
+	normalized := filepath.Join(dir, "normalized.json")
+	if err := savePrefs(normalized, prefs{Face: faceClassic, Background: "  /tmp/bg.png  "}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(normalized)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !containsString(string(raw), `"background": "/tmp/bg.png"`) {
+		t.Errorf("normalized background not saved: %s", raw)
+	}
+	if got := loadPrefs(normalized); got.Background != "/tmp/bg.png" {
+		t.Errorf("saved normalized background loaded as %q, want /tmp/bg.png", got.Background)
+	}
+	emptySave := filepath.Join(dir, "empty-save.json")
+	if err := savePrefs(emptySave, prefs{Face: faceClassic, Background: "   "}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err = os.ReadFile(emptySave)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if containsString(string(raw), `"background"`) {
+		t.Errorf("empty background should be omitted on save: %s", raw)
 	}
 }
 

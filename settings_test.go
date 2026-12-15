@@ -56,18 +56,24 @@ func TestSettingsPanelClassicFace(t *testing.T) {
 		},
 	}
 	width, height := w.dropdownPanelSize(dropdownSettings)
-	if width != 344 || height != 380 {
-		t.Fatalf("classic settings panel size = %dx%d, want 344x380", width, height)
+	if width != 344 || height != 460 {
+		t.Fatalf("classic settings panel size = %dx%d, want 344x460", width, height)
 	}
 	tt := dropdownPanelTester(t, w, dropdownSettings, now)
 	assertSettingsLabelsInside(t, tt, []string{
 		"Settings", "Appearance", "Theme", "System", "Light", "Dark",
 		"Language", "System language", "English", "简体中文",
+		"Background", "No image", "Choose Image…",
 		"Clock", "Time format", "24-hour", "12-hour", "Always on top",
 		"Always on top: On", "Start with Windows", "Start with Windows: Off",
 		"Updates", "Version " + currentAppVersion(), "Update available: v0.3.0",
 		"Check for Updates", "Open Releases",
 	}, float32(width), float32(height))
+	for _, label := range []string{"Remove", "Handwriting", "Text color"} {
+		if _, ok := tt.Find(label); ok {
+			t.Errorf("classic settings panel shows %q, want none", label)
+		}
+	}
 	click := func(label string) {
 		t.Helper()
 		if err := tt.Click(label); err != nil {
@@ -194,8 +200,8 @@ func TestSettingsPanelHandwritingFaces(t *testing.T) {
 		face   int
 		height int
 	}{
-		{"handwritten", faceHandwritten, 600},
-		{"script", faceScript, 710},
+		{"handwritten", faceHandwritten, 700},
+		{"script", faceScript, 820},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			host := &fakeDropdownHost{}
@@ -216,6 +222,7 @@ func TestSettingsPanelHandwritingFaces(t *testing.T) {
 				"Settings", "Appearance", "Theme", "System", "Light", "Dark",
 				"Handwriting", "Used by the handwritten faces.", "System script",
 				"Caveat", "Shadows Into Light", "Indie Flower", "Sacramento", "Dancing Script", "Pacifico",
+				"Background", "No image", "Choose Image…",
 				"Clock", "Time format", "24-hour", "12-hour", "Always on top",
 				"Updates", "Version " + currentAppVersion(), "You're up to date.",
 				"Check for Updates", "Open Releases",
@@ -227,6 +234,9 @@ func TestSettingsPanelHandwritingFaces(t *testing.T) {
 				)
 			}
 			assertSettingsLabelsInside(t, tt, labels, float32(width), float32(height))
+			if _, ok := tt.Find("Remove"); ok {
+				t.Errorf("%s settings panel shows Remove without a background", tc.name)
+			}
 			if tc.face == faceHandwritten {
 				for _, label := range []string{"Text color", "Black / White", "Custom…"} {
 					if _, ok := tt.Find(label); ok {
@@ -273,14 +283,22 @@ func TestSettingsPanelHidesHandwritingOnOtherFaces(t *testing.T) {
 	for _, face := range []int{faceClassic, faceFlip} {
 		w := &widget{pinned: defaultPinned, face: face, lang: langEN}
 		width, height := w.dropdownPanelSize(dropdownSettings)
-		if width != 344 || height != 380 {
-			t.Errorf("face %d settings panel size = %dx%d, want 344x380", face, width, height)
+		if width != 344 || height != 460 {
+			t.Errorf("face %d settings panel size = %dx%d, want 344x460", face, width, height)
 		}
 		tt := dropdownPanelTester(t, w, dropdownSettings, now)
 		for _, label := range []string{"Handwriting", "System script", "Caveat", "Shadows Into Light", "Indie Flower", "Sacramento", "Dancing Script", "Pacifico", "Text color", "Black / White", "Custom…"} {
 			if _, ok := tt.Find(label); ok {
 				t.Errorf("face %d settings panel shows %q", face, label)
 			}
+		}
+		for _, label := range []string{"Background", "No image", "Choose Image…"} {
+			if _, ok := tt.Find(label); !ok {
+				t.Errorf("face %d settings panel missing %q", face, label)
+			}
+		}
+		if _, ok := tt.Find("Remove"); ok {
+			t.Errorf("face %d settings panel shows Remove without a background", face)
 		}
 		if _, ok := tt.Find("Clock"); !ok {
 			t.Errorf("face %d settings panel missing Clock section", face)
@@ -298,14 +316,15 @@ func TestSettingsPanelChinese(t *testing.T) {
 		checkUpdate:     func() {},
 	}
 	width, height := w.dropdownPanelSize(dropdownSettings)
-	if width != 344 || height != 600 {
-		t.Fatalf("Chinese handwritten settings panel size = %dx%d, want 344x600", width, height)
+	if width != 344 || height != 700 {
+		t.Fatalf("Chinese handwritten settings panel size = %dx%d, want 344x700", width, height)
 	}
 	tt := dropdownPanelTester(t, w, dropdownSettings, now)
 	assertSettingsLabelsInside(t, tt, []string{
 		"设置", "外观", "主题", "跟随系统", "浅色", "深色",
 		"语言", "跟随系统语言", "English", "简体中文",
 		"手写字体", "用于手写表盘和手写文字。", "系统手写", "Caveat", "Pacifico",
+		"背景图片", "未设置", "选择图片…",
 		"时钟", "时间格式", "24 小时制", "12 小时制", "窗口置顶", "窗口置顶：开",
 		"随 Windows 启动", "随 Windows 启动：关",
 		"更新", "版本 " + currentAppVersion(), "有可用更新：v0.3.0",
@@ -327,12 +346,13 @@ func TestSettingsPanelChinese(t *testing.T) {
 	}
 	zw := &widget{pinned: defaultPinned, face: faceScript, lang: langZH}
 	zwidth, zheight := zw.dropdownPanelSize(dropdownSettings)
-	if zwidth != 344 || zheight != 710 {
-		t.Fatalf("Chinese script settings panel size = %dx%d, want 344x710", zwidth, zheight)
+	if zwidth != 344 || zheight != 820 {
+		t.Fatalf("Chinese script settings panel size = %dx%d, want 344x820", zwidth, zheight)
 	}
 	ztt := dropdownPanelTester(t, zw, dropdownSettings, now)
 	assertSettingsLabelsInside(t, ztt, []string{
 		"文字颜色", "黑白", "白色", "黑色", "灰色", "红色", "橙色", "黄色", "绿色", "青色", "蓝色", "紫色", "粉色", "自定义…",
+		"背景图片", "未设置", "选择图片…",
 	}, float32(zwidth), float32(zheight))
 	if err := ztt.Click("自定义…"); err != nil {
 		t.Fatalf("clicking 自定义…: %v", err)
@@ -344,6 +364,11 @@ func TestSettingsPanelChinese(t *testing.T) {
 	}
 	ptt := dropdownPanelTester(t, zw, dropdownSettings, now)
 	assertSettingsLabelsInside(t, ptt, []string{"返回", "完成", "从屏幕吸色", "文字颜色"}, float32(pwidth), float32(pheight))
+	for _, label := range []string{"背景图片", "未设置", "选择图片…"} {
+		if _, ok := ptt.Find(label); ok {
+			t.Errorf("Chinese picker view shows background label %q", label)
+		}
+	}
 }
 
 func TestSettingsPanelUpToDateStatus(t *testing.T) {
@@ -388,21 +413,26 @@ func TestSettingsPanelScriptColorPalette(t *testing.T) {
 		refresh:  func() { refreshCalls++ },
 	}
 	width, height := w.dropdownPanelSize(dropdownSettings)
-	if width != 344 || height != 710 {
-		t.Fatalf("script settings panel size = %dx%d, want 344x710", width, height)
+	if width != 344 || height != 820 {
+		t.Fatalf("script settings panel size = %dx%d, want 344x820", width, height)
 	}
 	tt := dropdownPanelTester(t, w, dropdownSettings, now)
 	assertSettingsLabelsInside(t, tt, []string{
 		"Settings", "Appearance", "Theme", "Handwriting", "Handwriting",
 		"Text color", "Black / White", "White", "Black", "Gray", "Red", "Orange", "Yellow",
 		"Green", "Teal", "Blue", "Purple", "Pink", "Custom…",
+		"Background", "No image", "Choose Image…",
 		"Clock", "Updates", "Check for Updates", "Open Releases",
 	}, float32(width), float32(height))
+	if _, ok := tt.Find("Remove"); ok {
+		t.Error("script settings panel shows Remove without a background")
+	}
 	handwriting, okH := tt.Find("Handwriting")
 	textColor, okT := tt.Find("Text color")
+	background, okB := tt.Find("Background")
 	clock, okC := tt.Find("Clock")
-	if !okH || !okT || !okC || !(handwriting.Y < textColor.Y && textColor.Y < clock.Y) {
-		t.Errorf("section order: Handwriting %v, Text color %v, Clock %v", handwriting.Y, textColor.Y, clock.Y)
+	if !okH || !okT || !okB || !okC || !(handwriting.Y < textColor.Y && textColor.Y < background.Y && background.Y < clock.Y) {
+		t.Errorf("section order: Handwriting %v, Text color %v, Background %v, Clock %v", handwriting.Y, textColor.Y, background.Y, clock.Y)
 	}
 	redRect, ok := tt.Find("Red")
 	if !ok {
@@ -464,7 +494,7 @@ func TestSettingsPanelScriptColorPalette(t *testing.T) {
 		"Back", "Text color", "Done", "Pick from Screen",
 		"Saturation and brightness", "Hue", "Opacity", "Hex", "Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Purple", "Pink", "Gray", "Black",
 	}, 344, 560)
-	for _, label := range []string{"Black / White", "Custom…"} {
+	for _, label := range []string{"Black / White", "Custom…", "Background", "No image", "Choose Image…"} {
 		if _, ok := ptt.Find(label); ok {
 			t.Errorf("picker view still shows palette label %q", label)
 		}
@@ -499,8 +529,8 @@ func TestSettingsPanelScriptColorPalette(t *testing.T) {
 	if w.pickerOpen {
 		t.Error("Done did not close the color picker view")
 	}
-	if pw, ph := w.dropdownPanelSize(dropdownSettings); pw != 344 || ph != 710 {
-		t.Fatalf("panel size after Done = %dx%d, want 344x710", pw, ph)
+	if pw, ph := w.dropdownPanelSize(dropdownSettings); pw != 344 || ph != 820 {
+		t.Fatalf("panel size after Done = %dx%d, want 344x820", pw, ph)
 	}
 	backTT := dropdownPanelTester(t, w, dropdownSettings, now)
 	if _, ok := backTT.Find("Back"); ok {
@@ -529,8 +559,8 @@ func TestSettingsPanelScriptColorPalette(t *testing.T) {
 	if w.pickerOpen {
 		t.Error("Back did not close the color picker view")
 	}
-	if pw, ph := w.dropdownPanelSize(dropdownSettings); pw != 344 || ph != 710 {
-		t.Fatalf("panel size after Back = %dx%d, want 344x710", pw, ph)
+	if pw, ph := w.dropdownPanelSize(dropdownSettings); pw != 344 || ph != 820 {
+		t.Fatalf("panel size after Back = %dx%d, want 344x820", pw, ph)
 	}
 	if host.refreshes <= beforeBackRefreshes {
 		t.Error("Back did not refresh the dropdown host")

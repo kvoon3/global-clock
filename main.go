@@ -18,70 +18,74 @@ import (
 const appVersion = "0.4.0"
 
 type widget struct {
-	now             func(time.Time) time.Time
-	zone            int
-	face            int
-	theme           string
-	systemDark      bool
-	hour12          bool
-	handFont        string
-	pinned          bool
-	dragging        bool
-	interacting     bool
-	menu            dropdownKind
-	menuHost        dropdownHost
-	placeAnchor     ui.Rect
-	faceAnchor      ui.Rect
-	windowSize      int
-	dragStartX      float32
-	dragStartY      float32
-	dragStart       int
-	dragSide        int
-	dragMax         int
-	workLimit       func() int
-	resize          func(int)
-	resizeCentered  func(int)
-	closeWin        func()
-	pin             func(bool)
-	saveLook        func(prefs)
-	checkUpdate     func()
-	openSettings    func()
-	updateAvailable string
-	refresh         func()
-	pinChanged      func(bool)
-	settingsAnchor  ui.Rect
-	tray            *trayController
-	present         func()
-	lang            Lang
-	systemLang      Lang
-	langPref        string
-	loginOpen       func() bool
-	loginSet        func(bool) error
-	startAtLogin    bool
-	loginErr        bool
-	pinnedPlaces    []string
-	zoneReady       bool
-	prevZone        int
-	placeFromHands  clock.Hands
-	placeFromText   string
-	placeFromZone   int
-	placeAnimStart  time.Time
-	placeAnimating  bool
-	faceReady       bool
-	prevFace        int
-	switchFrom      int
-	switchStart     time.Time
-	switchAnimating bool
-	animFace        int
-	flipDigits      string
-	flipFrom        string
-	flipStart       time.Time
-	flipAnimating   bool
-	scriptColor     string
-	pickerOpen      bool
-	pickerColor     ui.Color
-	sampleColor     func() (ui.Color, bool)
-	onMain          func(func())
+	now              func(time.Time) time.Time
+	zone             int
+	face             int
+	theme            string
+	systemDark       bool
+	hour12           bool
+	handFont         string
+	pinned           bool
+	dragging         bool
+	interacting      bool
+	menu             dropdownKind
+	menuHost         dropdownHost
+	placeAnchor      ui.Rect
+	faceAnchor       ui.Rect
+	windowSize       int
+	dragStartX       float32
+	dragStartY       float32
+	dragStart        int
+	dragSide         int
+	dragMax          int
+	workLimit        func() int
+	resize           func(int)
+	resizeCentered   func(int)
+	closeWin         func()
+	pin              func(bool)
+	saveLook         func(prefs)
+	checkUpdate      func()
+	openSettings     func()
+	updateAvailable  string
+	refresh          func()
+	pinChanged       func(bool)
+	settingsAnchor   ui.Rect
+	tray             *trayController
+	present          func()
+	lang             Lang
+	systemLang       Lang
+	langPref         string
+	loginOpen        func() bool
+	loginSet         func(bool) error
+	startAtLogin     bool
+	loginErr         bool
+	pinnedPlaces     []string
+	zoneReady        bool
+	prevZone         int
+	placeFromHands   clock.Hands
+	placeFromText    string
+	placeFromZone    int
+	placeAnimStart   time.Time
+	placeAnimating   bool
+	faceReady        bool
+	prevFace         int
+	switchFrom       int
+	switchStart      time.Time
+	switchAnimating  bool
+	animFace         int
+	flipDigits       string
+	flipFrom         string
+	flipStart        time.Time
+	flipAnimating    bool
+	scriptColor      string
+	pickerOpen       bool
+	pickerColor      ui.Color
+	sampleColor      func() (ui.Color, bool)
+	onMain           func(func())
+	backgroundPath   string
+	background       *ui.Bitmap
+	backgroundErr    bool
+	backgroundPicker func(title string) (string, error)
 }
 
 const (
@@ -288,7 +292,7 @@ func (w *widget) rememberLook() {
 	if w.saveLook != nil {
 		pins := make([]string, len(w.pinnedPlaces))
 		copy(pins, w.pinnedPlaces)
-		w.saveLook(prefs{Face: w.face, Theme: w.theme, Hour12: w.hour12, Zone: w.place().ID, Pinned: pins, Language: w.langPref, Font: w.handFont, ScriptColor: w.scriptColor})
+		w.saveLook(prefs{Face: w.face, Theme: w.theme, Hour12: w.hour12, Zone: w.place().ID, Pinned: pins, Language: w.langPref, Font: w.handFont, ScriptColor: w.scriptColor, Background: w.backgroundPath})
 	}
 }
 
@@ -581,6 +585,11 @@ func (w *widget) view(c *ui.Context) {
 	handFamily := w.handFontFamily()
 	inset := faceInsetFor(float32(wSize))
 	ui.Box(c).Grow(1).Draw(func(p *ui.Painter, r ui.Rect) {
+		if w.background != nil {
+			p.Clip(r, 18, func() {
+				p.Image(w.background, r, ui.Cover)
+			})
+		}
 		fr := ui.Rect{X: r.X, Y: r.Y + inset, W: r.W, H: r.H - inset}
 		if faceSwitching && w.switchFrom != w.face {
 			p.Clip(fr, 0, func() {
@@ -1146,6 +1155,10 @@ func main() {
 		w.face, w.hour12, w.handFont = p.Face, p.Hour12, p.Font
 		w.scriptColor = p.ScriptColor
 		w.theme = normalizeTheme(p.Theme)
+		w.backgroundPath = p.Background
+		if w.backgroundPath != "" && !w.loadBackground(w.backgroundPath) {
+			log.Printf("global-clock: loading background %q: failed", w.backgroundPath)
+		}
 		if *darkFlag {
 			w.theme = "dark"
 		}
@@ -1157,6 +1170,20 @@ func main() {
 		}
 		win := mygo.NewWindow(windowOptions(w))
 		w.onMain = func(fn func()) { win.Update(fn) }
+		w.backgroundPicker = func(title string) (string, error) {
+			paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+				Parent: win,
+				Title:  title,
+				Filters: []mygo.FileFilter{{
+					Name:       "Images",
+					Extensions: []string{"png", "jpg", "jpeg", "webp", "bmp", "gif"},
+				}},
+			})
+			if err != nil || len(paths) == 0 {
+				return "", err
+			}
+			return paths[0], nil
+		}
 		if screenColorSupported {
 			w.sampleColor = sampleScreenColor
 		}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -33,6 +34,7 @@ func (w *widget) settingsMenuView(c *ui.Context) {
 			if w.face == faceScript {
 				w.settingsTextColorSection(c)
 			}
+			w.settingsBackgroundSection(c)
 			w.settingsClockSection(c)
 			w.settingsUpdatesSection(c)
 		})
@@ -152,6 +154,25 @@ func darkPickerTheme() *ui.Theme {
 	t.AccentText = ui.Hex("#0a0a0a")
 	t.Focus = ui.RGBA(255, 255, 255, 0.5)
 	return &t
+}
+
+func (w *widget) settingsBackgroundSection(c *ui.Context) {
+	settingsSection(c, w.lang.tr("settings_background"), func() {
+		if w.backgroundPath != "" {
+			ui.Text(c, filepath.Base(w.backgroundPath)).Width(292).FontSize(11).FontWeight(600).TextColor(uiTextColor).SingleLine()
+		} else {
+			ui.Text(c, w.lang.tr("settings_background_none")).Width(292).FontSize(11).FontWeight(600).TextColor(idleLabelColor).SingleLine()
+		}
+		if w.backgroundErr {
+			ui.Text(c, w.lang.tr("settings_background_error")).FontSize(10).TextColor(pinActiveColor).SingleLine()
+		}
+		ui.Row(c).Gap(6).Children(func() {
+			settingsButton(c, "settings-bg-choose", w.lang.tr("btn_choose_image"), false, w.chooseBackground)
+			if w.backgroundPath != "" {
+				settingsButton(c, "settings-bg-remove", w.lang.tr("btn_remove_image"), false, w.clearBackground)
+			}
+		})
+	})
 }
 
 func (w *widget) settingsColorPickerView(c *ui.Context) {
