@@ -24,7 +24,7 @@ type widget struct {
 	pin      func(bool)
 }
 
-var zoomSizes = [...]int{380, 460, 540, 640}
+var zoomSizes = [...]int{320, 400, 480, 560, 640}
 
 const (
 	toolbarHeight = 40
@@ -65,6 +65,8 @@ func (w *widget) view(c *ui.Context) {
 	root := c.Root()
 	root.Background(ui.Transparent).DragWindow()
 	hovered := root.Hovered()
+	wSize, _ := c.Size()
+	compact := wSize < 400
 	now := c.Now().In(w.place().Zone)
 	if w.now != nil {
 		now = w.now(c.Now())
@@ -73,26 +75,38 @@ func (w *widget) view(c *ui.Context) {
 
 	strip := ui.Box(c).Height(toolbarHeight)
 	if hovered {
+		insetX, insetY, radius := float32(6), float32(4), float32(12)
+		if compact {
+			insetX, insetY, radius = 4, 2, 10
+		}
 		strip = strip.Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X + 6, Y: r.Y + 4, W: r.W - 12, H: r.H - 8}, pillColor, 12)
+			p.Fill(ui.Rect{X: r.X + insetX, Y: r.Y + insetY, W: r.W - 2*insetX, H: r.H - 2*insetY}, pillColor, radius)
 		})
 	}
 	strip.Children(func() {
 		if !hovered {
 			return
 		}
-		ui.Row(c).Fill().Center().Gap(2).Children(func() {
-			ui.Segmented(c, &w.zone, "Belgrade", "Huizhou", "Shenzhen").FontSize(12)
-			ui.Button(c, "−").Width(28).Padding(6, 2).OnClick(func() { w.stepZoom(-1) })
-			ui.Button(c, "+").Width(28).Padding(6, 2).OnClick(func() { w.stepZoom(1) })
-			ui.Button(c, pinLabel(w.pinned)).Width(28).Padding(6, 2).OnClick(func() {
+		gap, fontSize, buttonWidth := float32(2), float32(12), float32(28)
+		if compact {
+			gap, fontSize, buttonWidth = 1, 10, 22
+		}
+		ui.Row(c).Fill().Center().Gap(gap).Children(func() {
+			ui.Segmented(c, &w.zone, "Belgrade", "Huizhou", "Shenzhen").FontSize(fontSize)
+			ui.Button(c, "−").Width(buttonWidth).Padding(6, 2).
+				Disabled(w.zoom == 0).DimDisabled(true).
+				OnClick(func() { w.stepZoom(-1) })
+			ui.Button(c, "+").Width(buttonWidth).Padding(6, 2).
+				Disabled(w.zoom == len(zoomSizes)-1).DimDisabled(true).
+				OnClick(func() { w.stepZoom(1) })
+			ui.Button(c, pinLabel(w.pinned)).Width(buttonWidth).Padding(6, 2).OnClick(func() {
 				w.pinned = !w.pinned
 				if w.pin != nil {
 					v := w.pinned
 					go w.pin(v)
 				}
 			})
-			ui.Button(c, "✕").Width(28).Padding(6, 2).OnClick(func() {
+			ui.Button(c, "✕").Width(buttonWidth).Padding(6, 2).OnClick(func() {
 				if w.closeWin != nil {
 					go w.closeWin()
 				}
@@ -209,14 +223,14 @@ func drawHand(p *ui.Painter, cx, cy, angle, length, width float64, color ui.Colo
 func windowOptions(w *widget) mygo.WindowOptions {
 	return mygo.WindowOptions{
 		Title:         "Global Clock",
-		Width:         380,
-		Height:        380,
+		Width:         320,
+		Height:        320,
 		Frameless:     true,
 		Transparent:   true,
 		AlwaysOnTop:   defaultPinned,
 		DisableResize: true,
 		SkipTaskbar:   true,
-		StateKey:      "main-v3",
+		StateKey:      "main-v4",
 		Content:       ui.View(w.view),
 	}
 }
@@ -284,9 +298,20 @@ func placeIndex(place clock.Place) int {
 }
 
 func wireWindow(w *widget, win *mygo.Window) {
-	w.resize = func(s int) { win.SetSize(s, s) }
+	w.resize = func(s int) {
+		b := win.Bounds()
+		b.X = anchoredLeft(b.X, b.Width, s)
+		b.Width, b.Height = s, s
+		win.SetBounds(b)
+	}
 	w.closeWin = win.Close
 	w.pin = win.SetAlwaysOnTop
+}
+
+// anchoredLeft keeps a top-centered bar in place while the window
+// widens: the left edge walks left by half the growth.
+func anchoredLeft(oldX, oldW, newW int) int {
+	return oldX - (newW-oldW)/2
 }
 
 func fixedTime(hhmmss string, place clock.Place) (time.Time, error) {

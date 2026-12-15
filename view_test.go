@@ -12,7 +12,7 @@ import (
 	"global-clock/clock"
 )
 
-const testSize = 380
+const testSize = 320
 
 const (
 	hourR   = 57
@@ -241,7 +241,7 @@ func TestZoneSwitchChangesHands(t *testing.T) {
 	tt.Frame()
 	assertRay(t, tt.Image(), "Belgrade hour at 14:00", 1, deg(60), hourR, 2, 6, isDark)
 
-	tt.Move(160, 160)
+	tt.Move(160, 200)
 	tt.Frame()
 	if err := tt.Click("Shenzhen"); err != nil {
 		t.Fatalf("clicking Shenzhen: %v", err)
@@ -262,31 +262,72 @@ func TestZoomStepsAndClamps(t *testing.T) {
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 	tt.Frame()
-	tt.Move(160, 160)
+	tt.Move(160, 200)
 	tt.Frame()
 
+	// A disabled button either errors or no-ops, so its click is asserted
+	// through the recorder, not through the click error.
 	click := func(label string) {
 		t.Helper()
-		if err := tt.Click(label); err != nil {
-			t.Fatalf("clicking %q: %v", label, err)
-		}
+		_ = tt.Click(label)
 		tt.Frame()
 	}
+
+	click("−")
+	if len(sizes) != 0 {
+		t.Fatalf("at zoom 0, − recorded %v, want nothing", sizes)
+	}
+
 	click("+")
-	if len(sizes) == 0 || sizes[len(sizes)-1] != 460 {
-		t.Fatalf("after one +, sizes = %v, want last 460", sizes)
+	if len(sizes) != 1 || sizes[0] != 400 {
+		t.Fatalf("after one +, sizes = %v, want [400]", sizes)
 	}
 	for i := 0; i < 4; i++ {
 		click("+")
 	}
-	if sizes[len(sizes)-1] != 640 {
-		t.Fatalf("after five +, last size = %d, want clamped 640 (sizes %v)", sizes[len(sizes)-1], sizes)
+	if last := sizes[len(sizes)-1]; last != 640 {
+		t.Fatalf("after five +, last size = %d, want clamped 640 (sizes %v)", last, sizes)
 	}
 	for i := 0; i < 6; i++ {
 		click("−")
 	}
-	if sizes[len(sizes)-1] != 380 {
-		t.Fatalf("after zooming out past the start, last size = %d, want clamped 380 (sizes %v)", sizes[len(sizes)-1], sizes)
+	if last := sizes[len(sizes)-1]; last != 320 {
+		t.Fatalf("after zooming out past the start, last size = %d, want clamped 320 (sizes %v)", last, sizes)
+	}
+}
+
+func TestCompactToolbarFitsInsideWindow(t *testing.T) {
+	w := &widget{pinned: defaultPinned}
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
+	tt.Frame()
+	tt.Move(160, 200)
+	tt.Frame()
+
+	for _, label := range []string{"−", "+", "📍", "✕", "Belgrade", "Huizhou", "Shenzhen"} {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Errorf("%q not found in the compact toolbar", label)
+			continue
+		}
+		if r.X < 0 || r.X+r.W > testSize {
+			t.Errorf("%q spans %.1f..%.1f, want inside 0..%d", label, r.X, r.X+r.W, testSize)
+		}
+	}
+}
+
+func TestAnchoredLeftKeepsTopCenter(t *testing.T) {
+	cases := []struct {
+		oldX, oldW, newW, want int
+	}{
+		{100, 320, 460, 30},
+		{100, 460, 320, 170},
+		{100, 320, 320, 100},
+	}
+	for _, tc := range cases {
+		if got := anchoredLeft(tc.oldX, tc.oldW, tc.newW); got != tc.want {
+			t.Errorf("anchoredLeft(%d, %d, %d) = %d, want %d", tc.oldX, tc.oldW, tc.newW, got, tc.want)
+		}
 	}
 }
 
@@ -296,7 +337,7 @@ func TestPinToggle(t *testing.T) {
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 	tt.Frame()
-	tt.Move(190, 190)
+	tt.Move(160, 200)
 	tt.Frame()
 
 	click := func(label string) {
@@ -330,7 +371,7 @@ func TestCloseButtonCloses(t *testing.T) {
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 	tt.Frame()
-	tt.Move(160, 160)
+	tt.Move(160, 200)
 	tt.Frame()
 	if err := tt.Click("✕"); err != nil {
 		t.Fatalf("clicking close: %v", err)
