@@ -76,10 +76,6 @@ func TestCommittedScreenshotsShowRequestedTime(t *testing.T) {
 			minute := deg((float64(m) + float64(s)/60) * 6)
 			second := deg(float64(s) * 6)
 
-			// At a whole minute the red second hand runs over the hour and
-			// minute hands and splits their dark blocks; the thresholds
-			// leave room for that overlap and for the other renderer's
-			// antialiasing.
 			assertRay(t, img, p+" hour hand", scale, hour, hourR, 3, 12, isDark)
 			assertRay(t, img, p+" minute hand", scale, minute, minuteR, 3, 12, isDark)
 			assertRay(t, img, p+" second hand", scale, second, secondR, 4, 6, isRed)
@@ -88,13 +84,9 @@ func TestCommittedScreenshotsShowRequestedTime(t *testing.T) {
 			if c := pixelAt(img, int(float64(cx)*scale), int(float64(cy)*scale)); !isDark(c) {
 				t.Errorf("%s center = %v, want the dark hub", p, c)
 			}
-			// The bare-face sample sits at 195°, between ticks, numerals
-			// and hands for every committed time.
 			if n := sampleRay(img, scale, deg(195), bareR, 3, isCream); n < 20 {
 				t.Errorf("%s face sample has %d cream pixels of 49", p, n)
 			}
-			// The window is frameless and transparent, so the corners stay
-			// empty outside the face's inset circle.
 			if a := pixelAt(img, 1, 1).A; a != 0 {
 				t.Errorf("%s corner alpha = %d, want 0", p, a)
 			}

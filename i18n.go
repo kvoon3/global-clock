@@ -6,7 +6,6 @@ import (
 	"time"
 )
 
-// Lang is one of the languages the app ships. Its zero value is English.
 type Lang string
 
 const (
@@ -14,8 +13,6 @@ const (
 	langZH Lang = "zh-Hans"
 )
 
-// resolveLang maps a BCP 47 tag from the system, MYGO_LOCALE or --lang to a
-// language the app ships. All Chinese tags use the Simplified catalog.
 func resolveLang(tag string) Lang {
 	low := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(tag), "_", "-"))
 	if strings.HasPrefix(low, "zh") {
@@ -31,7 +28,6 @@ func (l Lang) code() Lang {
 	return langEN
 }
 
-// tr returns the translation of key in l, falling back to English.
 func (l Lang) tr(key string) string {
 	if m, ok := translations[l.code()]; ok {
 		if s, ok := m[key]; ok {
@@ -44,7 +40,6 @@ func (l Lang) tr(key string) string {
 	return key
 }
 
-// trf formats a translated template with args.
 func (l Lang) trf(key string, args ...any) string {
 	return fmt.Sprintf(l.tr(key), args...)
 }

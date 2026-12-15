@@ -83,8 +83,6 @@ type appUpdater struct {
 	installing     bool
 	downloadCancel context.CancelFunc
 
-	// Injectable scheduling/check hooks used by tests; the zero values mean
-	// the production delays and mygo.Updater.Check.
 	checkFn       func() (*mygo.Update, error)
 	onAvailable   func(version string)
 	stopCheck     chan struct{}
@@ -161,16 +159,11 @@ func (u *appUpdater) doCheck() (*mygo.Update, error) {
 	if u.checkFn != nil {
 		return u.checkFn()
 	}
-	return u.checkOnce()
-}
-
-func (u *appUpdater) checkOnce() (*mygo.Update, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
 	return mygo.Updater.Check(ctx)
 }
 
-// open shows the update window and checks for a newer release.
 func (u *appUpdater) open() {
 	u.mu.Lock()
 	win := u.win

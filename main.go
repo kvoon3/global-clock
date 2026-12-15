@@ -21,8 +21,8 @@ type widget struct {
 	now             func(time.Time) time.Time
 	zone            int
 	face            int
-	theme           string // appearance override: "", "light" or "dark" ("" follows the system)
-	systemDark      bool   // current system/OS appearance
+	theme           string
+	systemDark      bool
 	hour12          bool
 	pinned          bool
 	dragging        bool
@@ -49,12 +49,12 @@ type widget struct {
 	present         func()
 	lang            Lang
 	systemLang      Lang
-	langPref        string // "", "en" or "zh-Hans"
+	langPref        string
 	loginOpen       func() bool
 	loginSet        func(bool) error
 	startAtLogin    bool
 	loginErr        bool
-	pinnedPlaces    []string // nil = default (China Shanghai, Serbia Belgrade); [] = none
+	pinnedPlaces    []string
 	zoneReady       bool
 	prevZone        int
 	placeFromHands  clock.Hands
@@ -92,6 +92,8 @@ const (
 	placeAnimDuration = 480 * time.Millisecond
 	flipAnimDuration  = 480 * time.Millisecond
 	faceAnimDuration  = 420 * time.Millisecond
+	wheelZoomRate     = 0.0011
+	wheelZoomMaxExp   = 0.18
 )
 
 var (
@@ -126,8 +128,6 @@ func (w *widget) pinLabel(pinned bool) string {
 	return w.lang.tr("pin")
 }
 
-// isDark resolves the appearance the user currently sees: the stored theme
-// override when there is one, otherwise the system appearance.
 func (w *widget) isDark() bool {
 	switch w.theme {
 	case "dark":
@@ -138,11 +138,6 @@ func (w *widget) isDark() bool {
 	return w.systemDark
 }
 
-// toggleTheme is the article's two-state algorithm over three model states:
-// toggle to the opposite of what is currently shown; if that target equals
-// the system preference, drop the override so the app follows the system
-// again, otherwise store the literal target as the override. Only this user
-// interaction adds or removes an override.
 func (w *widget) toggleTheme() {
 	targetDark := !w.isDark()
 	switch {
@@ -245,16 +240,10 @@ func (w *widget) setPinned(v bool) {
 	}
 }
 
-// setSystemDark records a system appearance change. It never adds, removes
-// or rewrites an override: an override that now happens to match the system
-// stays stored, and only changes what is shown while following the system.
 func (w *widget) setSystemDark(dark bool) {
 	w.systemDark = dark
 }
 
-// themeLabel describes the toggle's action. With an override, when the
-// opposite appearance is the system default, the label says switching back
-// will follow the system again.
 func (w *widget) themeLabel() string {
 	current := w.isDark()
 	target := !current
@@ -281,18 +270,8 @@ func defaultPinnedPlaces() []string {
 	return []string{"shanghai", "belgrade"}
 }
 
-// pinnedIDs returns the user's pinned place ids. A nil slice means the
-// default pins (China Shanghai and Serbia Belgrade); an empty non-nil slice
-// means the user unpinned every place.
-func (w *widget) pinnedIDs() []string {
-	if w.pinnedPlaces == nil {
-		return defaultPinnedPlaces()
-	}
-	return w.pinnedPlaces
-}
-
 func (w *widget) isPinned(id string) bool {
-	for _, p := range w.pinnedIDs() {
+	for _, p := range w.pinnedPlaces {
 		if p == id {
 			return true
 		}
@@ -301,9 +280,9 @@ func (w *widget) isPinned(id string) bool {
 }
 
 func (w *widget) togglePinned(id string) {
-	next := make([]string, 0, len(w.pinnedIDs())+1)
+	next := make([]string, 0, len(w.pinnedPlaces)+1)
 	found := false
-	for _, p := range w.pinnedIDs() {
+	for _, p := range w.pinnedPlaces {
 		if p == id {
 			found = true
 			continue
@@ -322,8 +301,8 @@ func (w *widget) togglePinned(id string) {
 
 func (w *widget) rememberLook() {
 	if w.saveLook != nil {
-		pins := make([]string, len(w.pinnedIDs()))
-		copy(pins, w.pinnedIDs())
+		pins := make([]string, len(w.pinnedPlaces))
+		copy(pins, w.pinnedPlaces)
 		w.saveLook(prefs{Face: w.face, Theme: w.theme, Hour12: w.hour12, Zone: w.place().ID, Pinned: pins, Language: w.langPref})
 	}
 }
@@ -458,12 +437,7 @@ func (w *widget) handlePointer(ev ui.InputEvent) bool {
 		if w.menuOpen || w.dragging || ev.DY == 0 {
 			return false
 		}
-		// Wheel up (negative DY) zooms in, wheel down zooms out. A
-		// multiplicative factor keeps one notch feeling the same at every
-		// zoom level and makes up/down symmetric (one notch each way returns
-		// to the starting size). The same top-left anchor and limits as
-		// dragging apply.
-		exp := math.Min(math.Max(-float64(ev.DY)*0.0011, -0.18), 0.18)
+		exp := math.Min(math.Max(-float64(ev.DY)*wheelZoomRate, -wheelZoomMaxExp), wheelZoomMaxExp)
 		factor := math.Exp(exp)
 		maxSize := maxSide
 		if w.workLimit != nil {
@@ -585,8 +559,6 @@ func (w *widget) view(c *ui.Context) {
 	dark := w.isDark()
 	ui.Box(c).Grow(1).Draw(func(p *ui.Painter, r ui.Rect) {
 		if faceSwitching && w.switchFrom != w.face {
-			// Old face slides up out of the face area while the new face
-			// slides in from below, clipped to the face area.
 			p.Clip(r, 0, func() {
 				h := r.H
 				p.Transform(ui.Translation(0, -faceSwitch*h), 0, 0, func() {
@@ -610,10 +582,6 @@ func (w *widget) view(c *ui.Context) {
 	if anim.Active || trans.Active || faceSwitching {
 		c.AnimationFrame()
 	}
-	// Every build arms the next boundary. A frame that schedules nothing
-	// clears the timer the previous build armed, so a rebuild between
-	// ticks would stop the clock. The runtime keeps one timer, and its
-	// earliest time wins, so this still arms each boundary once.
 	next := now.Truncate(time.Second).Add(time.Second)
 	c.After(next.Sub(now))
 }
@@ -729,8 +697,6 @@ func (w *widget) toolbarControls() [5]toolbarControl {
 	}
 }
 
-// fitSpanText trims s (adding an ellipsis) so it fits within maxW in span's
-// font.
 func fitSpanText(p *ui.Painter, s string, span ui.Span, maxW float32) string {
 	if maxW <= 0 {
 		return ""
@@ -804,7 +770,7 @@ func (w *widget) placePicker(c *ui.Context, m toolbarMetrics, trans faceTransiti
 		panel.Margin(4, 0, 0, 0).Padding(4).Radius(12).Background(pillColor).Border(1, pillBorder).MaxHeight(272)
 		pinnedSet := map[string]bool{}
 		var pinned, others []int
-		for _, id := range w.pinnedIDs() {
+		for _, id := range w.pinnedPlaces {
 			i, ok := clock.FindPlace(id)
 			if !ok {
 				continue
@@ -975,8 +941,6 @@ func toolbarIconButton(c *ui.Context, spec toolbarControl, size float32) {
 	}
 }
 
-// updateNotice draws the clickable top-right update button while a newer
-// version is available; it opens the Software Update window.
 func (w *widget) updateNotice(c *ui.Context) {
 	if w.updateAvailable == "" || w.now != nil {
 		return
@@ -1030,8 +994,6 @@ func (w *widget) resizeHandle(c *ui.Context, dragging bool) {
 			{h.X + h.W - 8, h.Y + h.H - 8},
 			{h.X + h.W - 8, h.Y + 7},
 		}
-		// A dark under-stroke keeps the background-less polyline legible on
-		// light desktops; the light stroke carries it on dark ones.
 		p.StrokePolyline(pts, width+2.8, ui.RGBA(12, 12, 12, 0.62))
 		p.StrokePolyline(pts, width, fg)
 	})
@@ -1146,11 +1108,6 @@ func windowOptions(w *widget) mygo.WindowOptions {
 	return opts
 }
 
-// dataDirOverride resolves GLOBAL_CLOCK_DATA_DIR to the absolute directory to
-// use instead of the default user-data directory, creating it, or returns ""
-// when the variable is unset. Parallel instances — for example one dev build
-// per git worktree — then keep separate settings.json, window-state and
-// locale files instead of sharing them with each other and the installed app.
 func dataDirOverride(env string) (string, error) {
 	if env == "" {
 		return "", nil
@@ -1188,7 +1145,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	w := &widget{zone: placeIndex(place), pinned: defaultPinned}
+	w := &widget{zone: placeIndex(place), pinned: defaultPinned, pinnedPlaces: defaultPinnedPlaces()}
 	if *langFlag != "" {
 		w.lang = resolveLang(*langFlag)
 	}
@@ -1226,8 +1183,6 @@ func main() {
 	}
 
 	if mygo.App.Version() == "" {
-		// Plain go builds carry no package version; packaged mygo builds
-		// report the version from mygo.json instead.
 		mygo.App.SetVersion(appVersion)
 	}
 	mygo.App.SetLanguages("en", "zh-Hans")
@@ -1270,9 +1225,6 @@ func main() {
 			} else {
 				log.Printf("--face: unknown face %q", *faceFlag)
 			}
-		}
-		if *darkFlag {
-			p.Theme = "dark"
 		}
 		if *hour12Flag {
 			p.Hour12 = true
@@ -1338,7 +1290,6 @@ func placeByName(name string) (clock.Place, error) {
 				strings.ToLower(pt.Country),
 				strings.ToLower(pt.Country + " " + pt.City),
 				strings.ToLower(pt.Country + " · " + pt.City),
-				strings.ToLower(pt.Country + " " + pt.City),
 			}
 			for _, c := range candidates {
 				if c == q {
@@ -1439,23 +1390,16 @@ func runShot(w *widget, out string) {
 }
 
 func capture(win *mygo.Window, out string) {
-	// The window is ready after its first frame, so the first capture
-	// should succeed; the deadline only bounds a failure.
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		png, err := win.CapturePage()
-		if err == nil {
-			if err := os.WriteFile(out, png, 0o644); err != nil {
-				log.Printf("global-clock: writing %s: %v", out, err)
-				mygo.App.Exit(1)
-			}
-			mygo.App.Quit()
-			return
-		}
-		if time.Now().After(deadline) {
-			log.Printf("global-clock: capture gave up: %v", err)
-			mygo.App.Exit(1)
-		}
-		time.Sleep(20 * time.Millisecond)
+	png, err := win.CapturePage()
+	if err != nil {
+		log.Printf("global-clock: capture: %v", err)
+		mygo.App.Exit(1)
+		return
 	}
+	if err := os.WriteFile(out, png, 0o644); err != nil {
+		log.Printf("global-clock: writing %s: %v", out, err)
+		mygo.App.Exit(1)
+		return
+	}
+	mygo.App.Quit()
 }

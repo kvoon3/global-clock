@@ -201,8 +201,6 @@ func TestBackgroundUpdateChecksRunAutomaticallyAndPeriodically(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("background check found an update but did not set the available badge")
 	}
-	// The timer fires again after checkInterval and a fresh up-to-date result
-	// clears the badge, all without opening the update window manually.
 	select {
 	case n := <-callCh:
 		if n < 2 {
@@ -250,8 +248,6 @@ func TestBackgroundUpdateCheckRetriesAfterError(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("first background check did not run")
 	}
-	// A network error does not clear or set the badge; the check retries on
-	// the shorter retry interval instead of waiting a whole day.
 	select {
 	case v := <-availCh:
 		t.Fatalf("failed background check changed the badge to %q", v)

@@ -125,12 +125,10 @@ func drawFlipFace(p *ui.Painter, r ui.Rect, now time.Time, anim faceAnim, hour12
 								p.FillGradient(topRect, topGrad, 0)
 								drawDigitHalf(card, oldD, true)
 							})
-							// The falling top flap darkens toward its hinge.
 							p.FillGradient(leaf, ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
 								{Color: ui.RGBA(0, 0, 0, 0), At: 0},
 								{Color: ui.RGBA(0, 0, 0, shade), At: 1},
 							}}, 0)
-							// A thin highlight catches the moving free edge.
 							p.Fill(ui.Rect{X: leaf.X + 1.5*u, Y: leaf.Y, W: leaf.W - 3*u, H: edgeH}, ui.RGBA(255, 255, 255, 0.12), 0)
 						})
 					}
@@ -143,7 +141,6 @@ func drawFlipFace(p *ui.Painter, r ui.Rect, now time.Time, anim faceAnim, hour12
 								p.FillGradient(bottomRect, bottomGrad, 0)
 								drawDigitHalf(card, newD, false)
 							})
-							// The incoming bottom flap starts in the hinge's shadow.
 							p.FillGradient(leaf, ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
 								{Color: ui.RGBA(0, 0, 0, shade), At: 0},
 								{Color: ui.RGBA(0, 0, 0, 0), At: 1},
@@ -184,18 +181,12 @@ func drawFlipFace(p *ui.Painter, r ui.Rect, now time.Time, anim faceAnim, hour12
 		p.FillPath(&dot, flipTextColor)
 	}
 
-	date := flipBadgeTextLang(now, hour12, lang)
-	dateSpan := ui.Span{Text: date, Font: "SF Pro Text, Segoe UI, Helvetica Neue, Arial", Size: 10.5 * u, Weight: 600, LetterSpacing: 1.4 * u, Color: flipDateColor}
-	dw, _ := centeredSpanSize(dateSpan)
-	badgeW := dw + 18*u
-	badgeRect := ui.Rect{X: r.X + (r.W-badgeW)/2, Y: top + tileH + dateGap, W: badgeW, H: badgeH}
-	p.Fill(badgeRect, ui.RGBA(20, 20, 22, 0.78), badgeH/2)
-	p.Stroke(badgeRect, ui.RGBA(255, 255, 255, 0.10), badgeH/2, 1*u)
+	badgeRect, dateSpan := flipBadgeLayout(r, now, hour12, lang)
+	p.Fill(badgeRect, ui.RGBA(20, 20, 22, 0.78), badgeRect.H/2)
+	p.Stroke(badgeRect, ui.RGBA(255, 255, 255, 0.10), badgeRect.H/2, 1*u)
 	drawCenteredSpan(p, badgeRect.X+badgeRect.W/2, badgeRect.Y+badgeRect.H/2, dateSpan)
 }
 
-// flipBadgeLayout returns the date badge's box and text span so tests can
-// verify the text stays visually centered inside the pill at every size.
 func flipBadgeLayout(r ui.Rect, now time.Time, hour12 bool, lang Lang) (ui.Rect, ui.Span) {
 	_, _, _, u := faceMetrics(r)
 	contentW := r.W * 0.90

@@ -162,16 +162,10 @@ func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Ti
 	}
 }
 
-// drawScriptFace is the text-only handwritten face: just the 24-hour time
-// HH:mm in the same script font as the handwritten analogue face. A place
-// switch crossfades and slides the old time out and the new time in.
 func drawScriptFace(p *ui.Painter, r ui.Rect, now time.Time, trans faceTransition, dark bool) {
 	pal := handwrittenPalette(dark)
 	_, _, faceR, _ := faceMetrics(r)
 	cx := r.X + r.W/2
-	// Center in the whole window rather than the shorter area below the
-	// toolbar: the text-only face should sit closer to the toolbar and use
-	// the window instead of leaving a large empty band at the top.
 	cy := r.Y + r.H/2 - toolbarHeight/2
 	text := now.Format("15:04")
 	spanFor := func(s string, size float32, color ui.Color) ui.Span {

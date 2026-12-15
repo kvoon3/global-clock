@@ -162,9 +162,6 @@ func TestArmsNextSecondOnRebuild(t *testing.T) {
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: start})
 	tt.Frame()
 
-	// A rebuild between boundaries must keep the timer armed. MyGo's
-	// armTimer clears the host timer on any build that schedules none,
-	// so skipping the re-arm would freeze the clock at :42.
 	tt.Advance(500 * time.Millisecond)
 	tt.Frame()
 	if tt.FramePending() {
@@ -237,7 +234,7 @@ func TestToolbarAppearsOnHover(t *testing.T) {
 
 func TestZoneSwitchChangesHands(t *testing.T) {
 	var saved []prefs
-	w := &widget{saveLook: func(p prefs) { saved = append(saved, p) }}
+	w := &widget{saveLook: func(p prefs) { saved = append(saved, p) }, pinnedPlaces: defaultPinnedPlaces()}
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 	tt.Frame()
@@ -339,36 +336,30 @@ func TestWheelZoomResizes(t *testing.T) {
 		tt.Frame()
 		return sizes
 	}
-	// Wheel up (negative DY) zooms in: 320 grows by about 11%.
 	up := run(320, -99, false)
 	if len(up) != 1 || up[0] <= 320 || up[0] > maxSide {
 		t.Fatalf("wheel up sizes = %v, want one enlarged size", up)
 	}
-	// Wheel down zooms out.
 	down := run(320, 99, false)
 	if len(down) != 1 || down[0] >= 320 || down[0] < minSide {
 		t.Fatalf("wheel down sizes = %v, want one shrunk size", down)
 	}
-	// Clamped at both ends.
 	if got := run(minSide, 99, false); len(got) != 0 {
 		t.Errorf("wheel down at minimum requested %v, want no change", got)
 	}
 	if got := run(maxSide, -99, false); len(got) != 0 {
 		t.Errorf("wheel up at maximum requested %v, want no change", got)
 	}
-	// Scrolling inside an open menu scrolls the menu, not the clock.
 	if got := run(320, 99, true); len(got) != 0 {
 		t.Errorf("wheel over open place menu requested resize %v, want none", got)
 	}
-	// One notch up and one notch down are symmetric and stay close to the
-	// starting size.
 	if up[0] != 357 {
 		t.Errorf("wheel up from 320 got %d, want 357", up[0])
 	}
 	if down[0] != 287 {
 		t.Errorf("wheel down from 320 got %d, want 287", down[0])
 	}
-	if int(math.Round(float64(up[0])*math.Exp(-99*0.0011))) != 320 {
+	if int(math.Round(float64(up[0])*math.Exp(-99*wheelZoomRate))) != 320 {
 		t.Errorf("wheel up then down is not symmetric: %d -> 320 expected", up[0])
 	}
 }
@@ -487,8 +478,6 @@ func TestUpdateNoticeButton(t *testing.T) {
 	if red := countRedInRect(tt.Image(), btn); red < 8 {
 		t.Errorf("notice button has %d red pixels, want a visible red indicator dot", red)
 	}
-	// Text must be visible and visually centered vertically in the capsule:
-	// glyph ink center within 1px of the button center.
 	img := tt.Image()
 	top, bottom, inkPixels := 9999, -1, 0
 	for y := int(btn.Y) + 1; y < int(btn.Y+btn.H)-1; y++ {
@@ -520,7 +509,6 @@ func TestUpdateNoticeButton(t *testing.T) {
 	if calls != 1 {
 		t.Fatalf("notice button click calls = %d, want 1", calls)
 	}
-	// Notice remains available while the toolbar is shown and on the script face.
 	tt.Move(160, 200)
 	tt.Frame()
 	if _, ok := tt.Find("Update available: 0.3.0"); !ok {
@@ -809,9 +797,6 @@ func TestWindowRemovesSystemBorder(t *testing.T) {
 }
 
 func TestThemeToggleChangesFaceAndSaves(t *testing.T) {
-	// System is light and nothing is stored: first click pins dark as an
-	// override; second click targets light, which matches the system, so the
-	// override is removed and the app follows the system again.
 	var saved []prefs
 	w := &widget{pinned: defaultPinned, saveLook: func(p prefs) { saved = append(saved, p) }}
 	now := time.Date(2026, 6, 15, 10, 8, 42, 0, clock.Belgrade)
