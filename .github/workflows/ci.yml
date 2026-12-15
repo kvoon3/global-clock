@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Test
+        run: go test -count=1 ./...
+        env:
+          CGO_ENABLED: "0"
+      - name: Vet
+        run: go tool mygo vet .
+        env:
+          CGO_ENABLED: "0"
+      - name: Build Windows GUI binary
+        run: go build -ldflags="-H=windowsgui" -o global-clock.exe .
+        env:
+          CGO_ENABLED: "0"
+      - name: Cross-compile macOS arm64
+        run: go build -o global-clock-darwin-arm64 .
+        env:
+          CGO_ENABLED: "0"
+          GOOS: darwin
+          GOARCH: arm64

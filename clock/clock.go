@@ -14,10 +14,9 @@ type Place struct {
 	Zone *time.Location
 }
 
-// Places are the cities the clock can show, in selector order.
+// Places are the time zones the clock can show, in selector order.
 var Places = []Place{
 	{"Belgrade", mustLoc("Europe/Belgrade")},
-	{"Huizhou", mustLoc("Asia/Shanghai")},
 	{"Shenzhen", mustLoc("Asia/Shanghai")},
 }
 

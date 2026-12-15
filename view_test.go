@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"global-clock/clock"
 )
@@ -247,8 +248,8 @@ func TestZoneSwitchChangesHands(t *testing.T) {
 		t.Fatalf("clicking Shenzhen: %v", err)
 	}
 	tt.Frame()
-	if w.zone != 2 {
-		t.Fatalf("zone = %d, want 2 (Shenzhen)", w.zone)
+	if w.zone != 1 {
+		t.Fatalf("zone = %d, want 1 (Shenzhen)", w.zone)
 	}
 	assertRay(t, tt.Image(), "Shenzhen hour at 20:00", 1, deg(240), hourR, 2, 6, isDark)
 	if n := sampleRay(tt.Image(), 1, deg(60), hourR, 2, isDark); n > 4 {
@@ -256,78 +257,455 @@ func TestZoneSwitchChangesHands(t *testing.T) {
 	}
 }
 
-func TestZoomStepsAndClamps(t *testing.T) {
+func TestResizeHandleDragRequestsSizes(t *testing.T) {
 	var sizes []int
 	w := &widget{resize: func(s int) { sizes = append(sizes, s) }}
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	tt := ui.NewTesterWith(w.view, 400, 400, ui.TesterOptions{Now: now})
+	tt.Frame()
+	tt.Move(200, 300)
+	tt.Frame()
+	tt.Press(390, 390)
+	tt.Frame()
+	tt.Move(425, 405)
+	tt.Frame()
+	tt.Move(440, 470)
+	tt.Frame()
+	tt.Release(440, 470)
+	tt.Frame()
+	if len(sizes) != 2 || sizes[0] != 435 || sizes[1] != 480 {
+		t.Fatalf("drag recorded sizes %v, want [435 480]", sizes)
+	}
+	if w.dragging {
+		t.Fatal("widget still dragging after release")
+	}
+
+	sizes = nil
+	tt.Move(200, 300)
+	tt.Frame()
+	tt.Press(390, 390)
+	tt.Frame()
+	tt.Move(200, 390)
+	tt.Frame()
+	tt.Release(200, 390)
+	tt.Frame()
+	if len(sizes) != 1 || sizes[0] != minSide {
+		t.Fatalf("inward drag recorded %v, want [%d]", sizes, minSide)
+	}
+}
+
+func TestResizeClampsToBounds(t *testing.T) {
+	if got := resizedSide(320, -500, -10); got != minSide {
+		t.Errorf("resizedSide(320, -500, -10) = %d, want min %d", got, minSide)
+	}
+	if got := resizedSide(320, 5000, 10); got != maxSide {
+		t.Errorf("resizedSide(320, 5000, 10) = %d, want max %d", got, maxSide)
+	}
+	if got := resizedSide(320, 10, 40); got != 360 {
+		t.Errorf("resizedSide(320, 10, 40) = %d, want 360 (dominant vertical)", got)
+	}
+	if got := resizedSide(320, 40, 10); got != 360 {
+		t.Errorf("resizedSide(320, 40, 10) = %d, want 360 (dominant horizontal)", got)
+	}
+}
+
+func TestResizeStaysInsideWorkArea(t *testing.T) {
+	work := mygo.Rectangle{X: 0, Y: 0, Width: 1920, Height: 1032}
+	if got := resizeLimit(800, 356, work); got != 676 {
+		t.Errorf("resizeLimit at 800,356 = %d, want 676 (work area bottom 1032)", got)
+	}
+	if got := resizeLimit(1500, 100, work); got != 420 {
+		t.Errorf("resizeLimit at 1500,100 = %d, want 420 (work area right 1920)", got)
+	}
+	if got := resizeLimit(0, 0, work); got != maxSide {
+		t.Errorf("resizeLimit at 0,0 = %d, want max %d", got, maxSide)
+	}
+	if got := resizeLimit(1900, 1000, work); got != minSide {
+		t.Errorf("resizeLimit off the edge = %d, want at least min %d", got, minSide)
+	}
+}
+
+func TestResizeHandleShowsOnHover(t *testing.T) {
+	w := &widget{pinned: defaultPinned}
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
+	tt.Frame()
+	idle := opaqueInCorner(tt.Image(), testSize)
+	if idle != 0 {
+		t.Errorf("idle corner has %d opaque pixels, want the handle hidden", idle)
+	}
+	tt.Move(160, 200)
+	tt.Frame()
+	hovered := opaqueInCorner(tt.Image(), testSize)
+	if hovered < 80 {
+		t.Errorf("hovered corner has %d opaque pixels, want a visible resize handle", hovered)
+	}
+	if a := pixelAt(tt.Image(), testSize-21, testSize-21).A; a != 0 {
+		t.Errorf("resize handle center alpha = %d, want no button background", a)
+	}
+}
+
+func TestResizeHandlePressedStyle(t *testing.T) {
+	w := &widget{pinned: defaultPinned}
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
+	tt.Frame()
+	x, y := testSize-21, testSize-21
+	tt.Move(float32(x), float32(y))
+	tt.Frame()
+	hx, hy := testSize-22, testSize-16
+	hover := pixelAt(tt.Image(), hx, hy)
+	tt.Press(float32(x), float32(y))
+	tt.Frame()
+	pressed := pixelAt(tt.Image(), hx, hy)
+	if pressed == hover {
+		t.Errorf("pressed handle color %v equals hover color %v, want a distinct pressed style", pressed, hover)
+	}
+	tt.Release(float32(x), float32(y))
+	tt.Frame()
+	released := pixelAt(tt.Image(), hx, hy)
+	if released != hover {
+		t.Errorf("released handle color %v != hover color %v, want style restored", released, hover)
+	}
+}
+
+func TestUpdateButton(t *testing.T) {
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	calls := 0
+	w := &widget{pinned: defaultPinned, checkUpdate: func() { calls++ }}
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 	tt.Frame()
 	tt.Move(160, 200)
 	tt.Frame()
-
-	// A disabled button either errors or no-ops, so its click is asserted
-	// through the recorder, not through the click error.
-	click := func(label string) {
-		t.Helper()
-		_ = tt.Click(label)
-		tt.Frame()
+	if err := tt.Click("Check for updates"); err != nil {
+		t.Fatalf("clicking update button: %v", err)
 	}
-
-	click("−")
-	if len(sizes) != 0 {
-		t.Fatalf("at zoom 0, − recorded %v, want nothing", sizes)
+	tt.Frame()
+	if calls != 1 {
+		t.Fatalf("update click calls = %d, want 1", calls)
 	}
-
-	click("+")
-	if len(sizes) != 1 || sizes[0] != 400 {
-		t.Fatalf("after one +, sizes = %v, want [400]", sizes)
+	w.updateAvailable = "0.3.0"
+	tt.Frame()
+	r, ok := tt.Find("Update available: 0.3.0")
+	if !ok {
+		t.Fatal("update available button not found")
 	}
-	for i := 0; i < 4; i++ {
-		click("+")
+	red := 0
+	for y := int(r.Y); y < int(r.Y+r.H); y++ {
+		for x := int(r.X); x < int(r.X+r.W); x++ {
+			if isRed(pixelAt(tt.Image(), x, y)) {
+				red++
+			}
+		}
 	}
-	if last := sizes[len(sizes)-1]; last != 640 {
-		t.Fatalf("after five +, last size = %d, want clamped 640 (sizes %v)", last, sizes)
+	if red < 4 {
+		t.Errorf("update available badge has %d red pixels, want a visible dot", red)
 	}
-	for i := 0; i < 6; i++ {
-		click("−")
+	if err := tt.Click("Update available: 0.3.0"); err != nil {
+		t.Fatalf("clicking available update button: %v", err)
 	}
-	if last := sizes[len(sizes)-1]; last != 320 {
-		t.Fatalf("after zooming out past the start, last size = %d, want clamped 320 (sizes %v)", last, sizes)
+	tt.Frame()
+	if calls != 2 {
+		t.Fatalf("update available click calls = %d, want 2", calls)
+	}
+	disabled := &widget{pinned: defaultPinned}
+	tt2 := ui.NewTesterWith(disabled.view, testSize, testSize, ui.TesterOptions{Now: now})
+	tt2.Frame()
+	tt2.Move(160, 200)
+	tt2.Frame()
+	if _, ok := tt2.Find("Check for updates"); !ok {
+		t.Error("disabled update button not found")
 	}
 }
 
-func TestCompactToolbarFitsInsideWindow(t *testing.T) {
+func opaqueInCorner(img image.Image, size int) int {
+	n := 0
+	for y := size - resizeZone; y < size; y++ {
+		for x := size - resizeZone; x < size; x++ {
+			if pixelAt(img, x, y).A > 0 {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func TestToolbarFitsAtEverySize(t *testing.T) {
+	labels := []string{"Belgrade", "Shenzhen", "Choose face", "Time format not available", "Switch to dark face", "Check for updates", "Unpin", "Close"}
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	for _, size := range []int{260, 300, 320, 359, 360, 400, 479, 480, 640, 800} {
+		w := &widget{pinned: defaultPinned}
+		tt := ui.NewTesterWith(w.view, size, size, ui.TesterOptions{Now: now})
+		tt.Frame()
+		tt.Move(float32(size)/2, float32(size)*0.7)
+		tt.Frame()
+		top := toolbarHeightFor(float32(size))
+		for _, label := range labels {
+			r, ok := tt.Find(label)
+			if !ok {
+				t.Errorf("size %d: %q not found in toolbar", size, label)
+				continue
+			}
+			if r.X < 0 || r.X+r.W > float32(size) || r.Y < 0 || r.Y+r.H > top {
+				t.Errorf("size %d: %q spans x %.1f..%.1f y %.1f..%.1f, want inside 0..%d x 0..%.0f", size, label, r.X, r.X+r.W, r.Y, r.Y+r.H, size, top)
+			}
+		}
+		if _, ok := tt.Find("Huizhou"); ok {
+			t.Errorf("size %d: unified Huizhou/Shenzhen zone still shows Huizhou", size)
+		}
+	}
+}
+
+func TestToolbarKeepsContentWidthCenteredAtEverySize(t *testing.T) {
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	var leftRef, rightRef float64
+	for i, size := range []int{260, 300, 320, 360, 480, 640, 800} {
+		w := &widget{pinned: defaultPinned}
+		tt := ui.NewTesterWith(w.view, size, size, ui.TesterOptions{Now: now})
+		tt.Frame()
+		tt.Move(float32(size)/2, float32(size)*0.7)
+		tt.Frame()
+		first, ok := tt.Find("Belgrade")
+		if !ok {
+			t.Fatalf("size %d: Belgrade not found", size)
+		}
+		last, ok := tt.Find("Close")
+		if !ok {
+			t.Fatalf("size %d: Close not found", size)
+		}
+		leftOff := float64(first.X) - float64(size)/2
+		rightOff := float64(last.X+last.W) - float64(size)/2
+		if i == 0 {
+			leftRef, rightRef = leftOff, rightOff
+			continue
+		}
+		if math.Abs(leftOff-leftRef) > 0.6 || math.Abs(rightOff-rightRef) > 0.6 {
+			t.Errorf("size %d: toolbar offsets (%.1f, %.1f) differ from size 260 (%.1f, %.1f); layout shifts during zoom", size, leftOff, rightOff, leftRef, rightRef)
+		}
+	}
+}
+
+func TestFaceSwitchingChangesLook(t *testing.T) {
+	var saved []prefs
+	w := &widget{pinned: defaultPinned, saveLook: func(p prefs) { saved = append(saved, p) }}
+	now := time.Date(2026, 6, 15, 10, 8, 42, 0, clock.Belgrade)
+	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
+	tt.Frame()
+	tt.Move(160, 200)
+	tt.Frame()
+	classic := append([]byte(nil), tt.Image().Pix...)
+
+	choose := func(label string) {
+		t.Helper()
+		if err := tt.Click("Choose face"); err != nil {
+			t.Fatalf("opening face menu: %v", err)
+		}
+		tt.Frame()
+		if err := tt.Click(label); err != nil {
+			t.Fatalf("clicking %s: %v", label, err)
+		}
+		tt.Frame()
+	}
+
+	choose("Handwritten face")
+	if w.face != faceHandwritten {
+		t.Fatalf("face = %d, want handwritten %d", w.face, faceHandwritten)
+	}
+	if len(saved) != 1 || saved[0].Face != faceHandwritten {
+		t.Fatalf("saved = %+v, want one record with face handwritten", saved)
+	}
+	if bytes.Equal(classic, tt.Image().Pix) {
+		t.Error("handwritten face did not change the rendered pixels")
+	}
+	choose("Flip clock")
+	if w.face != faceFlip || len(saved) != 2 || saved[1].Face != faceFlip {
+		t.Fatalf("face = %d, saved = %+v, want flip saved", w.face, saved)
+	}
+	choose("Classic face")
+	if w.face != faceClassic {
+		t.Fatalf("face = %d, want classic %d", w.face, faceClassic)
+	}
+}
+
+func TestThemeToggleDisabledOnFlipClock(t *testing.T) {
+	var saved []prefs
+	w := &widget{face: faceFlip, saveLook: func(p prefs) { saved = append(saved, p) }}
+	now := time.Date(2026, 6, 15, 10, 8, 42, 0, clock.Belgrade)
+	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
+	tt.Frame()
+	tt.Move(160, 200)
+	tt.Frame()
+	if _, ok := tt.Find("Theme not available"); !ok {
+		t.Error("flip clock: theme control not marked unavailable")
+	}
+	if _, ok := tt.Find("Switch to dark face"); ok {
+		t.Error("flip clock: theme control should be disabled")
+	}
+	_ = tt.Click("Theme not available")
+	tt.Frame()
+	if w.dark || len(saved) != 0 {
+		t.Errorf("flip clock: disabled theme click changed state (dark=%v saved=%+v)", w.dark, saved)
+	}
+}
+
+func TestTimeFormatToggleOnFlipClock(t *testing.T) {
+	var saved []prefs
+	w := &widget{face: faceFlip, saveLook: func(p prefs) { saved = append(saved, p) }}
+	now := time.Date(2026, 6, 15, 16, 42, 0, 0, clock.Belgrade)
+	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
+	tt.Frame()
+	tt.Move(160, 200)
+	tt.Frame()
+	before := append([]byte(nil), tt.Image().Pix...)
+	if err := tt.Click("Switch to 12-hour time"); err != nil {
+		t.Fatalf("clicking time format: %v", err)
+	}
+	tt.Frame()
+	if !w.hour12 {
+		t.Fatal("hour12 is false after clicking time format")
+	}
+	if len(saved) != 1 || !saved[0].Hour12 {
+		t.Fatalf("saved = %+v, want one record with hour12 true", saved)
+	}
+	if bytes.Equal(before, tt.Image().Pix) {
+		t.Error("turning on 12-hour time did not change the flip clock rendering")
+	}
+	if _, ok := tt.Find("Switch to 24-hour time"); !ok {
+		t.Error("time format label did not flip to Switch to 24-hour time")
+	}
+	if err := tt.Click("Switch to 24-hour time"); err != nil {
+		t.Fatalf("clicking time format back: %v", err)
+	}
+	tt.Frame()
+	if w.hour12 {
+		t.Fatal("hour12 is true after toggling back")
+	}
+}
+
+func TestTimeFormatDisabledOnAnalogueFaces(t *testing.T) {
+	for _, face := range []int{faceClassic, faceHandwritten} {
+		var saved []prefs
+		w := &widget{face: face, saveLook: func(p prefs) { saved = append(saved, p) }}
+		now := time.Date(2026, 6, 15, 12, 0, 0, 0, clock.Belgrade)
+		tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
+		tt.Frame()
+		tt.Move(160, 200)
+		tt.Frame()
+		if _, ok := tt.Find("Time format not available"); !ok {
+			t.Errorf("face %d: time format control not marked unavailable", face)
+		}
+		if _, ok := tt.Find("Switch to 12-hour time"); ok {
+			t.Errorf("face %d: time format control should be disabled", face)
+		}
+		_ = tt.Click("Time format not available")
+		tt.Frame()
+		if w.hour12 || len(saved) != 0 {
+			t.Errorf("face %d: disabled format click changed state (hour12=%v saved=%+v)", face, w.hour12, saved)
+		}
+	}
+}
+
+func TestToolbarStaysVisibleWhilePressingFace(t *testing.T) {
 	w := &widget{pinned: defaultPinned}
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 	tt.Frame()
 	tt.Move(160, 200)
 	tt.Frame()
+	tt.Press(160, 200)
+	tt.Frame()
+	if n := countDarkInStrip(tt.Image()); n < 1000 {
+		t.Errorf("toolbar vanished while pressing the face (%d dark pixels)", n)
+	}
+	tt.Release(160, 200)
+	tt.Frame()
+	if n := countDarkInStrip(tt.Image()); n < 1000 {
+		t.Errorf("toolbar vanished after clicking the face (%d dark pixels)", n)
+	}
+}
 
-	for _, label := range []string{"−", "+", "📍", "✕", "Belgrade", "Huizhou", "Shenzhen"} {
-		r, ok := tt.Find(label)
-		if !ok {
-			t.Errorf("%q not found in the compact toolbar", label)
-			continue
+func TestToolbarPillHugsContentAndCenters(t *testing.T) {
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	var width320 int
+	for _, size := range []int{320, 640} {
+		w := &widget{pinned: defaultPinned}
+		tt := ui.NewTesterWith(w.view, size, size, ui.TesterOptions{Now: now})
+		tt.Frame()
+		tt.Move(float32(size)/2, float32(size)*0.7)
+		tt.Frame()
+		img := tt.Image()
+		minX, maxX := size, -1
+		for y := 0; y < toolbarHeight; y++ {
+			for x := 0; x < size; x++ {
+				c := pixelAt(img, x, y)
+				if c.A > 220 && c.R < 90 && c.G < 90 && c.B < 90 {
+					if x < minX {
+						minX = x
+					}
+					if x > maxX {
+						maxX = x
+					}
+				}
+			}
 		}
-		if r.X < 0 || r.X+r.W > testSize {
-			t.Errorf("%q spans %.1f..%.1f, want inside 0..%d", label, r.X, r.X+r.W, testSize)
+		if maxX < minX {
+			t.Fatalf("size %d: no toolbar pill pixels found", size)
+		}
+		pillW := maxX - minX + 1
+		if pillW >= size {
+			t.Errorf("size %d: pill spans %d px, want narrower than the window", size, pillW)
+		}
+		leftGap, rightGap := minX, size-1-maxX
+		if diff := leftGap - rightGap; diff < -2 || diff > 2 {
+			t.Errorf("size %d: pill gaps left=%d right=%d, want centered", size, leftGap, rightGap)
+		}
+		if size == 320 {
+			width320 = pillW
+		} else if pillW != width320 {
+			t.Errorf("pill width changed with window size: 320=%d, 640=%d", width320, pillW)
 		}
 	}
 }
 
-func TestAnchoredLeftKeepsTopCenter(t *testing.T) {
-	cases := []struct {
-		oldX, oldW, newW, want int
-	}{
-		{100, 320, 460, 30},
-		{100, 460, 320, 170},
-		{100, 320, 320, 100},
+func TestWindowRemovesSystemBorder(t *testing.T) {
+	opts := windowOptions(&widget{})
+	if !opts.Frameless || !opts.Transparent || !opts.DisableResize || !opts.DisableShadow {
+		t.Errorf("window options = Frameless %v Transparent %v DisableResize %v DisableShadow %v, want frameless transparent resizeless shadowless", opts.Frameless, opts.Transparent, opts.DisableResize, opts.DisableShadow)
 	}
-	for _, tc := range cases {
-		if got := anchoredLeft(tc.oldX, tc.oldW, tc.newW); got != tc.want {
-			t.Errorf("anchoredLeft(%d, %d, %d) = %d, want %d", tc.oldX, tc.oldW, tc.newW, got, tc.want)
-		}
+}
+
+func TestThemeToggleChangesFaceAndSaves(t *testing.T) {
+	var saved []prefs
+	w := &widget{pinned: defaultPinned, saveLook: func(p prefs) { saved = append(saved, p) }}
+	now := time.Date(2026, 6, 15, 10, 8, 42, 0, clock.Belgrade)
+	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
+	tt.Frame()
+	tt.Move(160, 200)
+	tt.Frame()
+	light := append([]byte(nil), tt.Image().Pix...)
+
+	if err := tt.Click("Switch to dark face"); err != nil {
+		t.Fatalf("clicking theme toggle: %v", err)
+	}
+	tt.Frame()
+	if !w.dark {
+		t.Fatal("dark flag is false after toggling")
+	}
+	if len(saved) != 1 || !saved[0].Dark {
+		t.Fatalf("saved = %+v, want dark true", saved)
+	}
+	if bytes.Equal(light, tt.Image().Pix) {
+		t.Error("dark face renders identical pixels to light face")
+	}
+	if _, ok := tt.Find("Switch to light face"); !ok {
+		t.Error("theme button label did not flip to Switch to light face")
+	}
+	if err := tt.Click("Switch to light face"); err != nil {
+		t.Fatalf("clicking theme toggle back: %v", err)
+	}
+	tt.Frame()
+	if w.dark {
+		t.Fatal("dark flag is true after toggling back")
 	}
 }
 
@@ -348,20 +726,20 @@ func TestPinToggle(t *testing.T) {
 		tt.Frame()
 	}
 
-	click("📍")
+	click("Unpin")
 	if len(calls) != 1 || calls[0] != false {
 		t.Fatalf("after unpinning, pin calls = %v, want [false]", calls)
 	}
-	if _, ok := tt.Find("📌"); !ok {
-		t.Error("toolbar still shows 📍 after unpinning")
+	if _, ok := tt.Find("Pin on top"); !ok {
+		t.Error("toolbar still shows Unpin after unpinning")
 	}
 
-	click("📌")
+	click("Pin on top")
 	if len(calls) != 2 || calls[1] != true {
 		t.Fatalf("after re-pinning, pin calls = %v, want [false true]", calls)
 	}
-	if _, ok := tt.Find("📍"); !ok {
-		t.Error("toolbar still shows 📌 after re-pinning")
+	if _, ok := tt.Find("Unpin"); !ok {
+		t.Error("toolbar still shows Pin on top after re-pinning")
 	}
 }
 
@@ -373,10 +751,58 @@ func TestCloseButtonCloses(t *testing.T) {
 	tt.Frame()
 	tt.Move(160, 200)
 	tt.Frame()
-	if err := tt.Click("✕"); err != nil {
+	if err := tt.Click("Close"); err != nil {
 		t.Fatalf("clicking close: %v", err)
 	}
 	if !closed {
 		t.Error("close button did not call closeWin")
+	}
+}
+
+func TestShotWindowIgnoresPersistedState(t *testing.T) {
+	live := windowOptions(&widget{})
+	if live.StateKey != "main-v4" {
+		t.Errorf("live window StateKey = %q, want main-v4", live.StateKey)
+	}
+	fixed := time.Date(2026, 6, 15, 15, 4, 45, 0, clock.Belgrade)
+	shot := windowOptions(&widget{now: func(time.Time) time.Time { return fixed }})
+	if shot.StateKey != "" {
+		t.Errorf("shot window StateKey = %q, want empty so --shot neither reads nor writes window-state.json", shot.StateKey)
+	}
+	if shot.Width != testSize || shot.Height != testSize {
+		t.Errorf("shot window size = %dx%d, want %dx%d", shot.Width, shot.Height, testSize, testSize)
+	}
+}
+
+func TestCompactPinButtonShowsState(t *testing.T) {
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	render := func(pinned bool) (*image.RGBA, ui.Rect) {
+		w := &widget{pinned: pinned}
+		tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
+		tt.Frame()
+		tt.Move(160, 200)
+		tt.Frame()
+		r, ok := tt.Find(pinLabel(pinned))
+		if !ok {
+			t.Fatalf("pin button %q not found at 320", pinLabel(pinned))
+		}
+		return tt.Image(), r
+	}
+	pinned, rect := render(true)
+	unpinned, unpinnedRect := render(false)
+	if rect != unpinnedRect {
+		t.Fatalf("pin button moved between states: %+v vs %+v", rect, unpinnedRect)
+	}
+	changed := false
+	for y := int(rect.Y); y < int(rect.Y+rect.H) && !changed; y++ {
+		for x := int(rect.X); x < int(rect.X+rect.W); x++ {
+			if pixelAt(pinned, x, y) != pixelAt(unpinned, x, y) {
+				changed = true
+				break
+			}
+		}
+	}
+	if !changed {
+		t.Error("pin button renders identically pinned and unpinned at 320; the compact label is elided")
 	}
 }

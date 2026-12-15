@@ -93,15 +93,14 @@ func TestBelgradeDST(t *testing.T) {
 }
 
 func TestPlaces(t *testing.T) {
-	if len(Places) != 3 {
-		t.Fatalf("len(Places) = %d, want 3", len(Places))
+	if len(Places) != 2 {
+		t.Fatalf("len(Places) = %d, want 2", len(Places))
 	}
 	want := []struct {
 		name     string
 		jan, jul int
 	}{
 		{"Belgrade", 3600, 7200},
-		{"Huizhou", 28800, 28800},
 		{"Shenzhen", 28800, 28800},
 	}
 	seen := map[string]bool{}
