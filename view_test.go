@@ -521,8 +521,8 @@ func TestUpdateNoticeButton(t *testing.T) {
 
 func TestToolbarSettingsButton(t *testing.T) {
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
-	calls := 0
-	w := &widget{pinned: defaultPinned, openSettings: func() { calls++ }}
+	host := &fakeDropdownHost{}
+	w := &widget{pinned: defaultPinned, menuHost: host}
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 	tt.Frame()
 	tt.Move(160, 200)
@@ -530,11 +530,75 @@ func TestToolbarSettingsButton(t *testing.T) {
 	if _, ok := tt.Find("Check for updates"); ok {
 		t.Error("update button should have moved out of the toolbar")
 	}
+	gear, ok := tt.Find("Settings")
+	if !ok {
+		t.Fatal("Settings button not found in toolbar")
+	}
 	if err := tt.Click("Settings"); err != nil {
 		t.Fatalf("clicking settings button: %v", err)
 	}
-	if calls != 1 {
-		t.Fatalf("settings button calls = %d, want 1", calls)
+	tt.Frame()
+	if w.menu != dropdownSettings {
+		t.Fatalf("menu = %d after clicking Settings, want settings %d", w.menu, dropdownSettings)
+	}
+	if len(host.opens) != 1 {
+		t.Fatalf("host opens = %+v, want one open", host.opens)
+	}
+	opened := host.opens[0]
+	if opened.kind != dropdownSettings {
+		t.Errorf("host open kind = %d, want %d", opened.kind, dropdownSettings)
+	}
+	if opened.anchor.W <= 0 || opened.anchor.H <= 0 {
+		t.Errorf("host open anchor = %+v, want a nonzero settings anchor", opened.anchor)
+	}
+	if opened.anchor != w.settingsAnchor {
+		t.Errorf("host open anchor = %+v, want settings anchor %+v", opened.anchor, w.settingsAnchor)
+	}
+	if opened.anchor != gear {
+		t.Errorf("host open anchor = %+v, want gear bounds %+v", opened.anchor, gear)
+	}
+	if err := tt.Click("Settings"); err != nil {
+		t.Fatalf("clicking settings button again: %v", err)
+	}
+	tt.Frame()
+	if w.menu != dropdownNone {
+		t.Errorf("menu = %d after second click, want none", w.menu)
+	}
+	if host.closes != 1 {
+		t.Errorf("host closes = %d after second click, want 1", host.closes)
+	}
+	if len(host.opens) != 1 {
+		t.Errorf("host opens = %d after second click, want still 1", len(host.opens))
+	}
+}
+
+func TestOpenSettingsMenuAnchor(t *testing.T) {
+	host := &fakeDropdownHost{}
+	w := &widget{pinned: defaultPinned, menuHost: host}
+	w.openSettingsMenu()
+	if w.menu != dropdownSettings {
+		t.Errorf("menu = %d after openSettingsMenu, want settings", w.menu)
+	}
+	if len(host.opens) != 1 || host.opens[0].kind != dropdownSettings {
+		t.Fatalf("host opens = %+v, want one settings open", host.opens)
+	}
+	wantFallback := ui.Rect{X: float32(defaultSize) - 32, Y: 4, W: 24, H: 24}
+	if host.opens[0].anchor != wantFallback {
+		t.Errorf("fallback anchor = %+v, want %+v", host.opens[0].anchor, wantFallback)
+	}
+	host2 := &fakeDropdownHost{}
+	anchor := ui.Rect{X: 100, Y: 6, W: 22, H: 22}
+	w2 := &widget{pinned: defaultPinned, menuHost: host2, settingsAnchor: anchor}
+	w2.openSettingsMenu()
+	if len(host2.opens) != 1 || host2.opens[0].anchor != anchor {
+		t.Errorf("host opens = %+v, want anchor %+v", host2.opens, anchor)
+	}
+	host3 := &fakeDropdownHost{}
+	w3 := &widget{pinned: defaultPinned, menuHost: host3, windowSize: 400}
+	w3.openSettingsMenu()
+	wantSized := ui.Rect{X: 368, Y: 4, W: 24, H: 24}
+	if len(host3.opens) != 1 || host3.opens[0].anchor != wantSized {
+		t.Errorf("window-sized fallback anchor = %+v, want %+v", host3.opens, wantSized)
 	}
 }
 

@@ -48,7 +48,7 @@ type widget struct {
 	updateAvailable string
 	refresh         func()
 	pinChanged      func(bool)
-	settingsWin     *settingsWindow
+	settingsAnchor  ui.Rect
 	tray            *trayController
 	present         func()
 	lang            Lang
@@ -159,9 +159,6 @@ func (w *widget) toggleTheme() {
 func (w *widget) notifyChanged() {
 	if w.refresh != nil {
 		w.refresh()
-	}
-	if w.settingsWin != nil {
-		w.settingsWin.invalidate()
 	}
 	w.refreshDropdown()
 }
@@ -313,9 +310,6 @@ func (w *widget) togglePinned(id string) {
 	}
 	w.pinnedPlaces = next
 	w.rememberLook()
-	if w.settingsWin != nil {
-		w.settingsWin.invalidate()
-	}
 	w.refreshDropdown()
 }
 
@@ -663,7 +657,10 @@ func (w *widget) toolbar(c *ui.Context, shown bool, trans faceTransition) {
 				w.placeTrigger(c, m, trans)
 				w.faceTrigger(c, m)
 				for _, spec := range w.toolbarControls() {
-					toolbarIconButton(c, spec, m.button)
+					b := toolbarIconButton(c, spec, m.button)
+					if spec.icon == iconSettings {
+						w.settingsAnchor = b.Bounds()
+					}
 				}
 			})
 		})
@@ -683,11 +680,9 @@ func (w *widget) toolbarControls() [5]toolbarControl {
 		themeIcon = iconMoon
 	}
 	theme := toolbarControl{icon: themeIcon, label: w.themeLabel(), color: iconColor, hoverColor: iconHoverColor, hoverBg: controlHoverBg, onClick: w.toggleTheme}
-	settings := toolbarControl{icon: iconSettings, label: w.lang.tr("settings_title"), color: iconColor, hoverColor: iconHoverColor, hoverBg: controlHoverBg, onClick: w.openSettings}
-	if w.openSettings == nil {
-		settings.disabled = true
-		settings.onClick = nil
-	}
+	settings := toolbarControl{icon: iconSettings, label: w.lang.tr("settings_title"), color: iconColor, hoverColor: iconHoverColor, hoverBg: controlHoverBg, onClick: func() {
+		w.toggleDropdown(dropdownSettings, w.settingsAnchor)
+	}}
 	pinColor, pinHover := iconColor, iconHoverColor
 	if w.pinned {
 		pinColor, pinHover = pinActiveColor, pinActiveColor
@@ -809,7 +804,7 @@ func (w *widget) faceTrigger(c *ui.Context, m toolbarMetrics) {
 	})
 }
 
-func toolbarIconButton(c *ui.Context, spec toolbarControl, size float32) {
+func toolbarIconButton(c *ui.Context, spec toolbarControl, size float32) ui.Element {
 	width := size
 	if spec.icon == iconFormat12 || spec.icon == iconFormat24 {
 		width = size + formatButtonExtra
@@ -840,6 +835,19 @@ func toolbarIconButton(c *ui.Context, spec toolbarControl, size float32) {
 	if spec.onClick != nil {
 		b.OnClick(spec.onClick)
 	}
+	return b
+}
+
+func (w *widget) openSettingsMenu() {
+	anchor := w.settingsAnchor
+	if anchor.W <= 0 || anchor.H <= 0 {
+		side := w.windowSize
+		if side <= 0 {
+			side = defaultSize
+		}
+		anchor = ui.Rect{X: float32(side) - 32, Y: 4, W: 24, H: 24}
+	}
+	w.openDropdown(dropdownSettings, anchor)
 }
 
 func (w *widget) updateNotice(c *ui.Context) {
@@ -1141,11 +1149,14 @@ func main() {
 			save := coalesce(func(next prefs) { _ = savePrefs(path, next) })
 			w.saveLook = save
 		}
-		settings := &settingsWindow{w: w}
-		w.openSettings = settings.open
 		win := mygo.NewWindow(windowOptions(w))
 		host := &flyoutDropdowns{w: w, win: win}
 		w.menuHost = host
+		w.openSettings = func() {
+			win.Show()
+			win.Focus()
+			w.openSettingsMenu()
+		}
 		wireWindow(w, win)
 		mygo.Theme.OnUpdated(func() {
 			w.setSystemDark(mygo.Theme.IsDark())
@@ -1163,7 +1174,7 @@ func main() {
 					win.Focus()
 				}
 			},
-			settings:     settings.open,
+			settings:     w.openSettings,
 			checkUpdates: update.open,
 			quit:         mygo.App.Quit,
 		})

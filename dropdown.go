@@ -14,6 +14,7 @@ const (
 	dropdownNone dropdownKind = iota
 	dropdownPlace
 	dropdownFace
+	dropdownSettings
 )
 
 type dropdownHost interface {
@@ -22,14 +23,23 @@ type dropdownHost interface {
 	Refresh()
 }
 
-func dropdownPanelSize(kind dropdownKind) (int, int) {
+func (w *widget) dropdownPanelSize(kind dropdownKind) (int, int) {
 	switch kind {
 	case dropdownPlace:
 		return 248, 340
 	case dropdownFace:
 		return 176, 122
+	case dropdownSettings:
+		if faceUsesHandFont(w.face) {
+			return 344, 600
+		}
+		return 344, 380
 	}
 	return 0, 0
+}
+
+func faceUsesHandFont(face int) bool {
+	return face == faceHandwritten || face == faceScript
 }
 
 func (w *widget) toggleDropdown(kind dropdownKind, anchor ui.Rect) {
@@ -87,6 +97,8 @@ func (w *widget) dropdownView(kind dropdownKind) func(*ui.Context) {
 			w.placeMenuView(c)
 		case dropdownFace:
 			w.faceMenuView(c)
+		case dropdownSettings:
+			w.settingsMenuView(c)
 		}
 	}
 }
@@ -244,7 +256,7 @@ func (f *flyoutDropdowns) Open(kind dropdownKind, anchor ui.Rect) {
 		f.fly = nil
 		go old.Close()
 	}
-	width, height := dropdownPanelSize(kind)
+	width, height := f.w.dropdownPanelSize(kind)
 	fl := mygo.NewFlyout(mygo.FlyoutOptions{
 		Parent:    f.win,
 		Anchor:    flyoutRect(anchor),

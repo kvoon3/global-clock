@@ -32,7 +32,7 @@ func (f *fakeDropdownHost) Refresh() {
 
 func dropdownPanelTester(t *testing.T, w *widget, kind dropdownKind, now time.Time) *ui.Tester {
 	t.Helper()
-	width, height := dropdownPanelSize(kind)
+	width, height := w.dropdownPanelSize(kind)
 	tt := ui.NewTesterWith(w.dropdownView(kind), width, height, ui.TesterOptions{Now: now})
 	tt.Frame()
 	return tt
