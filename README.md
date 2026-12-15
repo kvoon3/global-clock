@@ -10,14 +10,19 @@ A small desktop clock widget for macOS and Windows, written in pure Go with
 - 54 time zones. China · Shanghai and Serbia · Belgrade are pinned on top; pin
   or unpin any place from the menu.
 - Four faces: classic analogue, handwritten, flip clock, handwritten text
-  (`HH:mm` in the script font, sized to fill the window).
-- Light and dark themes, and flip clock 12/24-hour format.
+  (`HH:mm` in the script font, sized to fill the window). Every face supports
+  light and dark themes and 12-hour or 24-hour time.
+- Six bundled handwriting fonts (Caveat, Shadows Into Light, Indie Flower,
+  Sacramento, Dancing Script, Pacifico) plus the system script stack,
+  selectable for the handwritten faces.
 - A hover toolbar: time zone, face, theme, format, settings, pin on top, close.
-- Stepless resizing from 260 to 800 px off the corner handle, or the mouse
-  wheel.
+  Settings open as a dropdown from the toolbar and show face-specific options,
+  such as the handwriting font picker on handwritten faces.
+- Stepless resizing from 130 to 800 px off the corner handle, or the mouse
+  wheel. The clock starts at 130 px and its toolbar compacts to fit.
 - English and Simplified Chinese UI. Follows the system language, or set it
   with `--lang en|zh-Hans`.
-- System tray menu, Settings window, automatic updates with a top-right pill.
+- System tray menu, automatic updates with a top-right pill.
 - One instance runs at a time; launches restore the existing clock. Settings,
   window state and UI language persist in `settings.json`.
 
@@ -64,4 +69,5 @@ name, test, or the docs instead.
 ## License
 
 [MIT](LICENSE). Release notes in [CHANGELOG.md](CHANGELOG.md); deferred faces
-in [ROADMAP.md](ROADMAP.md).
+in [ROADMAP.md](ROADMAP.md). The bundled fonts under `resources/fonts` use the
+SIL Open Font License; their licenses are in `resources/fonts/licenses`.

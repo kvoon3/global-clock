@@ -72,7 +72,7 @@ func TestCommittedScreenshotsShowRequestedTime(t *testing.T) {
 			scale := float64(b.Dx()) / testSize
 
 			h, m, s := shown.Clock()
-			hour := deg((float64(h%12) + float64(m)/60 + float64(s)/3600) * 30)
+			hour := deg((float64(h) + float64(m)/60 + float64(s)/3600) * 15)
 			minute := deg((float64(m) + float64(s)/60) * 6)
 			second := deg(float64(s) * 6)
 

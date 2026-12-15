@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Settings open from a toolbar dropdown instead of a separate window, with face-specific sections: the handwriting font picker appears only on handwritten faces.
+- Flip clock light theme; themes work on every face.
+- 12/24-hour time works on every face: 24-hour analogue dials and 12-hour handwritten text with AM/PM.
+- Six bundled OFL handwriting fonts with a persisted font choice.
+- Minimum window size halves to 130 px and becomes the default; the toolbar compacts into an overlay at narrow widths.
 - Add macOS packaging through CI: a release workflow (`.github/workflows/release.yml`) runs on `v<version>` tag pushes, builds on a macOS runner, and uploads the app bundle, dmg, signed update archive, `install.sh`, update manifest, and `SHA256SUMS` to the draft release.
 - Sign macOS builds ad hoc until a Developer ID certificate exists. `install.sh` is the install path because Gatekeeper blocks direct downloads of ad-hoc-signed apps.
 - Require the `MYGO_UPDATER_PRIVATE_KEY` repository secret for signed update archives in CI.
