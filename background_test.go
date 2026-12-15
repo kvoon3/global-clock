@@ -158,6 +158,41 @@ func TestBackgroundRendering(t *testing.T) {
 	}
 }
 
+func TestFaceTransitionKeepsBackgroundUnfaded(t *testing.T) {
+	now := time.Date(2026, 6, 15, 10, 8, 42, 0, time.UTC)
+	dir := t.TempDir()
+	path := writeTestPNG(t, dir, "green.png", color.RGBA{R: 0, G: 200, B: 0, A: 255})
+	w := &widget{face: faceClassic, hour12: true}
+	renderBackgroundWidget(t, w, path)
+	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
+	tt.Frame()
+	img := tt.Image()
+	if c := pixelAt(img, 20, 20); !isBackgroundGreen(c) {
+		t.Errorf("classic over background corner pixel = %v, want green background", c)
+	}
+	if c := pixelAt(img, 160, 180); isBackgroundGreen(c) {
+		t.Errorf("classic over background center pixel = %v, want face drawn over background", c)
+	}
+	w.face = faceHandwritten
+	tt.Frame()
+	if !w.switchAnimating || w.switchFrom != faceClassic {
+		t.Fatal("face transition did not start over background")
+	}
+	tt.Advance(210 * time.Millisecond)
+	tt.Frame()
+	mid := tt.Image()
+	wantGreen := color.RGBA{R: 0, G: 200, B: 0, A: 255}
+	if c := pixelAt(mid, 20, 20); c != wantGreen {
+		t.Errorf("mid-transition background corner pixel = %v, want unfaded background %v", c, wantGreen)
+	}
+	if c := pixelAt(mid, 160, 10); c != wantGreen {
+		t.Errorf("mid-transition top background pixel = %v, want unfaded background %v", c, wantGreen)
+	}
+	if c := pixelAt(mid, 160, 180); isBackgroundGreen(c) {
+		t.Errorf("mid-transition center pixel = %v, want face above background", c)
+	}
+}
+
 func TestBackgroundInvalidKeepsPreviousAndClear(t *testing.T) {
 	now := time.Date(2026, 6, 15, 10, 8, 42, 0, time.UTC)
 	dir := t.TempDir()

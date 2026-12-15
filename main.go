@@ -89,28 +89,29 @@ type widget struct {
 }
 
 const (
-	toolbarHeight     = 40
-	toolbarPadX       = 4
-	toolbarPadY       = 4
-	compactPadX       = 3
-	compactPadY       = 2
-	fullToolbarMin    = 260
-	defaultPinned     = true
-	stateKey          = "main-v5"
-	minSide           = 130
-	defaultSize       = minSide
-	shotSize          = 320
-	maxSide           = 800
-	resizeZone        = 40
-	handleSize        = 26
-	handleInset       = 8
-	faceTriggerExtra  = 2
-	placeTriggerW     = 92
-	placeAnimDuration = 480 * time.Millisecond
-	flipAnimDuration  = 480 * time.Millisecond
-	faceAnimDuration  = 420 * time.Millisecond
-	wheelZoomRate     = 0.0011
-	wheelZoomMaxExp   = 0.18
+	toolbarHeight        = 40
+	toolbarPadX          = 4
+	toolbarPadY          = 4
+	compactPadX          = 3
+	compactPadY          = 2
+	fullToolbarMin       = 260
+	defaultPinned        = true
+	stateKey             = "main-v5"
+	minSide              = 130
+	defaultSize          = minSide
+	shotSize             = 320
+	maxSide              = 800
+	resizeZone           = 40
+	handleSize           = 26
+	handleInset          = 8
+	faceTriggerExtra     = 2
+	placeTriggerW        = 92
+	placeAnimDuration    = 480 * time.Millisecond
+	flipAnimDuration     = 480 * time.Millisecond
+	faceAnimDuration     = 420 * time.Millisecond
+	faceSwitchScaleDelta = 0.08
+	wheelZoomRate        = 0.0011
+	wheelZoomMaxExp      = 0.18
 )
 
 var (
@@ -584,26 +585,47 @@ func (w *widget) view(c *ui.Context) {
 	dark := w.isDark()
 	handFamily := w.handFontFamily()
 	inset := faceInsetFor(float32(wSize))
+	cyFraction := float32(0.5)
+	if wSize > 0 {
+		cyFraction = 0.5 + inset/(2*wSize)
+	}
 	ui.Box(c).Grow(1).Draw(func(p *ui.Painter, r ui.Rect) {
 		if w.background != nil {
 			p.Clip(r, 18, func() {
 				p.Image(w.background, r, ui.Cover)
 			})
 		}
-		fr := ui.Rect{X: r.X, Y: r.Y + inset, W: r.W, H: r.H - inset}
+	}).Children(func() {
+		faceDraw := func(face int, faceAnim faceAnim) func(p *ui.Painter, r ui.Rect) {
+			return func(p *ui.Painter, r ui.Rect) {
+				fr := ui.Rect{X: r.X, Y: r.Y + inset, W: r.W, H: r.H - inset}
+				drawFace(p, fr, face, dark, w.hour12, now, hands, faceAnim, w.lang, trans, handFamily, w.scriptColor, inset)
+			}
+		}
+		layer := func(face int, faceAnim faceAnim) ui.Element {
+			return ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Draw(faceDraw(face, faceAnim))
+		}
 		if faceSwitching && w.switchFrom != w.face {
-			p.Clip(fr, 0, func() {
-				h := fr.H
-				p.Transform(ui.Translation(0, -faceSwitch*h), 0, 0, func() {
-					drawFace(p, fr, w.switchFrom, dark, w.hour12, now, hands, faceAnim{}, w.lang, trans, handFamily, w.scriptColor, inset)
-				})
-				p.Transform(ui.Translation(0, (1-faceSwitch)*h), 0, 0, func() {
-					drawFace(p, fr, w.face, dark, w.hour12, now, hands, anim, w.lang, trans, handFamily, w.scriptColor, inset)
-				})
-			})
+			progress := faceSwitch
+			maxBlur := min(max(float32(wSize)*0.03, 4), 12)
+			if outAlpha := 1 - progress; outAlpha > 0.001 {
+				layer(w.switchFrom, faceAnim{}).
+					Opacity(outAlpha).
+					Blur(maxBlur*progress).
+					Scale(1-faceSwitchScaleDelta*progress, 1-faceSwitchScaleDelta*progress).
+					TransformOrigin(0.5, cyFraction)
+			}
+			if progress > 0.001 {
+				inScale := 1 + faceSwitchScaleDelta*(1-progress)
+				layer(w.face, anim).
+					Opacity(progress).
+					Blur(maxBlur*(1-progress)).
+					Scale(inScale, inScale).
+					TransformOrigin(0.5, cyFraction)
+			}
 			return
 		}
-		drawFace(p, fr, w.face, dark, w.hour12, now, hands, anim, w.lang, trans, handFamily, w.scriptColor, inset)
+		layer(w.face, anim)
 	})
 	w.updateNotice(c)
 	w.toolbar(c, shown, trans)

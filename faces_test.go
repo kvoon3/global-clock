@@ -349,7 +349,13 @@ func TestFaceTransitionAnimatesAndSettles(t *testing.T) {
 			if bytes.Equal(before, mid) {
 				t.Error("face transition did not move mid-flight")
 			}
-			tt.Advance(600 * time.Millisecond)
+			tt.Advance(80 * time.Millisecond)
+			tt.Frame()
+			cx, cy := faceCenter()
+			if c := pixelAt(tt.Image(), cx, cy); c.A <= 100 {
+				t.Errorf("mid-transition face center pixel = %v (alpha %d), want visible centered face fill", c, c.A)
+			}
+			tt.Advance(520 * time.Millisecond)
 			tt.Frame()
 			if w.switchAnimating {
 				t.Fatal("face transition still active after 730ms")
