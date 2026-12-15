@@ -11,15 +11,22 @@ A small desktop clock widget for macOS and Windows, written in pure Go with
   or unpin any place from the menu.
 - Four faces: classic analogue, handwritten, flip clock, handwritten text
   (`HH:mm` in the script font, sized to fill the window). Every face supports
-  light and dark themes and 12-hour or 24-hour time.
+  light and dark themes and 12-hour or 24-hour time. Small analogue dials
+  simplify their ticks and numerals as they shrink.
 - Six bundled handwriting fonts (Caveat, Shadows Into Light, Indie Flower,
   Sacramento, Dancing Script, Pacifico) plus the system script stack,
-  selectable for the handwritten faces.
-- A hover toolbar: time zone, face, theme, format, settings, pin on top, close.
-  Settings open as a dropdown from the toolbar and show face-specific options,
-  such as the handwriting font picker on handwritten faces.
+  selectable for the handwritten faces. Handwritten text also offers a text
+  color palette with a theme-aware black/white default, solid color dots, a
+  color-space picker, and a screen eyedropper on Windows.
+- Custom background images (PNG, JPEG, WebP, BMP, GIF) fill the clock behind
+  the current face.
+- A hover toolbar with time zone, face, settings, pin on top, and close.
+  Theme, language, 12/24-hour time, and face-specific options such as the
+  handwriting font and text color live in the settings dropdown. The widget
+  chrome uses slightly translucent pure black.
 - Stepless resizing from 130 to 800 px off the corner handle, or the mouse
-  wheel. The clock starts at 130 px and its toolbar compacts to fit.
+  wheel. The clock starts at 130 px, its toolbar compacts to fit, and wheel
+  zoom stays anchored at the top center.
 - English and Simplified Chinese UI. Follows the system language, or set it
   with `--lang en|zh-Hans`.
 - System tray menu, automatic updates with a top-right pill.
