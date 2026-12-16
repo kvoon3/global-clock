@@ -37,7 +37,7 @@ func (s *settingsWindow) view(c *ui.Context) {
 		}
 		body.Children(func() {
 			s.sidebar(c)
-			ui.Column(c).Width(contentW).Grow(1).Children(func() {
+			ui.Column(c).Width(contentW).Children(func() {
 				s.contentBox(c, contentW)
 				s.footer(c, contentW)
 			})

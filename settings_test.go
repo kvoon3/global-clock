@@ -191,7 +191,7 @@ func TestSettingsGeneralTab(t *testing.T) {
 	st := newSettingsTester(t, w, now)
 	tt := st.tt
 	assertSettingsLabelsInside(t, tt, []string{
-		"Settings", "General", "Clock", "Background", "About", "Minimize", "Fullscreen", "Close",
+		"Settings", "General", "Clock", "Face", "Background", "About", "Minimize", "Fullscreen", "Close",
 		"Appearance", "Theme", "System", "Light", "Dark",
 		"Language", "System language", "English", "简体中文",
 	}, st.width, st.height)
@@ -214,6 +214,10 @@ func TestSettingsGeneralTab(t *testing.T) {
 	if w.theme != "dark" || !w.isDark() {
 		t.Errorf("after Dark: theme=%q isDark=%v", w.theme, w.isDark())
 	}
+	if len(saved) != 0 {
+		t.Errorf("Dark persisted before Save: %+v", saved)
+	}
+	click("Save")
 	if len(saved) == 0 || saved[len(saved)-1].Theme != "dark" {
 		t.Errorf("Dark did not save theme dark: %+v", saved)
 	}
@@ -221,6 +225,7 @@ func TestSettingsGeneralTab(t *testing.T) {
 	if w.theme != "light" || w.isDark() {
 		t.Errorf("after Light: theme=%q isDark=%v", w.theme, w.isDark())
 	}
+	click("Save")
 	if saved[len(saved)-1].Theme != "light" {
 		t.Errorf("Light did not save theme light: %+v", saved[len(saved)-1])
 	}
@@ -228,6 +233,7 @@ func TestSettingsGeneralTab(t *testing.T) {
 	if w.theme != "" || w.isDark() {
 		t.Errorf("after System: theme=%q isDark=%v, want system light", w.theme, w.isDark())
 	}
+	click("Save")
 	if saved[len(saved)-1].Theme != "" {
 		t.Errorf("System should clear the theme override, saved=%+v", saved[len(saved)-1])
 	}
@@ -240,10 +246,15 @@ func TestSettingsGeneralTab(t *testing.T) {
 		"Always on top: On", "Start with Windows", "Start with Windows: Off",
 	}, st.width, st.height)
 	click("12-hour")
-	if !w.hour12 || !saved[len(saved)-1].Hour12 {
-		t.Errorf("12-hour did not set hour12: hour12=%v saved=%+v", w.hour12, saved[len(saved)-1])
+	if !w.hour12 {
+		t.Errorf("12-hour did not set hour12: hour12=%v", w.hour12)
+	}
+	click("Save")
+	if !saved[len(saved)-1].Hour12 {
+		t.Errorf("12-hour not saved after Save: saved=%+v", saved[len(saved)-1])
 	}
 	click("24-hour")
+	click("Save")
 	if w.hour12 || saved[len(saved)-1].Hour12 {
 		t.Errorf("24-hour did not clear hour12: hour12=%v saved=%+v", w.hour12, saved[len(saved)-1])
 	}
@@ -298,28 +309,44 @@ func TestSettingsGeneralTab(t *testing.T) {
 	}
 	st.switchTab("General")
 	click("English")
-	if w.lang != langEN || w.langPref != "en" || saved[len(saved)-1].Language != "en" {
-		t.Errorf("English choice: lang=%q pref=%q saved=%+v", w.lang, w.langPref, saved[len(saved)-1])
+	if w.lang != langEN || w.langPref != "en" {
+		t.Errorf("English choice: lang=%q pref=%q", w.lang, w.langPref)
+	}
+	click("Save")
+	if saved[len(saved)-1].Language != "en" {
+		t.Errorf("English not saved: %+v", saved[len(saved)-1])
 	}
 	click("System language")
-	if w.lang != langEN || w.langPref != "" || saved[len(saved)-1].Language != "" {
-		t.Errorf("System language choice: lang=%q pref=%q saved=%+v", w.lang, w.langPref, saved[len(saved)-1])
+	if w.lang != langEN || w.langPref != "" {
+		t.Errorf("System language choice: lang=%q pref=%q", w.lang, w.langPref)
+	}
+	click("Save")
+	if saved[len(saved)-1].Language != "" {
+		t.Errorf("System language not saved: %+v", saved[len(saved)-1])
 	}
 	click("简体中文")
-	if w.lang != langZH || w.langPref != "zh-Hans" || saved[len(saved)-1].Language != "zh-Hans" {
-		t.Errorf("Chinese choice: lang=%q pref=%q saved=%+v", w.lang, w.langPref, saved[len(saved)-1])
+	if w.lang != langZH || w.langPref != "zh-Hans" {
+		t.Errorf("Chinese choice: lang=%q pref=%q", w.lang, w.langPref)
 	}
 	if _, ok := tt.Find("设置"); !ok {
 		t.Error("settings panel did not relocalize to Chinese")
 	}
-	for _, label := range []string{"通用", "时钟", "背景图片", "关于", "最小化", "全屏", "关闭"} {
+	for _, label := range []string{"通用", "时钟", "表盘", "背景图片", "关于", "最小化", "全屏", "关闭"} {
 		if _, ok := tt.Find(label); !ok {
 			t.Errorf("Chinese settings panel missing %q", label)
 		}
 	}
+	click("保存")
+	if saved[len(saved)-1].Language != "zh-Hans" {
+		t.Errorf("Chinese not saved: %+v", saved[len(saved)-1])
+	}
 	click("跟随系统语言")
-	if w.lang != langEN || w.langPref != "" || saved[len(saved)-1].Language != "" {
-		t.Errorf("System language choice after Chinese: lang=%q pref=%q saved=%+v", w.lang, w.langPref, saved[len(saved)-1])
+	if w.lang != langEN || w.langPref != "" {
+		t.Errorf("System language choice after Chinese: lang=%q pref=%q", w.lang, w.langPref)
+	}
+	click("Save")
+	if saved[len(saved)-1].Language != "" {
+		t.Errorf("System language after Chinese not saved: %+v", saved[len(saved)-1])
 	}
 	if _, ok := tt.Find("Settings"); !ok {
 		t.Error("settings panel did not relocalize back to English")
@@ -490,7 +517,7 @@ func TestSettingsAboutTab(t *testing.T) {
 	st := newSettingsTester(t, w, now)
 	st.switchTab("About")
 	assertSettingsLabelsInside(t, st.tt, []string{
-		"Settings", "General", "Clock", "Background", "About",
+		"Settings", "General", "Clock", "Face", "Background", "About",
 		"Updates", "Version " + currentAppVersion(), "You're up to date.",
 		"Checks automatically after launch and once a day.",
 		"Check for Updates", "Open Releases",
@@ -1277,7 +1304,7 @@ func TestSettingsWindowFullscreenLayout(t *testing.T) {
 	tt.Frame()
 	settleSettings(t, tt)
 	assertSettingsLabelsInside(t, tt, []string{"Settings", "General", "Clock", "Background", "About", "Appearance", "Theme", "System", "Light", "Dark"}, 1000, 700)
-	origin := settingsPad + (float32(1000)-2*settingsPad-float32(settingsSidebarW+settingsBodyGap+560))/2
+	origin := settingsPad + (float32(1000)-2*settingsPad-float32(settingsSidebarW+settingsBodyGap+settingsContentW))/2
 	general, ok := tt.Find("General")
 	if !ok {
 		t.Fatal("General tab not found in fullscreen")
@@ -1289,7 +1316,7 @@ func TestSettingsWindowFullscreenLayout(t *testing.T) {
 	if !ok {
 		t.Fatal("Appearance label not found in fullscreen")
 	}
-	contentMin := origin + settingsSidebarW + settingsBodyGap + 14
+	contentMin := origin + settingsSidebarW + settingsBodyGap + float32(settingsSectionPadH)
 	if appearance.X < contentMin {
 		t.Errorf("fullscreen content starts at x=%.1f, want right of sidebar past x=%.0f", appearance.X, contentMin)
 	}
@@ -1307,11 +1334,11 @@ func TestSettingsWindowHeightAndPosition(t *testing.T) {
 		work mygo.Rectangle
 		want int
 	}{
-		{mygo.Rectangle{Height: 1032}, 680},
-		{mygo.Rectangle{Height: 900}, 680},
+		{mygo.Rectangle{Height: 1032}, 720},
+		{mygo.Rectangle{Height: 900}, 720},
 		{mygo.Rectangle{Height: 700}, 652},
-		{mygo.Rectangle{Height: 500}, 452},
-		{mygo.Rectangle{Height: 440}, 420},
+		{mygo.Rectangle{Height: 500}, 480},
+		{mygo.Rectangle{Height: 440}, 424},
 		{mygo.Rectangle{Height: 300}, 284},
 		{mygo.Rectangle{Height: 200}, 184},
 		{mygo.Rectangle{Height: 100}, 160},
@@ -1321,13 +1348,13 @@ func TestSettingsWindowHeightAndPosition(t *testing.T) {
 			t.Errorf("settingsWindowHeight(%+v) = %d, want %d", tc.work, got, tc.want)
 		}
 	}
-	x, y := settingsWindowPosition(mygo.Rectangle{X: 0, Y: 0, Width: 1920, Height: 1080}, settingsWindowW, 680)
-	if x != 680 || y != 200 {
-		t.Errorf("primary work area position = (%d, %d), want (680, 200)", x, y)
+	x, y := settingsWindowPosition(mygo.Rectangle{X: 0, Y: 0, Width: 1920, Height: 1080}, settingsWindowW, 720)
+	if x != 640 || y != 180 {
+		t.Errorf("primary work area position = (%d, %d), want (640, 180)", x, y)
 	}
 	x, y = settingsWindowPosition(mygo.Rectangle{X: 1920, Y: 40, Width: 1920, Height: 1040}, settingsWindowW, 600)
-	if x != 2600 || y != 260 {
-		t.Errorf("secondary work area position = (%d, %d), want (2600, 260)", x, y)
+	if x != 2560 || y != 260 {
+		t.Errorf("secondary work area position = (%d, %d), want (2560, 260)", x, y)
 	}
 }
 
@@ -1449,12 +1476,12 @@ func TestSettingsTabTransition(t *testing.T) {
 	w := &widget{pinned: defaultPinned, face: faceHandwritten, lang: langEN}
 	st := newSettingsTesterAt(t, w, settingsWindowW, settingsWindowMaxH, now)
 	start := snapshotRGBA(st.tt.Image())
-	if err := st.tt.Click("Handwriting"); err != nil {
-		t.Fatalf("clicking Handwriting tab: %v", err)
+	if err := st.tt.Click("Face"); err != nil {
+		t.Fatalf("clicking Face tab: %v", err)
 	}
 	st.tt.Frame()
 	if w.settingsTab != settingsTabFace {
-		t.Fatalf("settingsTab = %d after Handwriting click, want %d", w.settingsTab, settingsTabFace)
+		t.Fatalf("settingsTab = %d after Face click, want %d", w.settingsTab, settingsTabFace)
 	}
 	if !st.tt.FramePending() {
 		t.Fatal("tab switch did not request transition frames")
@@ -1701,11 +1728,11 @@ func TestSettingsFixedHeight(t *testing.T) {
 	if settingsMinH > settingsWindowH {
 		t.Errorf("settingsMinH = %d exceeds fixed height %d", settingsMinH, settingsWindowH)
 	}
-	if got := settingsWindowHeight(mygo.Rectangle{Width: 1200, Height: 500}); got != 452 {
-		t.Errorf("small work area height = %d, want max clamp 452", got)
+	if got := settingsWindowHeight(mygo.Rectangle{Width: 1200, Height: 500}); got != settingsMinH {
+		t.Errorf("small work area height = %d, want minimum %d", got, settingsMinH)
 	}
-	if got := settingsWindowHeight(mygo.Rectangle{Width: 1200, Height: 440}); got != settingsMinH {
-		t.Errorf("work area just under min = %d, want minimum %d", got, settingsMinH)
+	if got := settingsWindowHeight(mygo.Rectangle{Width: 1200, Height: 440}); got != 424 {
+		t.Errorf("work area just under min = %d, want 424", got)
 	}
 	if got := settingsWindowHeight(mygo.Rectangle{Width: 1200, Height: 300}); got != 284 {
 		t.Errorf("tiny work area height = %d, want 284", got)
@@ -1925,8 +1952,8 @@ func TestSettingsAboutPinnedToSidebarBottom(t *testing.T) {
 		topTabs []string
 		hidden  []string
 	}{
-		{"classic", faceClassic, []string{"General", "Clock", "Background"}, []string{"Handwriting", "Text color"}},
-		{"script", faceScript, []string{"General", "Clock", "Handwriting", "Text color", "Background"}, nil},
+		{"classic", faceClassic, []string{"General", "Clock", "Face", "Background"}, nil},
+		{"script", faceScript, []string{"General", "Clock", "Face", "Background"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := &widget{pinned: defaultPinned, face: tc.face, lang: langEN, settingsTab: settingsTabBackground}
@@ -2000,8 +2027,8 @@ func TestSettingsMaxHeightScrollsOverflow(t *testing.T) {
 	w := &widget{pinned: defaultPinned, face: faceScript, lang: langEN, settingsTab: settingsTabBackground}
 	work := mygo.Rectangle{X: 0, Y: 0, Width: 1200, Height: 440}
 	height := settingsWindowHeight(work)
-	if height != settingsMinH {
-		t.Fatalf("window height on small work area = %d, want minimum %d", height, settingsMinH)
+	if height != 424 {
+		t.Fatalf("window height on small work area = %d, want 424", height)
 	}
 	st := newSettingsTesterAt(t, w, settingsWindowW, height, now)
 	tt := st.tt
@@ -2181,7 +2208,7 @@ func TestSettingsSidebarTabsLeftAligned(t *testing.T) {
 	st.tt.Frame()
 	st.settle()
 	img := st.tt.Image()
-	for _, label := range []string{"General", "Clock", "Handwriting", "Text color", "Background", "About"} {
+	for _, label := range []string{"General", "Clock", "Face", "Background", "About"} {
 		r, ok := st.tt.Find(label)
 		if !ok {
 			t.Fatalf("missing tab %q", label)
