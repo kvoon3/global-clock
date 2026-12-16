@@ -54,7 +54,7 @@ func TestBackgroundSetPersists(t *testing.T) {
 	dir := t.TempDir()
 	path := writeTestPNG(t, dir, "green.png", color.RGBA{R: 0, G: 200, B: 0, A: 255})
 	var saved []prefs
-	w := &widget{pinned: true, saveLook: func(p prefs) { saved = append(saved, p) }}
+	w := &widget{pinned: true, face: faceFlip, saveLook: func(p prefs) { saved = append(saved, p) }}
 	if !w.setBackgroundImage("  " + path + "  ") {
 		t.Fatal("setBackgroundImage returned false for a valid PNG")
 	}
@@ -83,35 +83,48 @@ func TestBackgroundRendering(t *testing.T) {
 	dir := t.TempDir()
 	path := writeTestPNG(t, dir, "green.png", color.RGBA{R: 0, G: 200, B: 0, A: 255})
 
-	w := &widget{hour12: true}
+	for _, face := range []int{faceClassic, faceHandwritten} {
+		w := &widget{face: face, hour12: true}
+		if w.setBackgroundImage(path) {
+			t.Errorf("face %d accepted a background, want unsupported", face)
+		}
+		img := renderWidgetImage(w, testSize, now)
+		if c := pixelAt(img, 160, 10); c.A != 0 {
+			t.Errorf("face %d top pixel = %v, want transparent without background", face, c)
+		}
+		if c := pixelAt(img, 1, 1); c.A != 0 {
+			t.Errorf("face %d corner pixel = %v, want transparent", face, c)
+		}
+	}
+
+	w := &widget{face: faceFlip, hour12: true}
 	renderBackgroundWidget(t, w, path)
 	img := renderWidgetImage(w, testSize, now)
 	if c := pixelAt(img, 160, 10); !isBackgroundGreen(c) {
-		t.Errorf("classic top center pixel = %v, want green background", c)
+		t.Errorf("flip top center pixel = %v, want green background", c)
 	}
 	if c := pixelAt(img, 1, 1); c.A != 0 {
-		t.Errorf("classic corner pixel = %v, want rounded clip transparency", c)
+		t.Errorf("flip corner pixel = %v, want rounded clip transparency", c)
 	}
 	if c := pixelAt(img, 160, 180); isBackgroundGreen(c) {
-		t.Errorf("classic dial center pixel = %v, want dial drawn over background", c)
+		t.Errorf("flip center pixel = %v, want face drawn over background", c)
 	}
-
 	compact := renderWidgetImage(w, minSide, now)
 	if c := pixelAt(compact, 65, 5); !isBackgroundGreen(c) {
-		t.Errorf("compact classic top pixel = %v, want green background", c)
+		t.Errorf("compact flip top pixel = %v, want green background", c)
 	}
 	if c := pixelAt(compact, 1, 1); c.A != 0 {
-		t.Errorf("compact classic corner pixel = %v, want rounded clip transparency", c)
+		t.Errorf("compact flip corner pixel = %v, want rounded clip transparency", c)
 	}
-	if c := pixelAt(compact, 65, 65); isBackgroundGreen(c) {
-		t.Errorf("compact classic dial center pixel = %v, want dial drawn over background", c)
+	if c := pixelAt(compact, 20, 45); isBackgroundGreen(c) {
+		t.Errorf("compact flip tile pixel = %v, want face drawn over background", c)
 	}
 
 	sw := &widget{face: faceScript, hour12: true}
 	renderBackgroundWidget(t, sw, path)
 	script := renderWidgetImage(sw, testSize, now)
 	if c := pixelAt(script, 20, 20); !isBackgroundGreen(c) {
-		t.Errorf("script transparent corner pixel = %v, want green background", c)
+		t.Errorf("script corner pixel = %v, want green background", c)
 	}
 	if c := pixelAt(script, 1, 1); c.A != 0 {
 		t.Errorf("script corner pixel = %v, want rounded clip transparency", c)
@@ -141,10 +154,10 @@ func TestBackgroundRendering(t *testing.T) {
 		}
 	}
 
-	plain := &widget{hour12: true}
+	plain := &widget{face: faceFlip, hour12: true}
 	plainImg := renderWidgetImage(plain, testSize, now)
 	if c := pixelAt(plainImg, 160, 10); c.A != 0 {
-		t.Errorf("no-background classic top pixel alpha = %d, want transparent", c.A)
+		t.Errorf("no-background flip top pixel alpha = %d, want transparent", c.A)
 	}
 	plainCompact := renderWidgetImage(plain, minSide, now)
 	if c := pixelAt(plainCompact, 65, 2); c.A != 0 {
@@ -163,20 +176,23 @@ func TestFaceTransitionKeepsBackgroundUnfaded(t *testing.T) {
 	now := time.Date(2026, 6, 15, 10, 8, 42, 0, time.UTC)
 	dir := t.TempDir()
 	path := writeTestPNG(t, dir, "green.png", color.RGBA{R: 0, G: 200, B: 0, A: 255})
-	w := &widget{face: faceClassic, hour12: true}
-	renderBackgroundWidget(t, w, path)
+	w := &widget{face: faceFlip, hour12: true}
+	if !w.setBackgroundImage(path) {
+		t.Fatal("setBackgroundImage returned false for flip")
+	}
+	w.wallpapers[faceBackgroundScript] = wallpaperConfig{Mode: wallpaperModeSingle, Spec: path}
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 	tt.Frame()
 	img := tt.Image()
 	if c := pixelAt(img, 20, 20); !isBackgroundGreen(c) {
-		t.Errorf("classic over background corner pixel = %v, want green background", c)
+		t.Errorf("flip over background corner pixel = %v, want green background", c)
 	}
 	if c := pixelAt(img, 160, 180); isBackgroundGreen(c) {
-		t.Errorf("classic over background center pixel = %v, want face drawn over background", c)
+		t.Errorf("flip over background center pixel = %v, want face drawn over background", c)
 	}
-	w.face = faceHandwritten
+	w.switchFace(faceScript)
 	tt.Frame()
-	if !w.switchAnimating || w.switchFrom != faceClassic {
+	if !w.switchAnimating || w.switchFrom != faceFlip {
 		t.Fatal("face transition did not start over background")
 	}
 	tt.Advance(210 * time.Millisecond)
@@ -189,8 +205,8 @@ func TestFaceTransitionKeepsBackgroundUnfaded(t *testing.T) {
 	if c := pixelAt(mid, 160, 10); c != wantGreen {
 		t.Errorf("mid-transition top background pixel = %v, want unfaded background %v", c, wantGreen)
 	}
-	if c := pixelAt(mid, 160, 180); isBackgroundGreen(c) {
-		t.Errorf("mid-transition center pixel = %v, want face above background", c)
+	if c := pixelAt(mid, 160, 180); c.A != 255 {
+		t.Errorf("mid-transition center alpha = %d, want opaque background", c.A)
 	}
 }
 
@@ -204,7 +220,7 @@ func TestBackgroundInvalidKeepsPreviousAndClear(t *testing.T) {
 	}
 	missing := filepath.Join(dir, "missing.png")
 	var saved []prefs
-	w := &widget{hour12: true, saveLook: func(p prefs) { saved = append(saved, p) }}
+	w := &widget{face: faceFlip, hour12: true, saveLook: func(p prefs) { saved = append(saved, p) }}
 	renderBackgroundWidget(t, w, good)
 	green := w.background
 	savedCount := len(saved)
@@ -253,14 +269,14 @@ func TestBackgroundInvalidKeepsPreviousAndClear(t *testing.T) {
 func TestBackgroundStartupLoad(t *testing.T) {
 	dir := t.TempDir()
 	path := writeTestPNG(t, dir, "green.png", color.RGBA{R: 0, G: 200, B: 0, A: 255})
-	w := &widget{wallpaper: wallpaperConfig{Mode: wallpaperModeSingle, Spec: path}}
+	w := &widget{face: faceFlip, wallpaper: wallpaperConfig{Mode: wallpaperModeSingle, Spec: path}}
 	if !w.loadBackground(w.wallpaper.Spec) {
 		t.Fatal("loadBackground failed for a valid PNG")
 	}
 	if w.background == nil || w.backgroundErr || w.wallpaper.Spec != path {
 		t.Errorf("after load: path=%q background=%v err=%v", w.wallpaper.Spec, w.background, w.backgroundErr)
 	}
-	bad := &widget{wallpaper: wallpaperConfig{Mode: wallpaperModeSingle, Spec: filepath.Join(dir, "missing.png")}}
+	bad := &widget{face: faceFlip, wallpaper: wallpaperConfig{Mode: wallpaperModeSingle, Spec: filepath.Join(dir, "missing.png")}}
 	if bad.loadBackground(bad.wallpaper.Spec) {
 		t.Error("loadBackground succeeded for a missing file")
 	}
@@ -392,7 +408,7 @@ func TestBackgroundPickerCancelKeepsState(t *testing.T) {
 	parentCalls := 0
 	var pickerParent *mygo.Window
 	w := &widget{
-		face: faceClassic,
+		face: faceFlip,
 		lang: langEN,
 		backgroundParent: func() *mygo.Window {
 			parentCalls++
@@ -428,7 +444,7 @@ func TestBackgroundPickerCancelKeepsState(t *testing.T) {
 	if w.wallpaper.Spec != "" || w.background != nil || w.backgroundErr {
 		t.Errorf("after cancel: path=%q background=%v err=%v, want untouched", w.wallpaper.Spec, w.background, w.backgroundErr)
 	}
-	w2 := &widget{face: faceClassic, lang: langEN}
+	w2 := &widget{face: faceFlip, lang: langEN}
 	w2.chooseBackground()
 }
 
@@ -526,6 +542,7 @@ func TestBuiltinBackgroundSetPersistsAndLoads(t *testing.T) {
 	var saved []prefs
 	refreshCalls := 0
 	w := &widget{
+		face:     faceFlip,
 		hour12:   true,
 		saveLook: func(p prefs) { saved = append(saved, p) },
 		refresh:  func() { refreshCalls++ },
@@ -563,7 +580,7 @@ func TestBuiltinBackgroundSetPersistsAndLoads(t *testing.T) {
 		t.Errorf("saved after clear = %+v, want empty background record", saved)
 	}
 	for _, p := range builtinBackgrounds {
-		lw := &widget{wallpaper: wallpaperConfig{Mode: wallpaperModeSingle, Spec: "builtin:" + p.ID}}
+		lw := &widget{face: faceFlip, wallpaper: wallpaperConfig{Mode: wallpaperModeSingle, Spec: "builtin:" + p.ID}}
 		if !lw.loadBackground(lw.wallpaper.Spec) {
 			t.Fatalf("loadBackground(builtin:%s) returned false", p.ID)
 		}
@@ -571,7 +588,7 @@ func TestBuiltinBackgroundSetPersistsAndLoads(t *testing.T) {
 			t.Errorf("loadBackground(builtin:%s): path=%q bitmap=%v err=%v", p.ID, lw.wallpaper.Spec, lw.background == p.Bitmap, lw.backgroundErr)
 		}
 	}
-	bad := &widget{wallpaper: wallpaperConfig{Mode: wallpaperModeSingle, Spec: "builtin:nope"}}
+	bad := &widget{face: faceFlip, wallpaper: wallpaperConfig{Mode: wallpaperModeSingle, Spec: "builtin:nope"}}
 	if bad.loadBackground(bad.wallpaper.Spec) {
 		t.Error("loadBackground(builtin:nope) succeeded")
 	}
@@ -582,7 +599,7 @@ func TestBuiltinBackgroundSetPersistsAndLoads(t *testing.T) {
 
 func TestBuiltinBackgroundRendering(t *testing.T) {
 	now := time.Date(2026, 6, 15, 10, 8, 42, 0, time.UTC)
-	beach := &widget{hour12: true}
+	beach := &widget{face: faceFlip, hour12: true}
 	if !beach.setBuiltinBackground("beach") {
 		t.Fatal("setBuiltinBackground(beach) returned false")
 	}
@@ -596,7 +613,7 @@ func TestBuiltinBackgroundRendering(t *testing.T) {
 	if c := pixelAt(beachImg, 1, 1); c.A != 0 {
 		t.Errorf("classic corner pixel = %v, want rounded clip transparency", c)
 	}
-	forest := &widget{hour12: true}
+	forest := &widget{face: faceFlip, hour12: true}
 	if !forest.setBuiltinBackground("forest") {
 		t.Fatal("setBuiltinBackground(forest) returned false")
 	}
