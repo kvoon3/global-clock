@@ -829,6 +829,11 @@ func TestThemeToggleWorksOnFlipClock(t *testing.T) {
 	if !w.isDark() || w.theme != "dark" {
 		t.Fatalf("flip clock: after Dark isDark=%v theme=%q, want dark override", w.isDark(), w.theme)
 	}
+	if len(saved) != 0 {
+		t.Fatalf("flip clock: draft preview saved early: %+v", saved)
+	}
+	panel.click("Save")
+	tt.Frame()
 	if len(saved) != 1 || saved[0].Theme != "dark" {
 		t.Fatalf("flip clock: saved = %+v, want one record with theme dark", saved)
 	}
@@ -846,6 +851,8 @@ func TestThemeToggleWorksOnFlipClock(t *testing.T) {
 	if w.isDark() || w.theme != "" {
 		t.Fatalf("flip clock: after System isDark=%v theme=%q, want system light", w.isDark(), w.theme)
 	}
+	panel.click("Save")
+	tt.Frame()
 	if len(saved) != 2 || saved[1].Theme != "" {
 		t.Fatalf("flip clock: saved = %+v, want second record with no theme override", saved)
 	}
@@ -1120,6 +1127,10 @@ func TestThemeToggleChangesFaceAndSaves(t *testing.T) {
 	if !w.isDark() || w.theme != "dark" {
 		t.Fatalf("after Dark: isDark=%v theme=%q, want dark override", w.isDark(), w.theme)
 	}
+	if len(saved) != 0 {
+		t.Fatalf("saved = %+v, want draft preview before Save", saved)
+	}
+	click("Save")
 	if len(saved) != 1 || saved[0].Theme != "dark" {
 		t.Fatalf("saved = %+v, want one record with theme dark", saved)
 	}
@@ -1133,6 +1144,7 @@ func TestThemeToggleChangesFaceAndSaves(t *testing.T) {
 	if w.isDark() || w.theme != "" {
 		t.Fatalf("after System: isDark=%v theme=%q, want following system light", w.isDark(), w.theme)
 	}
+	click("Save")
 	if len(saved) != 2 || saved[1].Theme != "" {
 		t.Fatalf("saved = %+v, want second record with no theme override", saved)
 	}
@@ -1140,8 +1152,12 @@ func TestThemeToggleChangesFaceAndSaves(t *testing.T) {
 		t.Error("returning to system light did not restore the light face pixels")
 	}
 	click("Light")
-	if w.isDark() || w.theme != "light" || len(saved) != 3 || saved[2].Theme != "light" {
-		t.Fatalf("after Light: isDark=%v theme=%q saved=%+v", w.isDark(), w.theme, saved)
+	if w.isDark() || w.theme != "light" {
+		t.Fatalf("after Light: isDark=%v theme=%q", w.isDark(), w.theme)
+	}
+	click("Save")
+	if len(saved) != 3 || saved[2].Theme != "light" {
+		t.Fatalf("after Light Save: saved=%+v", saved)
 	}
 }
 

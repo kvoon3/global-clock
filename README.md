@@ -22,13 +22,21 @@ A small desktop clock widget for macOS and Windows, written in pure Go with
   Liquid Glass styles that refract the background through the letters, plus
   a theme-aware black/white default, a color-space picker, and a screen
   eyedropper on Windows that magnifies the pixels around the cursor in a live
-  preview and swaps the pointer for a dropper.
+  preview and swaps the pointer for a dropper. The Face tab in Settings shows
+  all four face styles as rendered cards with a large live preview that follows
+  the draft face, theme, 12/24-hour time, handwriting font, and text ink.
 - Twelve embedded Unsplash photo backgrounds selectable from a thumbnail grid
   (six landscapes plus six architecture, minimal, and moody presets), a
-  No background tile, an Online gallery of curated Picsum photos loaded over
-  the network and cached on disk for offline use, and custom background images
-  (PNG, JPEG, WebP, BMP, GIF) that fill the rounded window behind the current
-  face.
+  No background tile, an Online gallery of curated Picsum photos with
+  previous/next page navigation loaded over the network and cached on disk for
+  offline use, and custom background images (PNG, JPEG, WebP, BMP, GIF) that
+  fill the rounded window behind the current face. In Rotate mode, selected
+  pool tiles are full brightness with a small check badge in the corner and
+  unselected tiles are dimmed, without a border highlight. Online thumbnails
+  show a rising loading sweep and reveal from the bottom up as they become
+  bright and clear. The Background tab reports how many online images are
+  cached and can clear the image cache while keeping online images currently in
+  use.
 - Procedural live wallpapers rendered by GPU shaders (with a CPU fallback):
   Aurora Flow with layered ray curtains and a water reflection, Night Drift
   with a Milky Way band, dust lanes, star fields, and meteors, Water Light
@@ -37,19 +45,24 @@ A small desktop clock widget for macOS and Windows, written in pure Go with
   layered ridges, clouds, and a reflective lake. Backgrounds can be single or
   rotate through a chosen pool every 5 minutes to 1 day; animations pause
   while the window is hidden and refresh at 30 fps.
-- A hover toolbar with time zone, face, settings, pin on top, and close.
-  Settings open as a wider borderless popup with a solid pure black surface,
-  a custom minimize, fullscreen, and close header, and a fixed height of
-  680 px that shrinks only when the display work area is smaller (420 px
-  minimum, scrollable content). The settings window is not kept on top of
-  other windows. A single left sidebar lists General, Clock, Handwriting,
-  Text color, and Background (face-specific tabs appear only when relevant)
-  with left-aligned labels and About pinned at the bottom; the selected item
-  carries a full-round white capsule that slides smoothly between rows,
-  including down to About. Theme, language, 12/24-hour time, and
-  face-specific options such as the handwriting font, text style, and
-  background live there. Dropdown menus, tabs, switches, choices, and toolbar
-  hover states transition smoothly.
+- A hover toolbar with time zone, face, settings, pin on top, and close for
+  quick access. Settings open as a wider borderless popup with a solid pure
+  black surface, a custom minimize, fullscreen, and close header, and a
+  fixed height of 720 px that shrinks only when the display work area is
+  smaller (480 px minimum, scrollable content). The settings window is not
+  kept on top of other windows. A single left sidebar lists General, Clock,
+  Face, Background, and About with left-aligned labels and About pinned at
+  the bottom; the selected item carries a full-round white capsule that slides
+  smoothly between rows, including down to About. The roomy, preview-friendly
+  pages cover everything the toolbar can do: theme and language in General;
+  a time zone picker with pinned places, local time preview, time format,
+  always on top, and start with Windows in Clock; face switching with live
+  preview, handwriting font, and text ink in Face; and backgrounds in
+  Background. Settings edits preview live in a draft; Save commits them to
+  `settings.json`, closing without Save restores the saved settings, and
+  Previous settings reverts unsaved edits or returns to the remembered
+  previous look. Dropdown menus, tabs, switches, choices, and toolbar hover
+  states transition smoothly.
 - Stepless resizing from 130 to 800 px off the corner handle, or the mouse
   wheel. The clock starts at 130 px, its toolbar compacts to fit, and wheel
   zoom stays anchored at the top center.
