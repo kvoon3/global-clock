@@ -296,6 +296,7 @@ func TestBackgroundChooseAndNoBackgroundTileFlow(t *testing.T) {
 	}
 	st := newSettingsTester(t, w, now)
 	st.switchTab("Background")
+	scrollSettingsToTop(st, "Choose Image…")
 	if err := st.tt.Click("Choose Image…"); err != nil {
 		t.Fatalf("clicking Choose Image…: %v", err)
 	}
@@ -314,13 +315,17 @@ func TestBackgroundChooseAndNoBackgroundTileFlow(t *testing.T) {
 		t.Errorf("picker title = %q, want %q", pickedTitle, w.lang.tr("settings_background_pick_title"))
 	}
 	if w.wallpaper.Spec != imgPath || w.background == nil || w.backgroundErr {
-		t.Errorf("after choose: path=%q background=%v err=%v, want %q loaded", w.wallpaper.Spec, w.background, w.backgroundErr, imgPath)
+		t.Errorf("after choose: path=%q background=%v err=%v, want %q loaded", w.wallpaper.Spec, w.background != nil, w.backgroundErr, imgPath)
 	}
-	if len(saved) != 1 || saved[0].Wallpaper.Spec != imgPath {
-		t.Errorf("saved = %+v, want one record with background %q", saved, imgPath)
+	if len(saved) != 0 {
+		t.Errorf("saved on choose preview = %+v, want draft only", saved)
 	}
 	if refreshCalls == 0 {
 		t.Errorf("after choose: refresh=%d, want main window refreshed", refreshCalls)
+	}
+	st.click("Save")
+	if len(saved) != 1 || saved[0].Wallpaper.Spec != imgPath {
+		t.Errorf("saved = %+v, want one record with background %q", saved, imgPath)
 	}
 	img := renderWidgetImage(w, testSize, now)
 	if c := pixelAt(img, 160, 10); !isBackgroundGreen(c) {
@@ -334,6 +339,7 @@ func TestBackgroundChooseAndNoBackgroundTileFlow(t *testing.T) {
 	if _, ok := st.tt.Find("Remove"); ok {
 		t.Error("panel shows Remove button after choosing an image")
 	}
+	scrollSettingsBy(st, -5000)
 	if err := st.tt.Click("No background"); err != nil {
 		t.Fatalf("clicking No background: %v", err)
 	}
@@ -341,6 +347,10 @@ func TestBackgroundChooseAndNoBackgroundTileFlow(t *testing.T) {
 	if w.wallpaper.Spec != "" || w.background != nil || w.backgroundErr {
 		t.Errorf("after No background: path=%q background=%v err=%v, want cleared", w.wallpaper.Spec, w.background, w.backgroundErr)
 	}
+	if len(saved) != 1 {
+		t.Errorf("saved on No background preview = %+v, want draft only", saved)
+	}
+	st.click("Save")
 	if len(saved) != 2 || saved[1].Wallpaper.Spec != "" {
 		t.Errorf("saved after No background = %+v, want record with empty background", saved)
 	}

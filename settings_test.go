@@ -1675,8 +1675,8 @@ func TestSettingsBackgroundPresetGrid(t *testing.T) {
 	now := defaultSettingsNow()
 	presetLabels := []string{"Mountain dusk", "Beach sunset", "Forest light", "Misty ridge", "Starry peak", "Emerald lake", "Brutal geometry", "Concrete stairs", "Dune ripples", "Fog forest", "Dusk cliff", "Lone streetlight"}
 	tileLabels := append([]string{"No background"}, presetLabels...)
-	innerW := float32(settingsContentW - 28)
-	tileW := (innerW - 16) / 3
+	innerW := float32(settingsContentW - 2*settingsSectionPadH)
+	tileW := (innerW - 2*backgroundTileGap) / 3
 	for _, face := range []int{faceClassic, faceScript} {
 		w := &widget{pinned: defaultPinned, face: face, lang: langEN}
 		st := newSettingsTester(t, w, now)
@@ -1690,8 +1690,8 @@ func TestSettingsBackgroundPresetGrid(t *testing.T) {
 				t.Fatalf("face %d missing tile label %q", face, label)
 			}
 			rects[i] = r
-			if math.Abs(float64(r.W-tileW)) > 0.5 || math.Abs(float64(r.H-64)) > 0.5 {
-				t.Errorf("face %d tile %q size = %.1fx%.1f, want %.1fx64", face, label, r.W, r.H, tileW)
+			if math.Abs(float64(r.W-tileW)) > 0.5 || math.Abs(float64(r.H-backgroundTileH)) > 0.5 {
+				t.Errorf("face %d tile %q size = %.1fx%.1f, want %.1fx%d", face, label, r.W, r.H, tileW, backgroundTileH)
 			}
 		}
 		if len(rects) != 13 {
@@ -1704,12 +1704,12 @@ func TestSettingsBackgroundPresetGrid(t *testing.T) {
 				if math.Abs(float64(rects[i].Y-prev.Y)) > 0.5 {
 					t.Errorf("face %d row %d col %d y = %.1f, want %.1f", face, row, col, rects[i].Y, prev.Y)
 				}
-				if gap := rects[i].X - (prev.X + prev.W); math.Abs(float64(gap-8)) > 0.5 {
-					t.Errorf("face %d row %d gap after col %d = %.1f, want 8", face, row, col-1, gap)
+				if gap := rects[i].X - (prev.X + prev.W); math.Abs(float64(gap-float32(backgroundTileGap))) > 0.5 {
+					t.Errorf("face %d row %d gap after col %d = %.1f, want %d", face, row, col-1, gap, backgroundTileGap)
 				}
 			} else if row > 0 {
-				if gap := rects[i].Y - (rects[i-3].Y + rects[i-3].H); math.Abs(float64(gap-8)) > 0.5 {
-					t.Errorf("face %d row gap = %.1f, want 8", face, gap)
+				if gap := rects[i].Y - (rects[i-3].Y + rects[i-3].H); math.Abs(float64(gap-float32(backgroundTileGap))) > 0.5 {
+					t.Errorf("face %d row gap = %.1f, want %d", face, gap, backgroundTileGap)
 				}
 			}
 		}
@@ -1753,7 +1753,11 @@ func TestSettingsBackgroundPresetSelection(t *testing.T) {
 	if c := pixelAt(st.tt.Image(), noneEdgeX, noneEdgeY); c.R > 120 || c.G > 120 || c.B > 120 {
 		t.Errorf("No background tile edge pixel after choosing a preset = %v, want unselected", c)
 	}
-	if len(saved) == 0 || saved[len(saved)-1].Wallpaper.Spec != "builtin:beach" {
+	if len(saved) != 0 {
+		t.Errorf("saved on preview = %+v, want draft only", saved)
+	}
+	st.click("Save")
+	if len(saved) != 1 || saved[0].Wallpaper.Spec != "builtin:beach" {
 		t.Errorf("saved = %+v, want background builtin:beach", saved)
 	}
 	if refreshCalls == 0 {
@@ -1776,8 +1780,8 @@ func TestSettingsBackgroundPresetSelection(t *testing.T) {
 	if w.wallpaper.Spec != "builtin:night-peak" {
 		t.Errorf("backgroundPath = %q after Starry peak, want builtin:night-peak", w.wallpaper.Spec)
 	}
-	if len(saved) == 0 || saved[len(saved)-1].Wallpaper.Spec != "builtin:night-peak" {
-		t.Errorf("saved = %+v, want background builtin:night-peak", saved)
+	if len(saved) != 1 {
+		t.Errorf("saved on Starry preview = %+v, want draft only", saved)
 	}
 	if got := countSettingsText(st.tt, "Starry peak"); got != 2 {
 		t.Errorf("Starry peak labels after selection = %d, want status and tile", got)
@@ -1795,11 +1799,20 @@ func TestSettingsBackgroundPresetSelection(t *testing.T) {
 	if c := pixelAt(st.tt.Image(), edgeX, int(starryRect.Y+32)); c.A < 200 {
 		t.Errorf("selected tile center pixel = %v, want visible thumbnail image", c)
 	}
+	st.click("Save")
+	if len(saved) != 2 || saved[1].Wallpaper.Spec != "builtin:night-peak" {
+		t.Errorf("saved = %+v, want background builtin:night-peak", saved)
+	}
+	scrollSettingsBy(st, -5000)
 	st.click("No background")
 	if w.wallpaper.Spec != "" || w.background != nil || w.backgroundErr {
 		t.Errorf("after No background: path=%q background=%v err=%v, want cleared", w.wallpaper.Spec, w.background != nil, w.backgroundErr)
 	}
-	if len(saved) == 0 || saved[len(saved)-1].Wallpaper.Spec != "" {
+	if len(saved) != 2 {
+		t.Errorf("saved on No background preview = %+v, want draft only", saved)
+	}
+	st.click("Save")
+	if len(saved) != 3 || saved[2].Wallpaper.Spec != "" {
 		t.Errorf("saved after No background = %+v, want empty background", saved)
 	}
 	if got := countSettingsText(st.tt, "No image"); got != 1 {
@@ -1814,12 +1827,14 @@ func TestSettingsBackgroundPresetSelection(t *testing.T) {
 	if _, ok := st.tt.Find("Remove"); ok {
 		t.Error("Remove button shown after clearing the background")
 	}
+	scrollSettingsBy(st, -5000)
 	if c := pixelAt(st.tt.Image(), edgeX, edgeY); c != beforeEdge {
 		t.Errorf("unselected tile edge pixel = %v, want original %v", c, beforeEdge)
 	}
 	if c := pixelAt(st.tt.Image(), noneEdgeX, noneEdgeY); c.R < 230 || c.G < 230 || c.B < 230 || c.A < 230 {
 		t.Errorf("No background tile edge pixel after clearing = %v, want white outline", c)
 	}
+	scrollSettingsToTop(st, "Choose Image…")
 	if err := st.tt.Click("Choose Image…"); err != nil {
 		t.Fatalf("clicking Choose Image…: %v", err)
 	}
@@ -1854,7 +1869,11 @@ func TestSettingsBackgroundPresetChinese(t *testing.T) {
 	if w.wallpaper.Spec != "builtin:beach" {
 		t.Errorf("backgroundPath = %q after 海滩日落, want builtin:beach", w.wallpaper.Spec)
 	}
-	if len(saved) == 0 || saved[len(saved)-1].Wallpaper.Spec != "builtin:beach" {
+	if len(saved) != 0 {
+		t.Errorf("saved on preview = %+v, want draft only", saved)
+	}
+	st.click("保存")
+	if len(saved) != 1 || saved[0].Wallpaper.Spec != "builtin:beach" {
 		t.Errorf("saved = %+v, want background builtin:beach", saved)
 	}
 	if got := countSettingsText(st.tt, "海滩日落"); got != 2 {
@@ -1863,11 +1882,16 @@ func TestSettingsBackgroundPresetChinese(t *testing.T) {
 	if r, ok := st.tt.Find("海滩日落"); !ok || r.W < 300 {
 		t.Errorf("status label rect = %+v ok=%v, want full-width preset name", r, ok)
 	}
+	scrollSettingsBy(st, -5000)
 	st.click("无背景图")
 	if w.wallpaper.Spec != "" || w.background != nil || w.backgroundErr {
 		t.Errorf("after 无背景图: path=%q background=%v err=%v, want cleared", w.wallpaper.Spec, w.background != nil, w.backgroundErr)
 	}
-	if len(saved) == 0 || saved[len(saved)-1].Wallpaper.Spec != "" {
+	if len(saved) != 1 {
+		t.Errorf("saved on preview = %+v, want draft only", saved)
+	}
+	st.click("保存")
+	if len(saved) != 2 || saved[1].Wallpaper.Spec != "" {
 		t.Errorf("saved after 无背景图 = %+v, want empty background", saved)
 	}
 	if got := countSettingsText(st.tt, "未设置"); got != 1 {
@@ -2255,46 +2279,65 @@ func TestSettingsDynamicWallpapersAndRotation(t *testing.T) {
 	st.switchTab("Background")
 	assertSettingsLabelsInside(t, st.tt, []string{
 		"Mode", "Single", "Rotate", "Background", "No background",
-		"Dynamic", "Aurora Flow", "Night Drift", "Water Light", "Day Cycle",
 		"Choose Image…", "Mountain dusk", "Lone streetlight",
 	}, st.width, st.height)
+	scrollSettingsToTop(st, "Dynamic")
+	assertSettingsLabelsInside(t, st.tt, []string{
+		"Dynamic", "Aurora Flow", "Night Drift", "Water Light", "Day Cycle",
+	}, st.width, st.height)
+	scrollSettingsToTop(st, "Aurora Flow")
 	st.click("Aurora Flow")
 	st.settle()
 	if w.wallpaper.Mode != wallpaperModeSingle || w.wallpaper.Spec != "live:aurora" || w.background != nil {
 		t.Fatalf("after Aurora Flow: wallpaper=%+v bitmap=%v", w.wallpaper, w.background != nil)
 	}
-	if len(saved) == 0 || saved[len(saved)-1].Wallpaper.Spec != "live:aurora" {
+	if len(saved) != 0 {
+		t.Errorf("Aurora Flow saved before Save: %+v", saved)
+	}
+	st.click("Save")
+	if len(saved) != 1 || saved[0].Wallpaper.Spec != "live:aurora" {
 		t.Errorf("Aurora Flow not saved: %+v", saved)
 	}
 	st.frame()
 	if got := countSettingsText(st.tt, "Aurora Flow"); got != 2 {
 		t.Errorf("Aurora Flow labels after selection = %d, want status and tile", got)
 	}
+	scrollSettingsToTop(st, "Day Cycle")
 	st.click("Day Cycle")
 	st.settle()
 	if w.wallpaper.Spec != dayCycleSpec {
 		t.Errorf("after Day Cycle spec = %q", w.wallpaper.Spec)
 	}
-	if len(saved) == 0 || saved[len(saved)-1].Wallpaper.Spec != dayCycleSpec {
+	if len(saved) != 1 {
+		t.Errorf("Day Cycle saved before Save: %+v", saved)
+	}
+	st.click("Save")
+	if len(saved) != 2 || saved[1].Wallpaper.Spec != dayCycleSpec {
 		t.Errorf("Day Cycle not saved: %+v", saved)
 	}
 	st.frame()
 	if got := countSettingsText(st.tt, "Day Cycle"); got != 2 {
 		t.Errorf("Day Cycle labels after selection = %d, want status and tile", got)
 	}
+	scrollSettingsBy(st, -5000)
 	st.click("Rotate")
 	st.settle()
 	if w.wallpaper.Mode != wallpaperModeRotation || !reflect.DeepEqual(w.wallpaper.Pool, []string{dayCycleSpec}) || w.wallpaper.IntervalMinutes != defaultRotationMinutes {
 		t.Fatalf("rotation enabled wallpaper = %+v", w.wallpaper)
 	}
-	if len(saved) == 0 || !reflect.DeepEqual(saved[len(saved)-1].Wallpaper, w.wallpaper) {
+	st.click("Save")
+	if len(saved) != 3 || !reflect.DeepEqual(saved[2].Wallpaper, w.wallpaper) {
 		t.Errorf("rotation config not saved: %+v", saved)
 	}
 	rot := newSettingsTesterAt(t, w, settingsWindowW, settingsWindowHeight(settingsTestWorkArea), now)
 	assertSettingsLabelsInside(t, rot.tt, []string{
 		"Mode", "Single", "Rotate", "Rotating · Day Cycle",
 		"Every", "5 min", "15 min", "30 min", "1 hour", "1 day",
-		"Dynamic", "Aurora Flow", "Day Cycle", "Choose Image…",
+		"Choose Image…",
+	}, rot.width, rot.height)
+	scrollSettingsToTop(rot, "Dynamic")
+	assertSettingsLabelsInside(t, rot.tt, []string{
+		"Dynamic", "Aurora Flow", "Night Drift", "Water Light", "Day Cycle",
 	}, rot.width, rot.height)
 	if _, ok := rot.tt.Find("No background"); ok {
 		t.Error("rotation mode shows the No background tile")
@@ -2302,28 +2345,37 @@ func TestSettingsDynamicWallpapersAndRotation(t *testing.T) {
 	if _, ok := rot.tt.Find("Remove"); ok {
 		t.Error("rotation mode shows Remove button")
 	}
+	scrollSettingsToTop(rot, "Aurora Flow")
 	rot.click("Aurora Flow")
 	rot.settle()
 	if !reflect.DeepEqual(w.wallpaper.Pool, []string{dayCycleSpec, "live:aurora"}) {
 		t.Errorf("rotation pool after adding Aurora = %v", w.wallpaper.Pool)
 	}
+	scrollSettingsToTop(rot, "Aurora Flow")
 	rot.click("Aurora Flow")
 	rot.settle()
 	if !reflect.DeepEqual(w.wallpaper.Pool, []string{dayCycleSpec}) {
 		t.Errorf("rotation pool after removing Aurora = %v", w.wallpaper.Pool)
 	}
+	scrollSettingsBy(rot, -5000)
 	rot.click("30 min")
 	rot.settle()
 	if w.wallpaper.IntervalMinutes != 30 {
 		t.Errorf("interval after 30 min = %d", w.wallpaper.IntervalMinutes)
 	}
+	rot.click("Save")
 	if len(saved) == 0 || saved[len(saved)-1].Wallpaper.IntervalMinutes != 30 {
 		t.Errorf("interval change not saved: %+v", saved)
 	}
+	scrollSettingsBy(rot, -5000)
 	rot.click("Single")
 	rot.settle()
 	if w.wallpaper.Mode != wallpaperModeSingle || w.wallpaper.Spec != dayCycleSpec || len(w.wallpaper.Pool) != 0 {
 		t.Errorf("back to single wallpaper = %+v", w.wallpaper)
+	}
+	rot.click("Save")
+	if len(saved) == 0 || saved[len(saved)-1].Wallpaper.Spec != dayCycleSpec || saved[len(saved)-1].Wallpaper.Mode != wallpaperModeSingle {
+		t.Errorf("single wallpaper after rotation not saved: %+v", saved)
 	}
 }
 
@@ -2342,32 +2394,50 @@ func TestSettingsDynamicWallpapersChinese(t *testing.T) {
 	st := newSettingsTester(t, w, now)
 	st.switchTab("背景图片")
 	assertSettingsLabelsInside(t, st.tt, []string{
-		"模式", "单张", "轮换", "动态壁纸", "无背景图",
-		"极光流影", "星夜微光", "水光微澜", "四时轮转",
+		"模式", "单张", "轮换", "无背景图",
 		"选择图片…", "雪山云海", "孤灯",
 	}, st.width, st.height)
+	scrollSettingsToTop(st, "动态壁纸")
+	assertSettingsLabelsInside(t, st.tt, []string{
+		"动态壁纸", "极光流影", "星夜微光", "水光微澜", "四时轮转",
+	}, st.width, st.height)
+	scrollSettingsToTop(st, "极光流影")
 	st.click("极光流影")
 	st.settle()
 	if w.wallpaper.Spec != "live:aurora" {
 		t.Errorf("spec after 极光流影 = %q", w.wallpaper.Spec)
 	}
-	if len(saved) == 0 || saved[len(saved)-1].Wallpaper.Spec != "live:aurora" {
+	if len(saved) != 0 {
+		t.Errorf("极光流影 saved before Save: %+v", saved)
+	}
+	st.click("保存")
+	if len(saved) != 1 || saved[0].Wallpaper.Spec != "live:aurora" {
 		t.Errorf("极光流影 not saved: %+v", saved)
 	}
+	scrollSettingsBy(st, -5000)
 	st.click("轮换")
 	st.settle()
 	if w.wallpaper.Mode != wallpaperModeRotation {
 		t.Fatalf("mode after 轮换 = %+v", w.wallpaper)
 	}
+	st.click("保存")
+	if len(saved) != 2 || saved[1].Wallpaper.Mode != wallpaperModeRotation {
+		t.Errorf("轮换 not saved: %+v", saved)
+	}
 	rot := newSettingsTesterAt(t, w, settingsWindowW, settingsWindowHeight(settingsTestWorkArea), now)
 	assertSettingsLabelsInside(t, rot.tt, []string{
 		"模式", "单张", "轮换", "轮换中 · 极光流影",
 		"间隔", "5 分钟", "15 分钟", "30 分钟", "1 小时", "1 天",
-		"动态壁纸", "极光流影", "四时轮转", "选择图片…",
+		"选择图片…",
+	}, rot.width, rot.height)
+	scrollSettingsToTop(rot, "动态壁纸")
+	assertSettingsLabelsInside(t, rot.tt, []string{
+		"动态壁纸", "极光流影", "四时轮转",
 	}, rot.width, rot.height)
 	if _, ok := rot.tt.Find("无背景图"); ok {
 		t.Error("rotation mode shows the 无背景图 tile")
 	}
+	scrollSettingsBy(rot, -5000)
 	rot.click("1 小时")
 	rot.settle()
 	if w.wallpaper.IntervalMinutes != 60 {

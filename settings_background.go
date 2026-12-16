@@ -9,6 +9,20 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+const (
+	backgroundTileH        = 84
+	backgroundLiveTileH    = 104
+	backgroundTileGap      = 10
+	backgroundTileRadius   = 11
+	backgroundRevealFeather = 22
+)
+
+var (
+	backgroundDimOverlay = ui.RGBA(0, 0, 0, 0.58)
+	backgroundHoverLight = ui.RGBA(255, 255, 255, 0.06)
+	backgroundRevealDim  = ui.RGBA(18, 20, 24, 0.72)
+)
+
 func (w *widget) wallpaperName(spec string) string {
 	if spec == "" {
 		return w.lang.tr("settings_background_none")
@@ -54,13 +68,14 @@ func (w *widget) settingsBackgroundPage(c *ui.Context, cardW float32) {
 	w.settingsBackgroundSection(c, cardW)
 	w.settingsDynamicSection(c, cardW)
 	w.settingsOnlineSection(c, cardW)
+	w.settingsCacheSection(c, cardW)
 }
 
 func (w *widget) settingsBackgroundSection(c *ui.Context, cardW float32) {
 	rotating := w.wallpaper.Mode == wallpaperModeRotation
 	settingsSection(c, w.lang.tr("settings_background"), cardW, func(innerW float32) {
-		ui.Row(c).Width(innerW).AlignItems(ui.Center).Gap(6).Children(func() {
-			ui.Text(c, w.lang.tr("settings_background_mode")).Width(52).FontSize(11).FontWeight(600).TextColor(uiTextColor).SingleLine()
+		ui.Row(c).Width(innerW).AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Text(c, w.lang.tr("settings_background_mode")).Width(60).FontSize(12).FontWeight(600).TextColor(uiTextColor).SingleLine()
 			settingsChoice(c, "settings-bg-mode-single", w.lang.tr("settings_background_mode_single"), !rotating, func() { w.setRotationMode(false) })
 			settingsChoice(c, "settings-bg-mode-rotate", w.lang.tr("settings_background_mode_rotate"), rotating, func() { w.setRotationMode(true) })
 		})
@@ -69,10 +84,10 @@ func (w *widget) settingsBackgroundSection(c *ui.Context, cardW float32) {
 		if statusSpec == "" {
 			statusColor = idleLabelColor
 		}
-		ui.Text(c, w.backgroundStatusLabel()).Width(innerW).FontSize(11).FontWeight(600).TextColor(statusColor).SingleLine()
+		ui.Text(c, w.backgroundStatusLabel()).Width(innerW).FontSize(12).FontWeight(600).TextColor(statusColor).SingleLine()
 		if rotating {
-			ui.Row(c).Width(innerW).AlignItems(ui.Center).Gap(6).Children(func() {
-				ui.Text(c, w.lang.tr("settings_background_interval")).Width(52).FontSize(11).FontWeight(600).TextColor(uiTextColor).SingleLine()
+			ui.Row(c).Width(innerW).AlignItems(ui.Center).Gap(8).Children(func() {
+				ui.Text(c, w.lang.tr("settings_background_interval")).Width(60).FontSize(12).FontWeight(600).TextColor(uiTextColor).SingleLine()
 				for _, min := range rotationIntervalOptions {
 					minutes := min
 					settingsChoice(c, fmt.Sprintf("settings-bg-interval-%d", minutes), w.lang.tr(intervalLabelKey(minutes)), w.wallpaper.IntervalMinutes == minutes, func() { w.setRotationInterval(minutes) })
@@ -80,18 +95,18 @@ func (w *widget) settingsBackgroundSection(c *ui.Context, cardW float32) {
 			})
 		}
 		if w.backgroundErr {
-			ui.Text(c, w.lang.tr("settings_background_error")).FontSize(10).TextColor(pinActiveColor).SingleLine()
+			ui.Text(c, w.lang.tr("settings_background_error")).FontSize(11).TextColor(pinActiveColor).SingleLine()
 		}
 		tileCount := len(builtinBackgrounds)
 		if !rotating {
 			tileCount++
 		}
-		ui.Column(c).Width(innerW).Gap(8).Children(func() {
+		ui.Column(c).Width(innerW).Gap(backgroundTileGap).Children(func() {
 			for i := 0; i < tileCount; i += 3 {
-				ui.Row(c).Width(innerW).Gap(8).Children(func() {
+				ui.Row(c).Width(innerW).Gap(backgroundTileGap).Children(func() {
 					for j := i; j < i+3; j++ {
 						if j >= tileCount {
-							ui.Box(c).Grow(1).Height(64)
+							ui.Box(c).Grow(1).Height(backgroundTileH)
 							continue
 						}
 						if !rotating && j == 0 {
@@ -107,7 +122,7 @@ func (w *widget) settingsBackgroundSection(c *ui.Context, cardW float32) {
 				})
 			}
 		})
-		ui.Row(c).Width(innerW).Gap(6).Children(func() {
+		ui.Row(c).Width(innerW).Gap(8).Children(func() {
 			settingsButton(c, "settings-bg-choose", w.lang.tr("btn_choose_image"), false, w.chooseBackground)
 		})
 	})
@@ -119,14 +134,14 @@ func intervalLabelKey(minutes int) string {
 
 func (w *widget) settingsNoneTile(c *ui.Context) {
 	label := w.lang.tr("settings_background_none_item")
-	w.settingsTileButton(c, "settings-bg-none", label, 64, w.wallpaper.Spec == "", func(p *ui.Painter, r ui.Rect) {
-		p.Fill(r, ui.RGBA(255, 255, 255, 0.06), 8)
-		cx, cy := r.X+r.W/2, r.Y+24
+	w.settingsTileButton(c, "settings-bg-none", label, backgroundTileH, w.wallpaper.Spec == "", func(p *ui.Painter, r ui.Rect) {
+		p.Fill(r, ui.RGBA(255, 255, 255, 0.06), backgroundTileRadius)
+		cx, cy := r.X+r.W/2, r.Y+31
 		drawPhotoGlyph(p, cx, cy, idleLabelColor)
 		p.StrokePolyline([][2]float32{{cx - 18, cy + 13}, {cx + 18, cy - 13}}, 2.2, uiTextColor)
-		span := ui.Span{Text: label, Size: 9, Weight: 600, Color: idleLabelColor}
+		span := ui.Span{Text: label, Size: 10, Weight: 600, Color: idleLabelColor}
 		tw, _ := p.MeasureText(0, span)
-		p.RichText(cx-tw/2, r.Y+r.H-17, 0, span)
+		p.RichText(cx-tw/2, r.Y+r.H-22, 0, span)
 	}, w.clearBackground)
 }
 
@@ -142,20 +157,86 @@ func drawPhotoGlyph(p *ui.Painter, cx, cy float32, ink ui.Color) {
 	}, 1.5, ink)
 }
 
+func drawRoundedBitmap(p *ui.Painter, bmp *ui.Bitmap, r ui.Rect) {
+	if bmp == nil {
+		return
+	}
+	p.Clip(r, backgroundTileRadius, func() {
+		p.Image(bmp, r, ui.Cover)
+	})
+}
+
 func drawGalleryPlaceholder(p *ui.Painter, r ui.Rect) {
-	p.Fill(r, ui.RGBA(255, 255, 255, 0.07), 8)
-	drawPhotoGlyph(p, r.X+r.W/2, r.Y+r.H/2, idleLabelColor.Alpha(0.55))
+	p.Fill(r, ui.RGBA(255, 255, 255, 0.07), backgroundTileRadius)
+	drawPhotoGlyph(p, r.X+r.W/2, r.Y+r.H/2, idleLabelColor.Alpha(0.5))
+}
+
+func drawLoadingTile(p *ui.Painter, r ui.Rect, now time.Time) {
+	period := gallerySweepPeriod.Milliseconds()
+	phase := float32(now.UnixMilli()%period) / float32(period)
+	if phase < 0 {
+		phase++
+	}
+	p.Clip(r, backgroundTileRadius, func() {
+		p.Fill(r, ui.RGBA(255, 255, 255, 0.07), 0)
+		drawPhotoGlyph(p, r.X+r.W/2, r.Y+r.H/2, idleLabelColor.Alpha(0.42))
+		top := r.Y + r.H - phase*2*r.H
+		p.FillGradient(ui.Rect{X: r.X, Y: top, W: r.W, H: 2 * r.H}, ui.LinearGradient{
+			Stops: []ui.GradientStop{
+				{Color: ui.RGBA(255, 255, 255, 0), At: 0},
+				{Color: ui.RGBA(255, 255, 255, 0.17), At: 0.5},
+				{Color: ui.RGBA(255, 255, 255, 0), At: 1},
+			},
+			Angle: 180,
+		}, 0)
+	})
+}
+
+func drawOnlineThumb(p *ui.Painter, r ui.Rect, bmp *ui.Bitmap, progress float32) {
+	if bmp == nil {
+		drawGalleryPlaceholder(p, r)
+		return
+	}
+	if progress >= 1 {
+		drawRoundedBitmap(p, bmp, r)
+		return
+	}
+	if progress < 0 {
+		progress = 0
+	}
+	p.Clip(r, backgroundTileRadius, func() {
+		p.Image(bmp, r, ui.Cover)
+		p.Fill(r, backgroundRevealDim, 0)
+		top := r.Y + r.H*(1-progress)
+		height := r.Y + r.H - top
+		p.Clip(ui.Rect{X: r.X, Y: top, W: r.W, H: height}, 0, func() {
+			p.Image(bmp, r, ui.Cover)
+			feather := min(height, float32(backgroundRevealFeather))
+			if feather > 0 {
+				p.FillGradient(ui.Rect{X: r.X, Y: top, W: r.W, H: feather}, ui.LinearGradient{
+					From:  backgroundRevealDim,
+					To:    backgroundRevealDim.Alpha(0),
+					Angle: 180,
+				}, 0)
+			}
+		})
+	})
+}
+
+func drawTileCheckBadge(p *ui.Painter, r ui.Rect) {
+	cx := r.X + r.W - 15
+	cy := r.Y + r.H - 15
+	p.Fill(ui.Rect{X: cx - 9, Y: cy - 9, W: 18, H: 18}, ui.RGBA(0, 0, 0, 0.72), 9)
+	p.StrokePolyline([][2]float32{
+		{cx - 4, cy + 0.5}, {cx - 1, cy + 3.5}, {cx + 4.5, cy - 3},
+	}, 2, uiTextColor)
 }
 
 func (w *widget) settingsBackgroundPreset(c *ui.Context, preset builtinBackground) {
 	spec := builtinBackgroundPrefix + preset.ID
 	label := w.lang.tr(preset.NameKey)
-	w.settingsWallpaperTile(c, "settings-bg-preset-"+preset.ID, label, spec, 64, func(p *ui.Painter, r ui.Rect) {
-		if preset.Bitmap != nil {
-			p.Clip(r, 8, func() {
-				p.Image(preset.Bitmap, r, ui.Cover)
-			})
-		}
+	w.settingsWallpaperTile(c, "settings-bg-preset-"+preset.ID, label, spec, backgroundTileH, func(p *ui.Painter, r ui.Rect) {
+		drawRoundedBitmap(p, preset.Bitmap, r)
 	})
 }
 
@@ -171,13 +252,13 @@ func (w *widget) settingsDynamicSection(c *ui.Context, cardW float32) {
 			{"live:water", w.lang.tr("wallpaper_live_water"), func(p *ui.Painter, r ui.Rect) { drawPoster(p, r, liveWallpaperPoster("water")) }},
 			{dayCycleSpec, w.lang.tr("wallpaper_set_daycycle"), func(p *ui.Painter, r ui.Rect) { drawDayCyclePoster(p, r) }},
 		}
-		ui.Column(c).Width(innerW).Gap(8).Children(func() {
+		ui.Column(c).Width(innerW).Gap(backgroundTileGap).Children(func() {
 			for i := 0; i < len(tiles); i += 2 {
-				ui.Row(c).Width(innerW).Gap(8).Children(func() {
+				ui.Row(c).Width(innerW).Gap(backgroundTileGap).Children(func() {
 					for j := i; j < i+2 && j < len(tiles); j++ {
 						tile := tiles[j]
 						keyID := strings.TrimPrefix(strings.TrimPrefix(tile.spec, liveWallpaperPrefix), "set:")
-						w.settingsWallpaperTile(c, "settings-bg-dynamic-"+keyID, tile.label, tile.spec, settingsLiveTileH, tile.draw)
+						w.settingsWallpaperTile(c, "settings-bg-dynamic-"+keyID, tile.label, tile.spec, backgroundLiveTileH, tile.draw)
 					}
 				})
 			}
@@ -192,7 +273,8 @@ func (w *widget) settingsOnlineSection(c *ui.Context, cardW float32) {
 	}
 	snap := g.snapshot()
 	settingsSection(c, w.lang.tr("settings_background_online"), cardW, func(innerW float32) {
-		ui.Text(c, w.lang.tr("settings_background_online_hint")).FontSize(10).TextColor(idleLabelColor.Alpha(0.7)).SingleLine()
+		ui.Text(c, w.lang.tr("settings_background_online_hint")).FontSize(11.5).TextColor(idleLabelColor.Alpha(0.72)).SingleLine()
+		w.settingsOnlinePager(c, innerW, snap)
 		statusKey := ""
 		statusColor := idleLabelColor
 		if snap.downloading != "" {
@@ -202,40 +284,62 @@ func (w *widget) settingsOnlineSection(c *ui.Context, cardW float32) {
 			statusKey = "settings_background_online_download_error"
 			statusColor = pinActiveColor
 		}
-		ui.Row(c).Width(innerW).Height(14).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Width(innerW).Height(18).AlignItems(ui.Center).Children(func() {
 			if statusKey != "" {
-				ui.Text(c, w.lang.tr(statusKey)).FontSize(10).FontWeight(600).TextColor(statusColor).SingleLine()
+				ui.Text(c, w.lang.tr(statusKey)).FontSize(11.5).FontWeight(600).TextColor(statusColor).SingleLine()
 			}
 		})
 		switch snap.state {
 		case galleryFailed:
-			ui.Row(c).Width(innerW).AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Text(c, w.lang.tr("settings_background_online_error")).FontSize(11).FontWeight(600).TextColor(pinActiveColor).SingleLine()
+			ui.Row(c).Width(innerW).AlignItems(ui.Center).Gap(10).Children(func() {
+				ui.Text(c, w.lang.tr("settings_background_online_error")).FontSize(12).FontWeight(600).TextColor(pinActiveColor).SingleLine()
 				settingsButton(c, "settings-bg-online-retry", w.lang.tr("settings_background_online_retry"), false, w.retryGallery)
 			})
 		case galleryLoaded:
-			ui.Column(c).Width(innerW).Gap(8).Children(func() {
-				for i := 0; i < len(snap.photos); i += 3 {
-					ui.Row(c).Width(innerW).Gap(8).Children(func() {
-						for j := i; j < i+3; j++ {
-							if j >= len(snap.photos) {
-								ui.Box(c).Grow(1).Height(64)
-								continue
+			if snap.atEnd {
+				ui.Text(c, w.lang.tr("settings_background_online_empty")).FontSize(11.5).FontWeight(600).TextColor(idleLabelColor).SingleLine()
+			}
+			if len(snap.photos) > 0 {
+				ui.Column(c).Width(innerW).Gap(backgroundTileGap).Children(func() {
+					for i := 0; i < len(snap.photos); i += 3 {
+						ui.Row(c).Width(innerW).Gap(backgroundTileGap).Children(func() {
+							for j := i; j < i+3; j++ {
+								if j >= len(snap.photos) {
+									ui.Box(c).Grow(1).Height(backgroundTileH)
+									continue
+								}
+								w.settingsOnlineTile(c, snap, snap.photos[j])
 							}
-							w.settingsOnlineTile(c, snap, snap.photos[j])
-						}
-					})
-				}
-			})
+						})
+					}
+				})
+			}
 		default:
-			ui.Text(c, w.lang.tr("settings_background_online_loading")).FontSize(11).FontWeight(600).TextColor(idleLabelColor).SingleLine()
-			ui.Row(c).Width(innerW).Gap(8).Children(func() {
+			ui.Text(c, w.lang.tr("settings_background_online_loading")).FontSize(12).FontWeight(600).TextColor(idleLabelColor).SingleLine()
+			ui.Row(c).Width(innerW).Gap(backgroundTileGap).Children(func() {
 				for i := 0; i < 3; i++ {
-					ui.Box(c).Grow(1).Height(64).Radius(8).Background(ui.RGBA(255, 255, 255, 0.05))
+					ui.Box(c).Grow(1).Height(backgroundTileH).Radius(backgroundTileRadius).Background(ui.RGBA(255, 255, 255, 0.05))
 				}
 			})
 		}
-		ui.Text(c, w.lang.tr("settings_background_online_source")).FontSize(9).TextColor(idleLabelColor.Alpha(0.5)).SingleLine()
+		ui.Text(c, w.lang.tr("settings_background_online_source")).FontSize(10).TextColor(idleLabelColor.Alpha(0.5)).SingleLine()
+	})
+}
+
+func (w *widget) settingsOnlinePager(c *ui.Context, innerW float32, snap gallerySnapshot) {
+	page := snap.page
+	if page < 1 {
+		page = onlineGalleryStartPage
+	}
+	loading := snap.state == galleryLoading
+	prevEnabled := !loading && page > 1
+	nextEnabled := !loading && snap.state != galleryIdle && !snap.atEnd
+	ui.Row(c).Width(innerW).AlignItems(ui.Center).Gap(8).Children(func() {
+		settingsActionButton(c, "settings-bg-online-prev", w.lang.tr("settings_background_online_prev"), settingsChoiceH, prevEnabled, w.galleryPrevPage)
+		ui.Box(c).Grow(1)
+		ui.Text(c, w.lang.trf("settings_background_online_page_fmt", page)).FontSize(12).FontWeight(600).TextColor(uiTextColor).SingleLine()
+		ui.Box(c).Grow(1)
+		settingsActionButton(c, "settings-bg-online-next", w.lang.tr("settings_background_online_next"), settingsChoiceH, nextEnabled, w.galleryNextPage)
 	})
 }
 
@@ -250,33 +354,38 @@ func (w *widget) settingsOnlineTile(c *ui.Context, snap gallerySnapshot, photo o
 	}
 	thumb := snap.thumbs[id]
 	downloading := snap.downloading == id
-	w.settingsTileButton(c, "settings-bg-online-"+id, label, 64, selected, func(p *ui.Painter, r ui.Rect) {
+	g := w.gallery
+	w.settingsTileButton(c, "settings-bg-online-"+id, label, backgroundTileH, selected, func(p *ui.Painter, r ui.Rect) {
+		reduceMotion := p.Preferences().ReduceMotion
 		if thumb != nil {
-			p.Clip(r, 8, func() {
-				p.Image(thumb, r, ui.Cover)
-			})
+			progress := float32(1)
+			if g != nil && !reduceMotion {
+				progress = g.revealProgress(id, p.Now())
+			}
+			drawOnlineThumb(p, r, thumb, progress)
+			if progress < 1 {
+				p.AnimationFrame()
+			}
+		} else if g != nil && g.thumbInFlight(id) && !reduceMotion {
+			drawLoadingTile(p, r, p.Now())
+			p.AnimationFrame()
 		} else {
 			drawGalleryPlaceholder(p, r)
 		}
 		if downloading {
-			p.Fill(r, ui.RGBA(0, 0, 0, 0.55), 8)
+			p.Fill(r, ui.RGBA(0, 0, 0, 0.55), backgroundTileRadius)
 		}
 	}, func() { w.selectOnlinePhoto(id) })
 	w.requestGalleryThumb(id)
 }
 
 func drawPoster(p *ui.Painter, r ui.Rect, bitmap *ui.Bitmap) {
-	if bitmap == nil {
-		return
-	}
-	p.Clip(r, 8, func() {
-		p.Image(bitmap, r, ui.Cover)
-	})
+	drawRoundedBitmap(p, bitmap, r)
 }
 
 func drawDayCyclePoster(p *ui.Painter, r ui.Rect) {
 	hours := [4]float32{0, 6, 12, 18}
-	p.Clip(r, 8, func() {
+	p.Clip(r, backgroundTileRadius, func() {
 		for i, hour := range hours {
 			col := float32(i % 2)
 			row := float32(i / 2)
@@ -304,16 +413,88 @@ func (w *widget) settingsWallpaperTile(c *ui.Context, key, label, spec string, h
 }
 
 func (w *widget) settingsTileButton(c *ui.Context, key, label string, height float32, selected bool, draw func(p *ui.Painter, r ui.Rect), onClick func()) {
-	b := ui.ButtonBase(c.Key(key)).Label(label).Grow(1).Height(height).Radius(8)
+	rotating := w.wallpaper.Mode == wallpaperModeRotation
+	b := ui.ButtonBase(c.Key(key)).Label(label).Grow(1).Height(height).Radius(backgroundTileRadius)
 	hovered := b.Hovered()
 	b.Background(ui.Transparent)
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
 		draw(p, r)
+		if rotating {
+			if !selected {
+				p.Fill(r, backgroundDimOverlay, backgroundTileRadius)
+			}
+			if hovered {
+				p.Fill(r, backgroundHoverLight, backgroundTileRadius)
+			}
+			if selected {
+				drawTileCheckBadge(p, r)
+			}
+			return
+		}
 		if selected {
-			p.Stroke(r, uiTextColor, 8, 2)
+			p.Stroke(r, uiTextColor, backgroundTileRadius, 2)
 		} else if hovered {
-			p.Stroke(r, ui.RGBA(255, 255, 255, 0.35), 8, 1.5)
+			p.Stroke(r, ui.RGBA(255, 255, 255, 0.35), backgroundTileRadius, 1.5)
 		}
 	})
 	b.OnClick(onClick)
+}
+
+func (w *widget) settingsCacheSection(c *ui.Context, cardW float32) {
+	g := w.gallery
+	if g == nil {
+		return
+	}
+	cached := g.cachedOnlineIDs()
+	keep := w.inUseOnlineIDs()
+	kept := 0
+	for _, id := range cached {
+		if keep[id] {
+			kept++
+		}
+	}
+	notice := g.snapshot().cacheNotice
+	settingsSection(c, w.lang.tr("settings_background_cache"), cardW, func(innerW float32) {
+		if len(cached) == 0 {
+			ui.Text(c, w.lang.tr("settings_background_cache_none")).FontSize(12).FontWeight(600).TextColor(idleLabelColor).SingleLine()
+		} else {
+			ui.Text(c, w.lang.trf("settings_background_cache_count_fmt", len(cached))).FontSize(12).FontWeight(600).TextColor(uiTextColor).SingleLine()
+		}
+		if kept > 0 {
+			ui.Text(c, w.lang.trf("settings_background_cache_inuse_fmt", kept)).FontSize(11.5).TextColor(idleLabelColor).SingleLine()
+		}
+		if notice >= 0 {
+			ui.Text(c, w.lang.trf("settings_background_cache_cleared_fmt", notice)).FontSize(11.5).FontWeight(600).TextColor(uiTextColor).SingleLine()
+		}
+		ui.Row(c).Width(innerW).Gap(10).Children(func() {
+			settingsActionButton(c, "settings-bg-cache-clear", w.lang.tr("settings_background_cache_clear"), settingsButtonH, len(cached) > 0, w.clearGalleryCache)
+		})
+	})
+}
+
+func settingsActionButton(c *ui.Context, key, label string, height float32, enabled bool, onClick func()) {
+	b := ui.ButtonBase(c.Key(key)).Height(height).Padding(0, 16).Radius(10).Disabled(!enabled).DimDisabled(false)
+	hovered := b.Hovered() && enabled
+	targetBg := ui.Transparent
+	targetFg := uiTextColor
+	border := pillBorder
+	if !enabled {
+		targetFg = ui.RGBA(255, 255, 255, 0.32)
+		border = ui.RGBA(255, 255, 255, 0.07)
+	} else if hovered {
+		targetBg = controlHoverBg
+		if b.Pressed() {
+			targetBg = controlPressBg
+		}
+	}
+	anim := ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut}
+	bg := b.AnimateColor("bg", targetBg, anim)
+	fg := b.AnimateColor("fg", targetFg, anim)
+	b.Background(bg).Border(1, border)
+	b.Children(func() {
+		centeredUI(c, label, 12, 600, fg)
+	})
+	if enabled {
+		b.OnClick(onClick)
+	}
 }

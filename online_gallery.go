@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -18,12 +19,15 @@ import (
 
 const (
 	onlineGalleryPrefix    = "online:"
-	onlineGalleryListURL   = "https://picsum.photos/v2/list?page=11&limit=12"
+	onlineGalleryStartPage = 11
+	onlineGalleryPageSize  = 12
 	onlineGalleryUserAgent = "global-clock/" + appVersion
 	onlineImageMaxBytes    = 32 << 20
 	onlineThumbMaxSide     = 240
 	onlinePhotoMaxSide     = 1600
 	onlinePhotoIDMaxLen    = 16
+	galleryRevealDuration  = 600 * time.Millisecond
+	gallerySweepPeriod     = 1200 * time.Millisecond
 )
 
 var onlineHTTPClient = &http.Client{Timeout: 15 * time.Second}
@@ -43,27 +47,37 @@ const (
 )
 
 type onlineGallery struct {
-	mu          sync.Mutex
-	state       galleryState
-	epoch       int
-	photos      []onlinePhoto
-	thumbs      map[string]*ui.Bitmap
-	thumbBusy   map[string]bool
-	thumbFailed map[string]bool
-	downloading string
-	downloadSeq int
-	downloadErr bool
-	list        func() ([]onlinePhoto, error)
-	fetch       func(url string) ([]byte, error)
-	cacheDir    string
+	mu            sync.Mutex
+	state         galleryState
+	epoch         int
+	page          int
+	pendingPage   int
+	atEnd         bool
+	photos        []onlinePhoto
+	thumbs        map[string]*ui.Bitmap
+	savedThumbs   map[string]*ui.Bitmap
+	thumbBusy     map[string]bool
+	thumbFailed   map[string]bool
+	reveals       map[string]time.Time
+	downloading   string
+	downloadSeq   int
+	downloadErr   bool
+	cacheNotice   int
+	cacheNoticeOn bool
+	list          func(page int) ([]onlinePhoto, error)
+	fetch         func(url string) ([]byte, error)
+	cacheDir      string
 }
 
 type gallerySnapshot struct {
 	state       galleryState
+	page        int
+	atEnd       bool
 	photos      []onlinePhoto
 	thumbs      map[string]*ui.Bitmap
 	downloading string
 	downloadErr bool
+	cacheNotice int
 }
 
 func defaultGalleryCacheDir() string {
@@ -107,8 +121,12 @@ func onlineGet(url string) ([]byte, error) {
 	return data, nil
 }
 
-func fetchOnlinePhotoList() ([]onlinePhoto, error) {
-	data, err := onlineGet(onlineGalleryListURL)
+func onlineGalleryListURL(page int) string {
+	return fmt.Sprintf("https://picsum.photos/v2/list?page=%d&limit=%d", page, onlineGalleryPageSize)
+}
+
+func fetchOnlinePhotoList(page int) ([]onlinePhoto, error) {
+	data, err := onlineGet(onlineGalleryListURL(page))
 	if err != nil {
 		return nil, err
 	}
@@ -241,9 +259,18 @@ func readOnlineBackground(cacheDir, spec string) (*ui.Bitmap, error) {
 	return ui.DecodeBitmapScaled(data, onlinePhotoMaxSide)
 }
 
+func (g *onlineGallery) cacheDirectory() string {
+	if g == nil {
+		return ""
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.cacheDir
+}
+
 func (g *onlineGallery) snapshot() gallerySnapshot {
 	if g == nil {
-		return gallerySnapshot{}
+		return gallerySnapshot{cacheNotice: -1}
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -251,34 +278,90 @@ func (g *onlineGallery) snapshot() gallerySnapshot {
 	for id, bmp := range g.thumbs {
 		thumbs[id] = bmp
 	}
+	page := g.pendingPage
+	if page == 0 {
+		page = g.page
+	}
+	if page == 0 {
+		page = onlineGalleryStartPage
+	}
+	notice := -1
+	if g.cacheNoticeOn {
+		notice = g.cacheNotice
+	}
 	return gallerySnapshot{
 		state:       g.state,
+		page:        page,
+		atEnd:       g.atEnd,
 		photos:      append([]onlinePhoto(nil), g.photos...),
 		thumbs:      thumbs,
 		downloading: g.downloading,
 		downloadErr: g.downloadErr,
+		cacheNotice: notice,
 	}
 }
 
-func (g *onlineGallery) beginCatalog(force bool) (int, bool) {
-	if g == nil || g.list == nil {
-		return 0, false
+func (g *onlineGallery) currentPageLocked() int {
+	if g.pendingPage != 0 {
+		return g.pendingPage
 	}
-	g.mu.Lock()
-	defer g.mu.Unlock()
+	if g.page != 0 {
+		return g.page
+	}
+	return onlineGalleryStartPage
+}
+
+func (g *onlineGallery) beginPageLocked(page int, force bool) (int, bool) {
 	if g.state == galleryLoading || (g.state != galleryIdle && !force) {
 		return 0, false
 	}
 	g.epoch++
 	g.state = galleryLoading
-	g.photos = nil
+	g.pendingPage = page
+	g.atEnd = false
+	g.savedThumbs = g.thumbs
 	g.thumbs = map[string]*ui.Bitmap{}
 	g.thumbBusy = map[string]bool{}
 	g.thumbFailed = map[string]bool{}
-	g.downloadSeq++
-	g.downloading = ""
-	g.downloadErr = false
+	g.cacheNoticeOn = false
 	return g.epoch, true
+}
+
+func (g *onlineGallery) beginCatalog(force bool) (int, int, bool) {
+	if g == nil || g.list == nil {
+		return 0, 0, false
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	page := g.currentPageLocked()
+	epoch, ok := g.beginPageLocked(page, force)
+	if !ok {
+		return 0, 0, false
+	}
+	return epoch, page, true
+}
+
+func (g *onlineGallery) beginStepPage(delta int) (int, int, bool) {
+	if g == nil || g.list == nil {
+		return 0, 0, false
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.state == galleryLoading {
+		return 0, 0, false
+	}
+	if delta > 0 && g.atEnd {
+		return 0, 0, false
+	}
+	page := g.currentPageLocked() + delta
+	if page < 1 {
+		return 0, 0, false
+	}
+	epoch, ok := g.beginPageLocked(page, true)
+	if !ok {
+		return 0, 0, false
+	}
+	return epoch, page, true
 }
 
 func (g *onlineGallery) finishCatalog(epoch int, photos []onlinePhoto, err error) bool {
@@ -287,13 +370,35 @@ func (g *onlineGallery) finishCatalog(epoch int, photos []onlinePhoto, err error
 	if epoch != g.epoch || g.state != galleryLoading {
 		return false
 	}
-	if err != nil || len(photos) == 0 {
+	target := g.pendingPage
+	if err != nil {
 		g.state = galleryFailed
-		g.photos = nil
+		g.atEnd = false
+		g.savedThumbs = nil
 		return true
 	}
+	if len(photos) > 0 {
+		g.state = galleryLoaded
+		g.page = target
+		g.pendingPage = 0
+		g.photos = photos
+		g.atEnd = false
+		g.savedThumbs = nil
+		g.reveals = map[string]time.Time{}
+		return true
+	}
+	if g.savedThumbs != nil {
+		g.thumbs = g.savedThumbs
+		g.savedThumbs = nil
+	} else if g.thumbs == nil {
+		g.thumbs = map[string]*ui.Bitmap{}
+	}
 	g.state = galleryLoaded
-	g.photos = photos
+	if g.page == 0 {
+		g.page = target
+	}
+	g.atEnd = target >= g.page
+	g.pendingPage = 0
 	return true
 }
 
@@ -303,7 +408,10 @@ func (g *onlineGallery) beginThumb(id string) (int, func(string) ([]byte, error)
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.state != galleryLoaded || g.thumbs[id] != nil || g.thumbBusy[id] || g.thumbFailed[id] {
+	if g.state != galleryLoaded || g.thumbFailed[id] || g.thumbBusy[id] {
+		return 0, nil, false
+	}
+	if _, ok := g.thumbs[id]; ok {
 		return 0, nil, false
 	}
 	if g.thumbBusy == nil {
@@ -334,6 +442,42 @@ func (g *onlineGallery) finishThumb(epoch int, id string, bmp *ui.Bitmap, err er
 	return true
 }
 
+func (g *onlineGallery) thumbInFlight(id string) bool {
+	if g == nil {
+		return false
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.state == galleryLoaded && g.thumbBusy[id]
+}
+
+func (g *onlineGallery) revealProgress(id string, now time.Time) float32 {
+	if g == nil {
+		return 1
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.thumbs[id] == nil {
+		return 1
+	}
+	if g.reveals == nil {
+		g.reveals = map[string]time.Time{}
+	}
+	start, ok := g.reveals[id]
+	if !ok {
+		g.reveals[id] = now
+		return 0
+	}
+	elapsed := now.Sub(start)
+	if elapsed <= 0 {
+		return 0
+	}
+	if elapsed >= galleryRevealDuration {
+		return 1
+	}
+	return float32(elapsed) / float32(galleryRevealDuration)
+}
+
 func (g *onlineGallery) beginDownload(id string) (int, func(string) ([]byte, error), bool) {
 	if g == nil || g.fetch == nil {
 		return 0, nil, false
@@ -346,6 +490,7 @@ func (g *onlineGallery) beginDownload(id string) (int, func(string) ([]byte, err
 	g.downloadSeq++
 	g.downloading = id
 	g.downloadErr = false
+	g.cacheNoticeOn = false
 	return g.downloadSeq, g.fetch, true
 }
 
@@ -360,15 +505,94 @@ func (g *onlineGallery) finishDownload(seq int, err error) bool {
 	return true
 }
 
-func (w *widget) startGalleryCatalog(force bool) {
-	g := w.gallery
-	epoch, ok := g.beginCatalog(force)
-	if !ok {
+func (g *onlineGallery) resetCacheNotice() {
+	if g == nil {
 		return
 	}
+	g.mu.Lock()
+	g.cacheNoticeOn = false
+	g.mu.Unlock()
+}
+
+func cachedOnlineIDsIn(dir string) []string {
+	if dir == "" {
+		return nil
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	ids := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		id, ok := strings.CutSuffix(entry.Name(), ".img")
+		if !ok || !isOnlinePhotoID(id) {
+			continue
+		}
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+func (g *onlineGallery) cachedOnlineIDs() []string {
+	return cachedOnlineIDsIn(g.cacheDirectory())
+}
+
+func (g *onlineGallery) cachedOnlineCount() int {
+	return len(g.cachedOnlineIDs())
+}
+
+func clearOnlineCacheIn(dir string, keep map[string]bool) (int, error) {
+	removed := 0
+	var firstErr error
+	for _, id := range cachedOnlineIDsIn(dir) {
+		if keep[id] {
+			continue
+		}
+		if err := os.Remove(galleryCachePath(dir, id)); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		removed++
+	}
+	return removed, firstErr
+}
+
+func (g *onlineGallery) clearOnlineCache(keep map[string]bool) (int, error) {
+	if g == nil {
+		return 0, nil
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	removed, err := clearOnlineCacheIn(g.cacheDir, keep)
+	g.cacheNotice = removed
+	g.cacheNoticeOn = true
+	return removed, err
+}
+
+func (w *widget) startGalleryCatalog(force bool) bool {
+	g := w.gallery
+	epoch, page, ok := g.beginCatalog(force)
+	if !ok {
+		return false
+	}
+	w.fetchGalleryPage(epoch, page)
+	return true
+}
+
+func (w *widget) fetchGalleryPage(epoch, page int) {
+	g := w.gallery
 	list := g.list
 	go func() {
-		photos, err := list()
+		photos, err := list(page)
 		w.runOnMain(func() {
 			if g.finishCatalog(epoch, photos, err) {
 				w.refreshSettings()
@@ -378,7 +602,30 @@ func (w *widget) startGalleryCatalog(force bool) {
 }
 
 func (w *widget) retryGallery() {
-	w.startGalleryCatalog(true)
+	if w.startGalleryCatalog(true) {
+		w.refreshSettings()
+	}
+}
+
+func (w *widget) galleryNextPage() {
+	w.stepGalleryPage(1)
+}
+
+func (w *widget) galleryPrevPage() {
+	w.stepGalleryPage(-1)
+}
+
+func (w *widget) stepGalleryPage(delta int) {
+	g := w.gallery
+	if g == nil {
+		return
+	}
+	epoch, page, ok := g.beginStepPage(delta)
+	if !ok {
+		return
+	}
+	w.refreshSettings()
+	w.fetchGalleryPage(epoch, page)
 }
 
 func (w *widget) requestGalleryThumb(id string) {
@@ -406,19 +653,20 @@ func (w *widget) selectOnlinePhoto(id string) {
 		return
 	}
 	spec := onlineGalleryPrefix + id
+	g := w.gallery
 	if w.wallpaper.Mode == wallpaperModeRotation && wallpaperInRotationPool(w.wallpaper, spec) {
+		g.resetCacheNotice()
 		w.toggleRotationItem(spec)
 		return
 	}
 	if w.wallpaper.Mode == wallpaperModeSingle && w.wallpaper.Spec == spec && w.background != nil && !w.backgroundErr {
 		return
 	}
-	g := w.gallery
 	seq, fetch, ok := g.beginDownload(id)
 	if !ok {
 		return
 	}
-	cacheDir := g.cacheDir
+	cacheDir := g.cacheDirectory()
 	w.refreshSettings()
 	go func() {
 		bmp, err := loadOnlineBackground(cacheDir, id, fetch)
@@ -451,4 +699,42 @@ func (w *widget) applyOnlineBackground(id string, bmp *ui.Bitmap) {
 	w.backgroundErr = false
 	w.rememberLook()
 	w.notifyChanged()
+}
+
+func (w *widget) inUseOnlineIDs() map[string]bool {
+	keep := map[string]bool{}
+	add := func(spec string) {
+		if id, ok := onlinePhotoID(spec); ok {
+			keep[id] = true
+		}
+	}
+	if w.wallpaper.Mode == wallpaperModeRotation {
+		for _, spec := range w.wallpaper.Pool {
+			add(spec)
+		}
+	} else {
+		add(w.wallpaper.Spec)
+	}
+	if w.gallery != nil {
+		if snap := w.gallery.snapshot(); snap.downloading != "" {
+			keep[snap.downloading] = true
+		}
+	}
+	return keep
+}
+
+func (w *widget) clearGalleryCache() {
+	g := w.gallery
+	if g == nil {
+		return
+	}
+	keep := w.inUseOnlineIDs()
+	_, _ = g.clearOnlineCache(keep)
+	for spec := range w.backgroundCache {
+		id, ok := onlinePhotoID(spec)
+		if ok && !keep[id] {
+			delete(w.backgroundCache, spec)
+		}
+	}
+	w.refreshSettings()
 }

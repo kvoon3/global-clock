@@ -163,7 +163,43 @@ func scrollSettingsPane(t *testing.T, st *settingsTester, dy float32) {
 	t.Helper()
 	st.tt.Scroll(340, float32(st.height)/2, 0, dy)
 	st.frame()
-	st.settle()
+	st.frame()
+}
+
+func settingsViewport(st *settingsTester) (float32, float32) {
+	return float32(settingsPad + settingsHeaderH + settingsRootGap), float32(st.height - settingsPad - settingsFooterH)
+}
+
+func scrollSettingsBy(st *settingsTester, dy float32) {
+	st.tt.Scroll(340, float32(st.height)/2, 0, dy)
+	st.frame()
+	st.frame()
+}
+
+func scrollSettingsToTop(st *settingsTester, label string) {
+	st.t.Helper()
+	for i := 0; i < 6; i++ {
+		r, ok := st.tt.Find(label)
+		if !ok {
+			st.t.Fatalf("scroll target %q not found", label)
+		}
+		top, _ := settingsViewport(st)
+		dy := r.Y - (top + 10)
+		if math.Abs(float64(dy)) <= 1 {
+			return
+		}
+		before := r.Y
+		scrollSettingsBy(st, dy)
+		after, _ := st.tt.Find(label)
+		if math.Abs(float64(after.Y-before)) <= 1 {
+			return
+		}
+	}
+}
+
+func advanceReveal(st *settingsTester, d time.Duration) {
+	st.tt.Advance(d)
+	st.frame()
 }
 
 func TestOnlineGalleryLoadsAndRendersTiles(t *testing.T) {
@@ -177,7 +213,7 @@ func TestOnlineGalleryLoadsAndRendersTiles(t *testing.T) {
 	releaseList := make(chan struct{})
 	var listOnce sync.Once
 	g := &onlineGallery{
-		list: func() ([]onlinePhoto, error) {
+		list: func(page int) ([]onlinePhoto, error) {
 			probe.addList()
 			listOnce.Do(func() { close(listStarted) })
 			<-releaseList
@@ -196,7 +232,7 @@ func TestOnlineGalleryLoadsAndRendersTiles(t *testing.T) {
 	rig.st.switchTab("Background")
 	waitGallerySignal(t, listStarted, "catalog list fetch")
 	rig.st.frame()
-	scrollSettingsPane(t, rig.st, 2000)
+	scrollSettingsToTop(rig.st, "Online gallery")
 	assertSettingsLabelsInside(t, rig.st.tt, []string{
 		"Online gallery", "Fresh photos from the web, cached on this device.",
 		"Loading gallery…", "Photos from Picsum",
@@ -209,17 +245,17 @@ func TestOnlineGalleryLoadsAndRendersTiles(t *testing.T) {
 	close(releaseList)
 	rig.pump.wait(t, "catalog loaded", func() bool { return g.snapshot().state == galleryLoaded })
 	rig.st.frame()
-	scrollSettingsPane(t, rig.st, 2000)
+	scrollSettingsToTop(rig.st, "Online gallery")
 	labels := make([]string, len(photos))
 	for i, p := range photos {
 		labels[i] = rig.w.lang.trf("settings_background_online_by_fmt", p.Author)
 	}
-	assertSettingsLabelsInside(t, rig.st.tt, append([]string{"Online gallery", "Photos from Picsum"}, labels...), rig.st.width, rig.st.height)
+	assertSettingsLabelsInside(t, rig.st.tt, append([]string{"Online gallery", "Photos from Picsum", "Page 11", "Previous", "Next"}, labels...), rig.st.width, rig.st.height)
 	if _, ok := rig.st.tt.Find("Loading gallery…"); ok {
 		t.Error("loaded gallery still shows the loading label")
 	}
-	innerW := float32(settingsContentW - 28)
-	tileW := (innerW - 16) / 3
+	innerW := float32(settingsContentW - 2*settingsSectionPadH)
+	tileW := (innerW - 2*backgroundTileGap) / 3
 	var rects [12]ui.Rect
 	for i, label := range labels {
 		r, ok := rig.st.tt.Find(label)
@@ -227,8 +263,8 @@ func TestOnlineGalleryLoadsAndRendersTiles(t *testing.T) {
 			t.Fatalf("online tile %q not found", label)
 		}
 		rects[i] = r
-		if math.Abs(float64(r.W-tileW)) > 0.5 || math.Abs(float64(r.H-64)) > 0.5 {
-			t.Errorf("online tile %q size = %.1fx%.1f, want %.1fx64", label, r.W, r.H, tileW)
+		if math.Abs(float64(r.W-tileW)) > 0.5 || math.Abs(float64(r.H-backgroundTileH)) > 0.5 {
+			t.Errorf("online tile %q size = %.1fx%.1f, want %.1fx%d", label, r.W, r.H, tileW, backgroundTileH)
 		}
 	}
 	for row := 0; row < 4; row++ {
@@ -239,20 +275,21 @@ func TestOnlineGalleryLoadsAndRendersTiles(t *testing.T) {
 				if math.Abs(float64(rects[i].Y-prev.Y)) > 0.5 {
 					t.Errorf("online row %d col %d y = %.1f, want %.1f", row, col, rects[i].Y, prev.Y)
 				}
-				if gap := rects[i].X - (prev.X + prev.W); math.Abs(float64(gap-8)) > 0.5 {
-					t.Errorf("online row %d gap after col %d = %.1f, want 8", row, col-1, gap)
+				if gap := rects[i].X - (prev.X + prev.W); math.Abs(float64(gap-float32(backgroundTileGap))) > 0.5 {
+					t.Errorf("online row %d gap after col %d = %.1f, want %d", row, col-1, gap, backgroundTileGap)
 				}
 			}
 		}
 		if row > 0 {
-			if gap := rects[row*3].Y - (rects[(row-1)*3].Y + rects[(row-1)*3].H); math.Abs(float64(gap-8)) > 0.5 {
-				t.Errorf("online row gap = %.1f, want 8", gap)
+			if gap := rects[row*3].Y - (rects[(row-1)*3].Y + rects[(row-1)*3].H); math.Abs(float64(gap-float32(backgroundTileGap))) > 0.5 {
+				t.Errorf("online row gap = %.1f, want %d", gap, backgroundTileGap)
 			}
 		}
 	}
 	rig.pump.wait(t, "thumbnails loaded", func() bool { return len(g.snapshot().thumbs) == 12 })
 	rig.st.frame()
-	scrollSettingsPane(t, rig.st, 2000)
+	advanceReveal(rig.st, galleryRevealDuration+100*time.Millisecond)
+	scrollSettingsToTop(rig.st, "Online gallery")
 	fetchURLs := probe.fetches()
 	if len(fetchURLs) != 12 {
 		t.Fatalf("fetch calls after thumbnails = %d, want 12", len(fetchURLs))
@@ -279,7 +316,7 @@ func TestOnlineGalleryThumbnailsPlaceholderThenRender(t *testing.T) {
 	releaseThumbs := make(chan struct{})
 	var once sync.Once
 	g := &onlineGallery{
-		list: func() ([]onlinePhoto, error) { return photos, nil },
+		list: func(page int) ([]onlinePhoto, error) { return photos, nil },
 		fetch: func(url string) ([]byte, error) {
 			once.Do(func() { close(thumbStarted) })
 			<-releaseThumbs
@@ -291,7 +328,7 @@ func TestOnlineGalleryThumbnailsPlaceholderThenRender(t *testing.T) {
 	rig.st.switchTab("Background")
 	rig.pump.wait(t, "catalog loaded", func() bool { return g.snapshot().state == galleryLoaded })
 	rig.st.frame()
-	scrollSettingsPane(t, rig.st, 2000)
+	scrollSettingsToTop(rig.st, "Online gallery")
 	waitGallerySignal(t, thumbStarted, "thumbnail fetch")
 	label := rig.w.lang.trf("settings_background_online_by_fmt", photos[0].Author)
 	r, ok := rig.st.tt.Find(label)
@@ -301,14 +338,19 @@ func TestOnlineGalleryThumbnailsPlaceholderThenRender(t *testing.T) {
 	if len(g.snapshot().thumbs) != 0 {
 		t.Fatalf("thumbnails cached before fetch released: %d", len(g.snapshot().thumbs))
 	}
+	rig.st.frame()
 	before := pixelAt(rig.st.tt.Image(), int(r.X)+10, int(r.Y)+10)
 	if before.B-before.R > 30 || before.A < 200 {
 		t.Errorf("placeholder tile pixel = %v, want neutral placeholder before thumbnail loads", before)
 	}
+	if !rig.st.tt.FramePending() {
+		t.Error("loading tile did not request animation frames")
+	}
 	close(releaseThumbs)
 	rig.pump.wait(t, "thumbnails loaded", func() bool { return len(g.snapshot().thumbs) == 12 })
 	rig.st.frame()
-	scrollSettingsPane(t, rig.st, 2000)
+	advanceReveal(rig.st, galleryRevealDuration+100*time.Millisecond)
+	scrollSettingsToTop(rig.st, "Online gallery")
 	after := pixelAt(rig.st.tt.Image(), int(r.X)+10, int(r.Y)+10)
 	if after.B < 150 || after.R > 100 {
 		t.Errorf("thumbnail tile pixel after load = %v, want blue image, before %v", after, before)
@@ -322,7 +364,7 @@ func TestOnlineGalleryErrorAndRetry(t *testing.T) {
 	probe := &galleryProbe{}
 	var calls atomic.Int32
 	g := &onlineGallery{
-		list: func() ([]onlinePhoto, error) {
+		list: func(page int) ([]onlinePhoto, error) {
 			probe.addList()
 			if calls.Add(1) == 1 {
 				return nil, errors.New("offline")
@@ -336,7 +378,7 @@ func TestOnlineGalleryErrorAndRetry(t *testing.T) {
 	rig.st.switchTab("Background")
 	rig.pump.wait(t, "catalog failure", func() bool { return g.snapshot().state == galleryFailed })
 	rig.st.frame()
-	scrollSettingsPane(t, rig.st, 2000)
+	scrollSettingsToTop(rig.st, "Online gallery")
 	assertSettingsLabelsInside(t, rig.st.tt, []string{
 		"Online gallery", "Couldn't load the online gallery.", "Retry", "Photos from Picsum",
 	}, rig.st.width, rig.st.height)
@@ -354,7 +396,7 @@ func TestOnlineGalleryErrorAndRetry(t *testing.T) {
 	rig.st.click("Retry")
 	rig.pump.wait(t, "catalog loaded after Retry", func() bool { return g.snapshot().state == galleryLoaded })
 	rig.st.frame()
-	scrollSettingsPane(t, rig.st, 2000)
+	scrollSettingsToTop(rig.st, "Online gallery")
 	label := rig.w.lang.trf("settings_background_online_by_fmt", photos[0].Author)
 	assertSettingsLabelsInside(t, rig.st.tt, []string{label, "Photos from Picsum"}, rig.st.width, rig.st.height)
 	if _, ok := rig.st.tt.Find("Couldn't load the online gallery."); ok {
@@ -380,7 +422,7 @@ func TestOnlineGallerySelectDownloadsCachesAndPersists(t *testing.T) {
 	releaseFull := make(chan struct{})
 	var fullOnce sync.Once
 	g := &onlineGallery{
-		list: func() ([]onlinePhoto, error) { return photos, nil },
+		list: func(page int) ([]onlinePhoto, error) { return photos, nil },
 		fetch: func(url string) ([]byte, error) {
 			probe.addFetch(url)
 			if strings.HasSuffix(url, "/400/240") {
@@ -398,7 +440,8 @@ func TestOnlineGallerySelectDownloadsCachesAndPersists(t *testing.T) {
 	rig.st.frame()
 	rig.pump.wait(t, "thumbnails loaded", func() bool { return len(g.snapshot().thumbs) == 12 })
 	rig.st.frame()
-	scrollSettingsPane(t, rig.st, 2000)
+	advanceReveal(rig.st, galleryRevealDuration+100*time.Millisecond)
+	scrollSettingsToTop(rig.st, "Online gallery")
 	label := rig.w.lang.trf("settings_background_online_by_fmt", photos[0].Author)
 	r, ok := rig.st.tt.Find(label)
 	if !ok {
@@ -410,7 +453,7 @@ func TestOnlineGallerySelectDownloadsCachesAndPersists(t *testing.T) {
 	if snap := g.snapshot(); snap.downloading != photos[0].ID || snap.downloadErr {
 		t.Errorf("while downloading: snapshot = %+v, want downloading %s", snap, photos[0].ID)
 	}
-	scrollSettingsPane(t, rig.st, 2000)
+	scrollSettingsToTop(rig.st, "Online gallery")
 	assertSettingsLabelsInside(t, rig.st.tt, []string{"Downloading…"}, rig.st.width, rig.st.height)
 	r, _ = rig.st.tt.Find(label)
 	dim := pixelAt(rig.st.tt.Image(), int(r.X)+10, int(r.Y)+10)
@@ -426,8 +469,12 @@ func TestOnlineGallerySelectDownloadsCachesAndPersists(t *testing.T) {
 	if rig.w.wallpaper.Mode != wallpaperModeSingle {
 		t.Errorf("after download: mode = %q, want single", rig.w.wallpaper.Mode)
 	}
+	if len(rig.saved) != 0 {
+		t.Errorf("saved before Save = %+v, want draft only", rig.saved)
+	}
+	rig.st.click("Save")
 	if len(rig.saved) != 1 || rig.saved[0].Wallpaper.Spec != spec {
-		t.Errorf("saved after download = %+v, want one record with %s", rig.saved, spec)
+		t.Errorf("saved after Save = %+v, want one record with %s", rig.saved, spec)
 	}
 	fullURL := "https://picsum.photos/id/" + photos[0].ID + "/1600/1000"
 	cached, err := os.ReadFile(galleryCachePath(dir, photos[0].ID))
@@ -442,7 +489,7 @@ func TestOnlineGallerySelectDownloadsCachesAndPersists(t *testing.T) {
 		t.Errorf("last fetch URL = %q, want %q", fetches[len(fetches)-1], fullURL)
 	}
 	rig.st.frame()
-	scrollSettingsPane(t, rig.st, 2000)
+	scrollSettingsToTop(rig.st, "Online gallery")
 	if snap := g.snapshot(); snap.downloading != "" || snap.downloadErr {
 		t.Errorf("after download: snapshot = %+v, want idle", snap)
 	}
@@ -465,7 +512,7 @@ func TestOnlineGallerySelectDownloadsCachesAndPersists(t *testing.T) {
 	if got := len(probe.fetches()); got != countBefore {
 		t.Errorf("re-clicking the selected online tile fetched %d URLs, want 0", got-countBefore)
 	}
-	scrollSettingsPane(t, rig.st, -2000)
+	scrollSettingsBy(rig.st, -5000)
 	assertSettingsLabelsInside(t, rig.st.tt, []string{"Background", "Online photo"}, rig.st.width, rig.st.height)
 	img := renderWidgetImage(rig.w, testSize, now)
 	if c := pixelAt(img, 160, 10); !isBackgroundGreen(c) {
@@ -481,7 +528,7 @@ func TestOnlineGalleryRestartLoadsFromCacheWithoutNetwork(t *testing.T) {
 	}
 	probe := &galleryProbe{}
 	g := &onlineGallery{
-		list:     func() ([]onlinePhoto, error) { probe.addList(); return nil, errors.New("offline") },
+		list:     func(page int) ([]onlinePhoto, error) { probe.addList(); return nil, errors.New("offline") },
 		fetch:    func(url string) ([]byte, error) { probe.addFetch(url); return nil, errors.New("offline") },
 		cacheDir: cacheDir,
 	}
@@ -542,7 +589,7 @@ func TestOnlineGalleryDownloadFailureKeepsPreviousAndAllowsRetry(t *testing.T) {
 	var failFull atomic.Bool
 	failFull.Store(true)
 	g := &onlineGallery{
-		list: func() ([]onlinePhoto, error) { return photos, nil },
+		list: func(page int) ([]onlinePhoto, error) { return photos, nil },
 		fetch: func(url string) ([]byte, error) {
 			probe.addFetch(url)
 			if strings.HasSuffix(url, "/400/240") {
@@ -565,21 +612,22 @@ func TestOnlineGalleryDownloadFailureKeepsPreviousAndAllowsRetry(t *testing.T) {
 	rig.st.frame()
 	rig.pump.wait(t, "thumbnails loaded", func() bool { return len(g.snapshot().thumbs) == 12 })
 	rig.st.frame()
-	scrollSettingsPane(t, rig.st, 2000)
+	advanceReveal(rig.st, galleryRevealDuration+100*time.Millisecond)
+	scrollSettingsToTop(rig.st, "Online gallery")
 	label := rig.w.lang.trf("settings_background_online_by_fmt", photos[0].Author)
 	rig.st.click(label)
 	rig.pump.wait(t, "download failure", func() bool { return g.snapshot().downloadErr })
 	if rig.w.wallpaper.Spec != "builtin:beach" || rig.w.background != beach.Bitmap || rig.w.backgroundErr {
 		t.Errorf("after failed download: wallpaper=%+v background=%v err=%v, want previous beach", rig.w.wallpaper, rig.w.background == beach.Bitmap, rig.w.backgroundErr)
 	}
-	if len(rig.saved) != 1 || rig.saved[0].Wallpaper.Spec != "builtin:beach" {
-		t.Errorf("saved after failed download = %+v, want unchanged beach record", rig.saved)
+	if len(rig.saved) != 0 {
+		t.Errorf("saved after failed download = %+v, want draft only", rig.saved)
 	}
 	if _, err := os.Stat(galleryCachePath(dir, photos[0].ID)); err == nil {
 		t.Error("failed download wrote a cache file")
 	}
 	rig.st.frame()
-	scrollSettingsPane(t, rig.st, 2000)
+	scrollSettingsToTop(rig.st, "Online gallery")
 	assertSettingsLabelsInside(t, rig.st.tt, []string{"Couldn't download that image.", label}, rig.st.width, rig.st.height)
 	r, _ := rig.st.tt.Find(label)
 	if c := pixelAt(rig.st.tt.Image(), int(math.Round(float64(r.X+r.W/2))), int(r.Y)+1); c.R > 230 && c.G > 230 && c.B > 230 && c.A > 230 {
@@ -592,14 +640,15 @@ func TestOnlineGalleryDownloadFailureKeepsPreviousAndAllowsRetry(t *testing.T) {
 	if rig.w.background == nil || rig.w.backgroundErr || rig.w.backgroundSpec != spec {
 		t.Errorf("after retry: background=%v spec=%q err=%v", rig.w.background != nil, rig.w.backgroundSpec, rig.w.backgroundErr)
 	}
-	if len(rig.saved) != 2 || rig.saved[1].Wallpaper.Spec != spec {
+	rig.st.click("Save")
+	if len(rig.saved) != 1 || rig.saved[0].Wallpaper.Spec != spec {
 		t.Errorf("saved after retry = %+v, want %s", rig.saved, spec)
 	}
 	if _, err := os.Stat(galleryCachePath(dir, photos[0].ID)); err != nil {
 		t.Errorf("retry did not write cache file: %v", err)
 	}
 	rig.st.frame()
-	scrollSettingsPane(t, rig.st, 2000)
+	scrollSettingsToTop(rig.st, "Online gallery")
 	if _, ok := rig.st.tt.Find("Couldn't download that image."); ok {
 		t.Error("download error still shown after retry succeeded")
 	}
@@ -617,7 +666,7 @@ func TestOnlineGalleryLatestDownloadWins(t *testing.T) {
 	releaseSecond := make(chan struct{})
 	var firstOnce, secondOnce sync.Once
 	g := &onlineGallery{
-		list: func() ([]onlinePhoto, error) { return photos, nil },
+		list: func(page int) ([]onlinePhoto, error) { return photos, nil },
 		fetch: func(url string) ([]byte, error) {
 			if strings.HasSuffix(url, "/400/240") {
 				return thumb, nil
@@ -642,7 +691,8 @@ func TestOnlineGalleryLatestDownloadWins(t *testing.T) {
 	rig.st.frame()
 	rig.pump.wait(t, "thumbnails loaded", func() bool { return len(g.snapshot().thumbs) == 12 })
 	rig.st.frame()
-	scrollSettingsPane(t, rig.st, 2000)
+	advanceReveal(rig.st, galleryRevealDuration+100*time.Millisecond)
+	scrollSettingsToTop(rig.st, "Online gallery")
 	labelA := rig.w.lang.trf("settings_background_online_by_fmt", photos[0].Author)
 	labelB := rig.w.lang.trf("settings_background_online_by_fmt", photos[1].Author)
 	rig.st.click(labelA)
@@ -658,6 +708,10 @@ func TestOnlineGalleryLatestDownloadWins(t *testing.T) {
 	if rig.w.wallpaper.Spec != specB {
 		t.Errorf("stale download overwrote selection: spec = %q, want %q", rig.w.wallpaper.Spec, specB)
 	}
+	if len(rig.saved) != 0 {
+		t.Errorf("saved before Save = %+v, want draft only", rig.saved)
+	}
+	rig.st.click("Save")
 	if len(rig.saved) != 1 || rig.saved[0].Wallpaper.Spec != specB {
 		t.Errorf("saved after stale download = %+v, want only %s", rig.saved, specB)
 	}
@@ -675,7 +729,7 @@ func TestOnlineGalleryRotationModeTogglesPool(t *testing.T) {
 	full := testGalleryPNG(t, 32, 20, color.RGBA{R: 0, G: 200, B: 0, A: 255})
 	dir := t.TempDir()
 	g := &onlineGallery{
-		list: func() ([]onlinePhoto, error) { return photos, nil },
+		list: func(page int) ([]onlinePhoto, error) { return photos, nil },
 		fetch: func(url string) ([]byte, error) {
 			probe.addFetch(url)
 			if strings.HasSuffix(url, "/400/240") {
@@ -692,7 +746,8 @@ func TestOnlineGalleryRotationModeTogglesPool(t *testing.T) {
 	rig.st.frame()
 	rig.pump.wait(t, "thumbnails loaded", func() bool { return len(g.snapshot().thumbs) == 12 })
 	rig.st.frame()
-	scrollSettingsPane(t, rig.st, 2000)
+	advanceReveal(rig.st, galleryRevealDuration+100*time.Millisecond)
+	scrollSettingsToTop(rig.st, "Online gallery")
 	if _, ok := rig.st.tt.Find("No background"); ok {
 		t.Error("rotation mode shows the No background tile")
 	}
@@ -703,6 +758,10 @@ func TestOnlineGalleryRotationModeTogglesPool(t *testing.T) {
 	if rig.w.wallpaper.Mode != wallpaperModeRotation || !reflect.DeepEqual(rig.w.wallpaper.Pool, []string{"builtin:beach", spec}) {
 		t.Errorf("rotation pool after adding online photo = %+v", rig.w.wallpaper)
 	}
+	if len(rig.saved) != 0 {
+		t.Errorf("saved before Save = %+v, want draft only", rig.saved)
+	}
+	rig.st.click("Save")
 	if len(rig.saved) != 1 || rig.saved[0].Wallpaper.Mode != wallpaperModeRotation || !reflect.DeepEqual(rig.saved[0].Wallpaper.Pool, []string{"builtin:beach", spec}) {
 		t.Errorf("saved after adding online photo = %+v", rig.saved)
 	}
@@ -713,10 +772,18 @@ func TestOnlineGalleryRotationModeTogglesPool(t *testing.T) {
 		t.Error("backgroundErr set after rotation online add")
 	}
 	rig.st.frame()
-	scrollSettingsPane(t, rig.st, 2000)
+	scrollSettingsToTop(rig.st, "Online gallery")
 	r, _ := rig.st.tt.Find(label)
-	if c := pixelAt(rig.st.tt.Image(), int(math.Round(float64(r.X+r.W/2))), int(r.Y)+1); c.R < 230 || c.G < 230 || c.B < 230 || c.A < 230 {
-		t.Errorf("online tile in rotation pool edge pixel = %v, want white outline", c)
+	if c := pixelAt(rig.st.tt.Image(), int(math.Round(float64(r.X+r.W/2))), int(r.Y)+1); c.R >= 230 && c.G >= 230 && c.B >= 230 && c.A >= 230 {
+		t.Errorf("online tile in rotation pool edge pixel = %v, want no white outline in rotation mode", c)
+	}
+	if !tileHasWhiteBadge(rig.st.tt.Image(), r) {
+		t.Errorf("online tile in rotation pool has no check badge at %+v", r)
+	}
+	otherLabel := rig.w.lang.trf("settings_background_online_by_fmt", photos[1].Author)
+	other, _ := rig.st.tt.Find(otherLabel)
+	if tileHasWhiteBadge(rig.st.tt.Image(), other) {
+		t.Error("unselected online rotation tile shows a check badge")
 	}
 	fetchesBefore := len(probe.fetches())
 	rig.st.click(label)
@@ -725,6 +792,10 @@ func TestOnlineGalleryRotationModeTogglesPool(t *testing.T) {
 	if !reflect.DeepEqual(rig.w.wallpaper.Pool, []string{"builtin:beach"}) {
 		t.Errorf("pool after removing online photo = %v, want builtin:beach only", rig.w.wallpaper.Pool)
 	}
+	if len(rig.saved) != 1 {
+		t.Errorf("saved before Save = %+v, want draft only", rig.saved)
+	}
+	rig.st.click("Save")
 	if len(rig.saved) != 2 || !reflect.DeepEqual(rig.saved[1].Wallpaper.Pool, []string{"builtin:beach"}) {
 		t.Errorf("saved after removing online photo = %+v", rig.saved)
 	}
@@ -756,7 +827,7 @@ func TestOnlineGalleryChineseLabels(t *testing.T) {
 	releaseFull := make(chan struct{})
 	var listCalls, fullCalls atomic.Int32
 	g := &onlineGallery{
-		list: func() ([]onlinePhoto, error) {
+		list: func(page int) ([]onlinePhoto, error) {
 			probe.addList()
 			if listCalls.Add(1) == 1 {
 				close(listStarted)
@@ -783,14 +854,14 @@ func TestOnlineGalleryChineseLabels(t *testing.T) {
 	rig.st.switchTab("背景图片")
 	waitGallerySignal(t, listStarted, "catalog list fetch")
 	rig.st.frame()
-	scrollSettingsPane(t, rig.st, 2000)
+	scrollSettingsToTop(rig.st, "在线图库")
 	assertSettingsLabelsInside(t, rig.st.tt, []string{
 		"在线图库", "从网络加载并缓存在本机的图片。", "正在加载图库…", "图片来自 Picsum",
 	}, rig.st.width, rig.st.height)
 	close(releaseList)
 	rig.pump.wait(t, "catalog failure", func() bool { return g.snapshot().state == galleryFailed })
 	rig.st.frame()
-	scrollSettingsPane(t, rig.st, 2000)
+	scrollSettingsToTop(rig.st, "在线图库")
 	assertSettingsLabelsInside(t, rig.st.tt, []string{"无法加载在线图库。", "重试"}, rig.st.width, rig.st.height)
 	if _, ok := rig.st.tt.Find("正在加载图库…"); ok {
 		t.Error("Chinese error state still shows the loading label")
@@ -798,35 +869,40 @@ func TestOnlineGalleryChineseLabels(t *testing.T) {
 	rig.st.click("重试")
 	rig.pump.wait(t, "catalog loaded after retry", func() bool { return g.snapshot().state == galleryLoaded })
 	rig.st.frame()
-	scrollSettingsPane(t, rig.st, 2000)
+	scrollSettingsToTop(rig.st, "在线图库")
 	assertSettingsLabelsInside(t, rig.st.tt, []string{"在线图库", "摄影：摄影师 1", "摄影：摄影师 12", "图片来自 Picsum"}, rig.st.width, rig.st.height)
 	rig.pump.wait(t, "thumbnails loaded", func() bool { return len(g.snapshot().thumbs) == 12 })
 	rig.st.frame()
-	scrollSettingsPane(t, rig.st, 2000)
+	advanceReveal(rig.st, galleryRevealDuration+100*time.Millisecond)
+	scrollSettingsToTop(rig.st, "在线图库")
 	rig.st.click("摄影：摄影师 1")
 	waitGallerySignal(t, fullStarted, "full image download")
-	scrollSettingsPane(t, rig.st, 2000)
+	scrollSettingsToTop(rig.st, "在线图库")
 	assertSettingsLabelsInside(t, rig.st.tt, []string{"正在下载…"}, rig.st.width, rig.st.height)
 	close(releaseFull)
 	rig.pump.wait(t, "download failure", func() bool { return g.snapshot().downloadErr })
 	rig.st.frame()
-	scrollSettingsPane(t, rig.st, 2000)
+	scrollSettingsToTop(rig.st, "在线图库")
 	assertSettingsLabelsInside(t, rig.st.tt, []string{"无法下载该图片。"}, rig.st.width, rig.st.height)
 	rig.st.click("摄影：摄影师 1")
 	spec := "online:" + photos[0].ID
 	rig.pump.wait(t, "retry applied", func() bool { return rig.w.wallpaper.Spec == spec })
+	if len(rig.saved) != 0 {
+		t.Errorf("saved before Save = %+v, want draft only", rig.saved)
+	}
+	rig.st.click("保存")
 	if len(rig.saved) != 1 || rig.saved[0].Wallpaper.Spec != spec {
 		t.Errorf("saved after Chinese download = %+v, want %s", rig.saved, spec)
 	}
 	rig.st.frame()
-	scrollSettingsPane(t, rig.st, 2000)
+	scrollSettingsToTop(rig.st, "在线图库")
 	if _, ok := rig.st.tt.Find("无法下载该图片。"); ok {
 		t.Error("Chinese download error still shown after retry succeeded")
 	}
 	if _, ok := rig.st.tt.Find("正在下载…"); ok {
 		t.Error("Chinese downloading label still shown after download finished")
 	}
-	scrollSettingsPane(t, rig.st, -2000)
+	scrollSettingsBy(rig.st, -5000)
 	assertSettingsLabelsInside(t, rig.st.tt, []string{"背景图片", "在线图片", "无背景图"}, rig.st.width, rig.st.height)
 	if _, ok := rig.st.tt.Find("未设置"); ok {
 		t.Error("Chinese panel still shows 未设置 after choosing an online photo")
@@ -848,7 +924,7 @@ func TestOnlineGalleryNilAndLazyStart(t *testing.T) {
 	photos := galleryPhotos(12)
 	thumb := testGalleryPNG(t, 20, 14, color.RGBA{R: 20, G: 60, B: 220, A: 255})
 	g := &onlineGallery{
-		list:     func() ([]onlinePhoto, error) { probe.addList(); return photos, nil },
+		list:     func(page int) ([]onlinePhoto, error) { probe.addList(); return photos, nil },
 		fetch:    func(url string) ([]byte, error) { probe.addFetch(url); return thumb, nil },
 		cacheDir: t.TempDir(),
 	}
@@ -876,14 +952,14 @@ func TestOnlineGalleryNilAndLazyStart(t *testing.T) {
 
 func TestOnlineGalleryStaleResultsIgnored(t *testing.T) {
 	g := &onlineGallery{
-		list:  func() ([]onlinePhoto, error) { return nil, nil },
+		list:  func(page int) ([]onlinePhoto, error) { return nil, nil },
 		fetch: func(string) ([]byte, error) { return nil, nil },
 	}
-	epoch, ok := g.beginCatalog(false)
-	if !ok {
+	epoch, page, ok := g.beginCatalog(false)
+	if !ok || page != onlineGalleryStartPage {
 		t.Fatal("first beginCatalog did not start a load")
 	}
-	if _, ok := g.beginCatalog(false); ok {
+	if _, _, ok := g.beginCatalog(false); ok {
 		t.Error("beginCatalog started another load while one is in flight")
 	}
 	if g.finishCatalog(epoch-1, galleryPhotos(3), nil) {
@@ -895,12 +971,12 @@ func TestOnlineGalleryStaleResultsIgnored(t *testing.T) {
 	if snap := g.snapshot(); snap.state != galleryFailed || len(snap.photos) != 0 {
 		t.Errorf("after catalog failure: snapshot = %+v, want failed and empty", snap)
 	}
-	if _, ok := g.beginCatalog(false); ok {
+	if _, _, ok := g.beginCatalog(false); ok {
 		t.Error("beginCatalog without force refetched from the failed state")
 	}
-	retryEpoch, ok := g.beginCatalog(true)
-	if !ok || retryEpoch == epoch {
-		t.Fatalf("retry beginCatalog = (%d, %v), want a fresh epoch", retryEpoch, ok)
+	retryEpoch, retryPage, ok := g.beginCatalog(true)
+	if !ok || retryEpoch == epoch || retryPage != onlineGalleryStartPage {
+		t.Fatalf("retry beginCatalog = (%d, %d, %v), want a fresh epoch for page %d", retryEpoch, retryPage, ok, onlineGalleryStartPage)
 	}
 	if g.finishCatalog(epoch, galleryPhotos(3), nil) {
 		t.Error("stale catalog result from an earlier epoch was accepted")
@@ -922,7 +998,7 @@ func TestOnlineGalleryStaleResultsIgnored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reloadEpoch, ok := g.beginCatalog(true)
+	reloadEpoch, _, ok := g.beginCatalog(true)
 	if !ok {
 		t.Fatal("reload beginCatalog failed")
 	}
@@ -1065,8 +1141,11 @@ func TestOnlineGalleryDefaultsAndParsing(t *testing.T) {
 	if !strings.HasPrefix(onlineGalleryUserAgent, "global-clock/") || strings.ContainsAny(onlineGalleryUserAgent, "\r\n") {
 		t.Errorf("User-Agent = %q, want a generic global-clock agent", onlineGalleryUserAgent)
 	}
-	if onlineGalleryListURL != "https://picsum.photos/v2/list?page=11&limit=12" {
-		t.Errorf("list URL = %q", onlineGalleryListURL)
+	if onlineGalleryListURL(11) != "https://picsum.photos/v2/list?page=11&limit=12" {
+		t.Errorf("list URL page 11 = %q", onlineGalleryListURL(11))
+	}
+	if onlineGalleryListURL(12) != "https://picsum.photos/v2/list?page=12&limit=12" {
+		t.Errorf("list URL page 12 = %q", onlineGalleryListURL(12))
 	}
 	if got := onlineThumbURL("42"); got != "https://picsum.photos/id/42/400/240" {
 		t.Errorf("thumbnail URL = %q", got)
