@@ -729,6 +729,18 @@ func (w *widget) clearGalleryCache() {
 		return
 	}
 	keep := w.inUseOnlineIDs()
+	if w.settingsWin != nil && w.deferPersistence {
+		cfg := w.settingsWin.baseline.Wallpaper
+		if cfg.Mode == wallpaperModeRotation {
+			for _, spec := range cfg.Pool {
+				if id, ok := onlinePhotoID(spec); ok {
+					keep[id] = true
+				}
+			}
+		} else if id, ok := onlinePhotoID(cfg.Spec); ok {
+			keep[id] = true
+		}
+	}
 	_, _ = g.clearOnlineCache(keep)
 	for spec := range w.backgroundCache {
 		id, ok := onlinePhotoID(spec)

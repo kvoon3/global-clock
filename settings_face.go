@@ -174,7 +174,7 @@ func (w *widget) settingsFaceSelector(c *ui.Context, cardW float32, st facePrevi
 		ui.Column(c).Width(innerW).Gap(settingsFaceCardGap).Children(func() {
 			for i := 0; i < faceCount; i += 2 {
 				ui.Row(c).Width(innerW).Gap(settingsFaceCardGap).Children(func() {
-					for j := i; j < i+2; j++ {
+					for j := i; j < i+2 && j < faceCount; j++ {
 						w.settingsFaceCard(c, j, cellW, st)
 					}
 				})

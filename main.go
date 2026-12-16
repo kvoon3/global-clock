@@ -334,6 +334,27 @@ func (w *widget) rememberLook() {
 	w.persistLook()
 }
 
+func (w *widget) commitLookChange() {
+	if w.deferPersistence {
+		w.flushDraftLook()
+		return
+	}
+	w.rememberLook()
+}
+
+func (w *widget) flushDraftLook() {
+	if !w.deferPersistence {
+		return
+	}
+	if w.settingsWin != nil {
+		w.settingsWin.saveDraft()
+		w.refreshSettings()
+		return
+	}
+	w.deferPersistence = false
+	w.persistLook()
+}
+
 func (w *widget) applyLook(p prefs) {
 	p = normalizePrefs(cloneLook(p))
 	w.face = p.Face

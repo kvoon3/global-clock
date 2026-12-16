@@ -10,10 +10,10 @@ import (
 )
 
 const (
-	backgroundTileH        = 84
-	backgroundLiveTileH    = 104
-	backgroundTileGap      = 10
-	backgroundTileRadius   = 11
+	backgroundTileH         = 84
+	backgroundLiveTileH     = 104
+	backgroundTileGap       = 10
+	backgroundTileRadius    = 11
 	backgroundRevealFeather = 22
 )
 
@@ -457,13 +457,17 @@ func (w *widget) settingsCacheSection(c *ui.Context, cardW float32) {
 	settingsSection(c, w.lang.tr("settings_background_cache"), cardW, func(innerW float32) {
 		if len(cached) == 0 {
 			ui.Text(c, w.lang.tr("settings_background_cache_none")).FontSize(12).FontWeight(600).TextColor(idleLabelColor).SingleLine()
+		} else if len(cached) == 1 {
+			ui.Text(c, w.lang.tr("settings_background_cache_count_one")).FontSize(12).FontWeight(600).TextColor(uiTextColor).SingleLine()
 		} else {
 			ui.Text(c, w.lang.trf("settings_background_cache_count_fmt", len(cached))).FontSize(12).FontWeight(600).TextColor(uiTextColor).SingleLine()
 		}
 		if kept > 0 {
 			ui.Text(c, w.lang.trf("settings_background_cache_inuse_fmt", kept)).FontSize(11.5).TextColor(idleLabelColor).SingleLine()
 		}
-		if notice >= 0 {
+		if notice == 1 {
+			ui.Text(c, w.lang.tr("settings_background_cache_cleared_one")).FontSize(11.5).FontWeight(600).TextColor(uiTextColor).SingleLine()
+		} else if notice >= 0 {
 			ui.Text(c, w.lang.trf("settings_background_cache_cleared_fmt", notice)).FontSize(11.5).FontWeight(600).TextColor(uiTextColor).SingleLine()
 		}
 		ui.Row(c).Width(innerW).Gap(10).Children(func() {

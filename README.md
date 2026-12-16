@@ -61,8 +61,9 @@ A small desktop clock widget for macOS and Windows, written in pure Go with
   Background. Settings edits preview live in a draft; Save commits them to
   `settings.json`, closing without Save restores the saved settings, and
   Previous settings reverts unsaved edits or returns to the remembered
-  previous look. Dropdown menus, tabs, switches, choices, and toolbar hover
-  states transition smoothly.
+  previous look. Toolbar face, place, or pin shortcuts used while settings
+  is open commit the pending draft. Dropdown menus, tabs, switches, choices,
+  and toolbar hover states transition smoothly.
 - Stepless resizing from 130 to 800 px off the corner handle, or the mouse
   wheel. The clock starts at 130 px, its toolbar compacts to fit, and wheel
   zoom stays anchored at the top center.

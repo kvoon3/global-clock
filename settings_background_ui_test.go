@@ -819,7 +819,7 @@ func TestBackgroundCacheSectionSingleMode(t *testing.T) {
 	rig.st.click("Clear Image Cache")
 	scrollSettingsToTop(rig.st, "Online image cache")
 	assertSettingsLabelsInside(t, rig.st.tt, []string{
-		"Online image cache", "1 cached online images", "1 in use, kept when clearing", "Cleared 2 cached images.", "Clear Image Cache",
+		"Online image cache", "1 cached online image", "1 in use, kept when clearing", "Cleared 2 cached images.", "Clear Image Cache",
 	}, rig.st.width, rig.st.height)
 	if _, ok := rig.st.tt.Find("3 cached online images"); ok {
 		t.Error("cache count did not update after clearing")
@@ -875,8 +875,13 @@ func TestBackgroundCacheKeepsRotationPoolOnlineImages(t *testing.T) {
 	}
 	photos := galleryPhotos(3)
 	g := &onlineGallery{
-		list:     func(page int) ([]onlinePhoto, error) { return photos, nil },
-		fetch:    func(url string) ([]byte, error) { if strings.HasSuffix(url, "/400/240") { return thumb, nil }; return full, nil },
+		list: func(page int) ([]onlinePhoto, error) { return photos, nil },
+		fetch: func(url string) ([]byte, error) {
+			if strings.HasSuffix(url, "/400/240") {
+				return thumb, nil
+			}
+			return full, nil
+		},
 		cacheDir: dir,
 	}
 	rig := newGalleryRig(t, g, langEN, now)
@@ -892,7 +897,7 @@ func TestBackgroundCacheKeepsRotationPoolOnlineImages(t *testing.T) {
 	assertSettingsLabelsInside(t, rig.st.tt, []string{"3 cached online images", "2 in use, kept when clearing"}, rig.st.width, rig.st.height)
 	rig.st.click("Clear Image Cache")
 	scrollSettingsToTop(rig.st, "Online image cache")
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"2 cached online images", "2 in use, kept when clearing", "Cleared 1 cached images."}, rig.st.width, rig.st.height)
+	assertSettingsLabelsInside(t, rig.st.tt, []string{"2 cached online images", "2 in use, kept when clearing", "Cleared 1 cached image."}, rig.st.width, rig.st.height)
 	for _, id := range []string{"10", "11"} {
 		if _, err := os.Stat(galleryCachePath(dir, id)); err != nil {
 			t.Errorf("rotation pool online cache file %s removed: %v", id, err)
@@ -938,13 +943,13 @@ func TestBackgroundCacheEmptyAndErrorState(t *testing.T) {
 	rig.w.refreshSettings()
 	rig.st.frame()
 	scrollSettingsToTop(rig.st, "Online image cache")
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"1 cached online images", "Clear Image Cache"}, rig.st.width, rig.st.height)
+	assertSettingsLabelsInside(t, rig.st.tt, []string{"1 cached online image", "Clear Image Cache"}, rig.st.width, rig.st.height)
 	if _, ok := rig.st.tt.Find("No cached online images."); ok {
 		t.Error("cache with one file showed the empty label")
 	}
 	rig.st.click("Clear Image Cache")
 	scrollSettingsToTop(rig.st, "Online image cache")
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"No cached online images.", "Cleared 1 cached images."}, rig.st.width, rig.st.height)
+	assertSettingsLabelsInside(t, rig.st.tt, []string{"No cached online images.", "Cleared 1 cached image."}, rig.st.width, rig.st.height)
 	if g.cachedOnlineCount() != 0 {
 		t.Errorf("cached count after clearing = %d, want 0", g.cachedOnlineCount())
 	}
@@ -962,8 +967,13 @@ func TestBackgroundCacheChineseAndNilGallery(t *testing.T) {
 	}
 	photos := galleryPhotos(2)
 	g := &onlineGallery{
-		list:     func(page int) ([]onlinePhoto, error) { return photos, nil },
-		fetch:    func(url string) ([]byte, error) { if strings.HasSuffix(url, "/400/240") { return thumb, nil }; return full, nil },
+		list: func(page int) ([]onlinePhoto, error) { return photos, nil },
+		fetch: func(url string) ([]byte, error) {
+			if strings.HasSuffix(url, "/400/240") {
+				return thumb, nil
+			}
+			return full, nil
+		},
 		cacheDir: dir,
 	}
 	rig := newGalleryRig(t, g, langZH, now)

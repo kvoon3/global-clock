@@ -172,7 +172,7 @@ func (w *widget) placeMenuView(c *ui.Context) ui.Element {
 				})
 				b.OnClick(func() {
 					w.zone = idx
-					w.rememberLook()
+					w.commitLookChange()
 					w.closeDropdown()
 				})
 				pinText := w.lang.trf("pin_place_fmt", label)
@@ -201,6 +201,7 @@ func (w *widget) placeMenuView(c *ui.Context) ui.Element {
 				})
 				pb.OnClick(func() {
 					w.togglePinned(id)
+					w.flushDraftLook()
 				})
 			})
 		}
@@ -256,7 +257,7 @@ func (w *widget) faceMenuView(c *ui.Context) ui.Element {
 			})
 			b.OnClick(func() {
 				w.face = i
-				w.rememberLook()
+				w.commitLookChange()
 				w.refreshSettings()
 				w.closeDropdown()
 			})
