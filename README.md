@@ -18,30 +18,38 @@ A small desktop clock widget for macOS and Windows, written in pure Go with
 - Six bundled handwriting fonts (Caveat, Shadows Into Light, Indie Flower,
   Sacramento, Dancing Script, Pacifico) plus the system script stack,
   selectable for the handwritten faces. Handwritten text also offers a text
-  color palette with a theme-aware black/white default, solid color dots, a
-  color-space picker, and a screen eyedropper on Windows that magnifies the
-  pixels around the cursor in a live preview and swaps the pointer for a
-  dropper.
+  style selector with solid color dots, eight gradient palettes, and three
+  Liquid Glass styles that refract the background through the letters, plus
+  a theme-aware black/white default, a color-space picker, and a screen
+  eyedropper on Windows that magnifies the pixels around the cursor in a live
+  preview and swaps the pointer for a dropper.
 - Twelve embedded Unsplash photo backgrounds selectable from a thumbnail grid
-  (six landscapes plus six architecture, minimal, and moody presets), plus
-  custom background images (PNG, JPEG, WebP, BMP, GIF) that fill the rounded
-  window behind the current face.
+  (six landscapes plus six architecture, minimal, and moody presets), a
+  No background tile, an Online gallery of curated Picsum photos loaded over
+  the network and cached on disk for offline use, and custom background images
+  (PNG, JPEG, WebP, BMP, GIF) that fill the rounded window behind the current
+  face.
 - Procedural live wallpapers rendered by GPU shaders (with a CPU fallback):
-  Aurora Flow, Night Drift, Water Light, and a time-synced Day Cycle scene
-  that follows the selected time zone through night, dawn, day, and dusk.
-  Backgrounds can be single or rotate through a chosen pool every 5 minutes
-  to 1 day; animations pause while the window is hidden and refresh at 30 fps.
+  Aurora Flow with layered ray curtains and a water reflection, Night Drift
+  with a Milky Way band, dust lanes, star fields, and meteors, Water Light
+  with a moonlit ocean and glitter path, and a time-synced Day Cycle landscape
+  that follows the selected time zone through night, dawn, day, and dusk with
+  layered ridges, clouds, and a reflective lake. Backgrounds can be single or
+  rotate through a chosen pool every 5 minutes to 1 day; animations pause
+  while the window is hidden and refresh at 30 fps.
 - A hover toolbar with time zone, face, settings, pin on top, and close.
   Settings open as a wider borderless popup with a solid pure black surface,
-  a custom minimize, fullscreen, and close header, and an adaptive height
-  capped to the display work area with scrolling past the maximum. A single
-  left sidebar lists General, Clock, Handwriting, Text color, and Background
-  (face-specific tabs appear only when relevant) with About pinned at the
-  bottom; the selected item carries a full-round white capsule that slides
-  smoothly between rows, including down to About. Theme, language,
-  12/24-hour time, and face-specific options such as the handwriting font,
-  text color, and background live there. Dropdown menus, tabs, switches,
-  choices, and toolbar hover states transition smoothly.
+  a custom minimize, fullscreen, and close header, and a fixed height of
+  680 px that shrinks only when the display work area is smaller (420 px
+  minimum, scrollable content). The settings window is not kept on top of
+  other windows. A single left sidebar lists General, Clock, Handwriting,
+  Text color, and Background (face-specific tabs appear only when relevant)
+  with left-aligned labels and About pinned at the bottom; the selected item
+  carries a full-round white capsule that slides smoothly between rows,
+  including down to About. Theme, language, 12/24-hour time, and
+  face-specific options such as the handwriting font, text style, and
+  background live there. Dropdown menus, tabs, switches, choices, and toolbar
+  hover states transition smoothly.
 - Stepless resizing from 130 to 800 px off the corner handle, or the mouse
   wheel. The clock starts at 130 px, its toolbar compacts to fit, and wheel
   zoom stays anchored at the top center.
