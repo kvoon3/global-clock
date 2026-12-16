@@ -196,7 +196,7 @@ func TestSettingsGeneralTab(t *testing.T) {
 		"Language", "System language", "English", "简体中文",
 	}, st.width, st.height)
 	for _, label := range []string{
-		"Time format", "24-hour", "Always on top", "Start with Windows",
+		"Time zone", "Time format", "24-hour", "Always on top", "Start with Windows",
 		"No background", "Handwriting", "Text color", "No image", "Choose Image…", "Updates", "Check for Updates",
 	} {
 		if _, ok := tt.Find(label); ok {
@@ -242,21 +242,23 @@ func TestSettingsGeneralTab(t *testing.T) {
 		t.Error("Clock tab shows the Appearance section")
 	}
 	assertSettingsLabelsInside(t, tt, []string{
-		"Clock", "Time format", "24-hour", "12-hour", "Always on top",
+		"Clock", "Time zone", "Serbia · Belgrade", "Change Time Zone…", "Time format", "24-hour", "12-hour", "Always on top",
 		"Always on top: On", "Start with Windows", "Start with Windows: Off",
 	}, st.width, st.height)
 	click("12-hour")
 	if !w.hour12 {
 		t.Errorf("12-hour did not set hour12: hour12=%v", w.hour12)
 	}
-	click("Save")
-	if !saved[len(saved)-1].Hour12 {
-		t.Errorf("12-hour not saved after Save: saved=%+v", saved[len(saved)-1])
+	if len(saved) != 0 {
+		t.Errorf("12-hour persisted during draft preview, want draft until Save: %+v", saved)
 	}
 	click("24-hour")
-	click("Save")
-	if w.hour12 || saved[len(saved)-1].Hour12 {
-		t.Errorf("24-hour did not clear hour12: hour12=%v saved=%+v", w.hour12, saved[len(saved)-1])
+	if w.hour12 {
+		t.Errorf("24-hour did not clear hour12: hour12=%v", w.hour12)
+	}
+	if len(saved) != 0 {
+		t.Errorf("24-hour persisted during draft preview, want draft until Save: %+v", saved)
+
 	}
 	click("Always on top: On")
 	if w.pinned {
@@ -367,7 +369,7 @@ func TestSettingsChineseTabs(t *testing.T) {
 	}
 	st := newSettingsTester(t, w, now)
 	assertSettingsLabelsInside(t, st.tt, []string{
-		"设置", "通用", "时钟", "手写字体", "背景图片", "关于", "最小化", "全屏", "关闭",
+		"设置", "通用", "时钟", "表盘", "背景图片", "关于", "最小化", "全屏", "关闭",
 		"外观", "主题", "跟随系统", "浅色", "深色",
 		"语言", "跟随系统语言", "English", "简体中文",
 	}, st.width, st.height)
@@ -385,10 +387,11 @@ func TestSettingsChineseTabs(t *testing.T) {
 	}
 	st.switchTab("时钟")
 	assertSettingsLabelsInside(t, st.tt, []string{
+		"时区", "塞尔维亚 · 贝尔格莱德", "更改时区…", "决定时钟的本地时间与四时轮转。",
 		"时间格式", "24 小时制", "12 小时制", "窗口置顶", "窗口置顶：开",
 		"随 Windows 启动", "随 Windows 启动：关",
 	}, st.width, st.height)
-	st.switchTab("手写字体")
+	st.switchTab("表盘")
 	assertSettingsLabelsInside(t, st.tt, []string{
 		"手写字体", "用于手写表盘和手写文字。", "系统手写", "Caveat", "Pacifico",
 	}, st.width, st.height)
@@ -408,9 +411,9 @@ func TestSettingsChineseTabs(t *testing.T) {
 	zw := &widget{pinned: defaultPinned, face: faceScript, lang: langZH}
 	zst := newSettingsTester(t, zw, now)
 	assertSettingsLabelsInside(t, zst.tt, []string{
-		"设置", "通用", "时钟", "手写字体", "文字颜色", "背景图片", "关于",
+		"设置", "通用", "时钟", "表盘", "背景图片", "关于",
 	}, zst.width, zst.height)
-	zst.switchTab("文字颜色")
+	zst.switchTab("表盘")
 	assertSettingsLabelsInside(t, zst.tt, []string{
 		"文字颜色", "样式", "纯色", "渐变", "液态玻璃", "黑白", "白色", "黑色", "灰色", "红色", "橙色", "黄色", "绿色", "青色", "蓝色", "紫色", "粉色", "自定义…",
 	}, zst.width, zst.height)
@@ -1742,15 +1745,18 @@ func TestSettingsFixedHeight(t *testing.T) {
 func TestSettingsRenderAllTabsAtFixedHeight(t *testing.T) {
 	now := defaultSettingsNow()
 	classicSidebar := []string{"General", "Clock", "Background", "About"}
-	handSidebar := []string{"General", "Clock", "Handwriting", "Background", "About"}
-	scriptSidebar := []string{"General", "Clock", "Handwriting", "Text color", "Background", "About"}
+	handSidebar := []string{"General", "Clock", "Face", "Background", "About"}
+	scriptSidebar := []string{"General", "Clock", "Face", "Background", "About"}
 	cases := []struct {
 		name   string
 		mutate func(*widget)
 		labels []string
 	}{
 		{"general", nil, append(classicSidebar, "Appearance", "Theme", "System", "Language", "简体中文")},
-		{"clock", func(w *widget) { w.settingsTab = settingsTabClock }, append(classicSidebar, "Time format", "24-hour", "12-hour", "Always on top", "Start with Windows")},
+		{"clock", func(w *widget) {
+			w.now = func(time.Time) time.Time { return defaultSettingsNow() }
+			w.settingsTab = settingsTabClock
+		}, append(classicSidebar, "Time zone", "Serbia · Belgrade", "Local time 14:00", "Change Time Zone…", "Time format", "24-hour", "12-hour", "Always on top", "Start with Windows")},
 		{"handwriting", func(w *widget) { w.face = faceHandwritten; w.settingsTab = settingsTabFace }, append(handSidebar, "Used by the handwritten faces.", "System script", "Caveat", "Pacifico")},
 		{"text-color", func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabFace }, append(scriptSidebar, "Style", "Solid", "Gradient", "Liquid Glass", "Black / White", "White", "Custom…")},
 		{"text-color-gradient", func(w *widget) {
