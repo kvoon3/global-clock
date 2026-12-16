@@ -24,46 +24,54 @@ A small desktop clock widget for macOS and Windows, written in pure Go with
   eyedropper on Windows that magnifies the pixels around the cursor in a live
   preview and swaps the pointer for a dropper. The Face tab in Settings shows
   all four face styles as rendered cards with a large live preview that follows
-  the draft face, theme, 12/24-hour time, handwriting font, and text ink.
-- Twelve embedded Unsplash photo backgrounds selectable from a thumbnail grid
-  (six landscapes plus six architecture, minimal, and moody presets), a
-  No background tile, an Online gallery of curated Picsum photos with
-  previous/next page navigation loaded over the network and cached on disk for
-  offline use, and custom background images (PNG, JPEG, WebP, BMP, GIF) that
-  fill the rounded window behind the current face. In Rotate mode, selected
-  pool tiles are full brightness with a small check badge in the corner and
-  unselected tiles are dimmed, without a border highlight. Online thumbnails
-  show a rising loading sweep and reveal from the bottom up as they become
-  bright and clear. The Background tab reports how many online images are
-  cached and can clear the image cache while keeping online images currently in
-  use.
+  the draft face, theme, 12/24-hour time, handwriting font, text ink, and the
+  selected face's own background. Previews stay inside Settings and never
+  change the desktop clock until Save.
+- Face and background design live together in the Face tab. Backgrounds are
+  per face: the Flip clock and Handwritten text faces each remember their own
+  background configuration, while the Classic analogue and Handwritten faces
+  do not show or support backgrounds. Twelve embedded Unsplash photo
+  backgrounds sit in a thumbnail grid alongside a No background tile, an
+  Online gallery of curated Picsum photos with bottom pagination loaded over
+  the network and cached on disk for offline use, and custom background images
+  (PNG, JPEG, WebP, BMP, GIF). In Rotate mode, selected pool tiles are full
+  brightness with a small check badge in the corner and unselected tiles are
+  dimmed, without a border highlight. Online thumbnails show a rising loading
+  sweep and reveal from the bottom up as they become bright and clear. The
+  cache section reports how many online images are cached, clears non-active
+  cache entries while keeping online images in use, and opens a View Cache
+  gallery page where individual cached photos can be removed with a Back
+  button returning to the face page.
 - Procedural live wallpapers rendered by GPU shaders (with a CPU fallback):
   Aurora Flow with layered ray curtains and a water reflection, Night Drift
   with a Milky Way band, dust lanes, star fields, and meteors, Water Light
   with a moonlit ocean and glitter path, and a time-synced Day Cycle landscape
   that follows the selected time zone through night, dawn, day, and dusk with
-  layered ridges, clouds, and a reflective lake. Backgrounds can be single or
-  rotate through a chosen pool every 5 minutes to 1 day; animations pause
-  while the window is hidden and refresh at 30 fps.
+  layered ridges, clouds, and a reflective lake. Each supported face's
+  background can be single or rotate through a chosen pool every 5 minutes to
+  1 day; animations pause while the window is hidden and refresh at 30 fps.
 - A hover toolbar with time zone, face, settings, pin on top, and close for
   quick access. Settings open as a wider borderless popup with a solid pure
   black surface, a custom minimize, fullscreen, and close header, and a
   fixed height of 720 px that shrinks only when the display work area is
   smaller (480 px minimum, scrollable content). The settings window is not
   kept on top of other windows. A single left sidebar lists General, Clock,
-  Face, Background, and About with left-aligned labels and About pinned at
-  the bottom; the selected item carries a full-round white capsule that slides
-  smoothly between rows, including down to About. The roomy, preview-friendly
-  pages cover everything the toolbar can do: theme and language in General;
-  a time zone picker with pinned places, local time preview, time format,
-  always on top, and start with Windows in Clock; face switching with live
-  preview, handwriting font, and text ink in Face; and backgrounds in
-  Background. Settings edits preview live in a draft; Save commits them to
-  `settings.json`, closing without Save restores the saved settings, and
-  Previous settings reverts unsaved edits or returns to the remembered
-  previous look. Toolbar face, place, or pin shortcuts used while settings
-  is open commit the pending draft. Dropdown menus, tabs, switches, choices,
-  and toolbar hover states transition smoothly.
+  Face, and About with left-aligned labels and About pinned at the bottom;
+  the selected item carries a full-round white capsule that slides smoothly
+  between rows, including down to About. The roomy, preview-friendly pages
+  cover everything the toolbar can do: theme and language in General; a time
+  zone picker with pinned places, local time preview, time format, always on
+  top, and start with Windows in Clock; and face switching, handwriting font,
+  text ink, and per-face background design in Face. Settings edit a draft that
+  previews only inside Settings; Save applies the draft to the desktop clock
+  and writes `settings.json`, and closing without Save leaves the clock
+  unchanged. The Previous settings control shows a live thumbnail preview of
+  the settings it will restore and opens a full preview page with the rendered
+  look and summary before restoring the draft. Toolbar face, place, or pin
+  shortcuts used while settings is open commit the pending draft. Settings
+  scroll smoothly with stable scroll positions across page changes and
+  subpage navigation; dropdown menus, tabs, switches, choices, and toolbar
+  hover states transition smoothly.
 - Stepless resizing from 130 to 800 px off the corner handle, or the mouse
   wheel. The clock starts at 130 px, its toolbar compacts to fit, and wheel
   zoom stays anchored at the top center.
