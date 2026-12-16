@@ -438,6 +438,12 @@ func availableModel(lang Lang, current string, up *mygo.Update, note string) upd
 	if !up.Date.IsZero() {
 		date = lang.trf("update_released_fmt", formatReleaseDate(lang, up.Date))
 	}
+	notes := formatNotes(up.Notes)
+	if len(notes) == 0 {
+		if entry, ok := changelogFor(changelogEntries, normalizeVersionTag(up.Version)); ok {
+			notes = formatNotes(entry.Body)
+		}
+	}
 	return updateModel{
 		state:         updAvailable,
 		current:       current,
@@ -446,7 +452,7 @@ func availableModel(lang Lang, current string, up *mygo.Update, note string) upd
 		message:       lang.trf("update_available_message", up.Version, current),
 		detail:        note,
 		date:          date,
-		notes:         formatNotes(up.Notes),
+		notes:         notes,
 	}
 }
 
@@ -643,6 +649,10 @@ func (u *appUpdater) buttons(c *ui.Context, m updateModel) {
 }
 
 func (u *appUpdater) button(c *ui.Context, key, label string, primary bool, onClick func()) {
+	updateWindowButton(c, key, label, primary, onClick)
+}
+
+func updateWindowButton(c *ui.Context, key, label string, primary bool, onClick func()) {
 	b := ui.ButtonBase(c.Key(key)).Label(label).Height(34).Padding(0, 16).Radius(9)
 	hovered := b.Hovered()
 	bg := ui.Transparent

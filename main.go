@@ -1489,6 +1489,25 @@ func main() {
 			checkUpdates: update.open,
 			quit:         mygo.App.Quit,
 		})
+		w.openWhatsNew = func() {
+			if entry, ok := changelogFor(changelogEntries, normalizeVersionTag(currentAppVersion())); ok {
+				openWhatsNew(w.lang, entry)
+			}
+		}
+		if path != "" {
+			statePath := filepath.Join(filepath.Dir(path), appStateFile)
+			st := loadAppState(statePath)
+			cur := currentAppVersion()
+			if entry, show := whatsNewDecision(st.LastSeenVersion, cur, changelogEntries); show {
+				openWhatsNew(w.lang, entry)
+			}
+			if next := st; next.LastSeenVersion != cur {
+				next.LastSeenVersion = cur
+				if err := saveAppState(statePath, next); err != nil {
+					log.Printf("global-clock: saving %s: %v", appStateFile, err)
+				}
+			}
+		}
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
