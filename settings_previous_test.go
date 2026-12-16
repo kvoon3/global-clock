@@ -432,6 +432,7 @@ func TestPreviousFaceFooterHoverPreview(t *testing.T) {
 	}
 	st.tt.Move(btn.X+btn.W/2, btn.Y+btn.H/2)
 	st.frame()
+	st.tt.Advance(80 * time.Millisecond)
 	hovered := snapshotRGBA(st.tt.Image())
 	if d := prevRegionDiffCount(idle, hovered, above); d < 4000 {
 		t.Errorf("hover preview changed only %d pixels above button, want floating preview card", d)
@@ -440,15 +441,16 @@ func TestPreviousFaceFooterHoverPreview(t *testing.T) {
 	if d := prevRegionDiffCount(idle, hovered, cardMid); d < 2000 {
 		t.Errorf("hover preview card body changed %d pixels, want rendered face preview", d)
 	}
-	below := ui.Rect{X: 0, Y: btn.Y - 2, W: float32(st.width), H: 4}
-	if d := prevRegionDiffCount(idle, hovered, below); d != 0 {
-		t.Errorf("hover preview drew on the wrong side of the button (%d pixels in gap)", d)
-	}
 	st.tt.Move(4, 4)
+	st.tt.Advance(160 * time.Millisecond)
 	st.frame()
 	after := snapshotRGBA(st.tt.Image())
 	if d := prevRegionDiffCount(idle, after, above); d != 0 {
 		t.Errorf("hover preview did not disappear after leaving button (%d changed pixels)", d)
+	}
+	below := ui.Rect{X: 0, Y: btn.Y - 2, W: float32(st.width), H: 4}
+	if d := prevRegionDiffCount(idle, after, below); d != 0 {
+		t.Errorf("hover preview left pixels near the button after the exit (%d changed pixels)", d)
 	}
 	st.tt.Move(btn.X+btn.W/2, btn.Y+btn.H/2)
 	st.frame()
@@ -456,6 +458,183 @@ func TestPreviousFaceFooterHoverPreview(t *testing.T) {
 	st.settle()
 	if !st.s.previousPreviewOpen {
 		t.Fatal("clicking previous button did not open preview page")
+	}
+}
+
+func TestPreviousFaceFooterHoverCardEnterRamp(t *testing.T) {
+	now := defaultSettingsNow()
+	target := previousTargetPrefs(faceFlip, func(p *prefs) {
+		p.Wallpapers[faceBackgroundFlip] = wallpaperConfig{Mode: wallpaperModeSingle, Spec: builtinBackgroundPrefix + "beach"}
+	})
+	w := &widget{
+		pinned:       defaultPinned,
+		face:         faceClassic,
+		lang:         langEN,
+		pinnedPlaces: defaultPinnedPlaces(),
+		wallpapers:   defaultFaceWallpapers(),
+		now:          func(time.Time) time.Time { return now },
+		previousLook: cloneLookPtr(&target),
+		saveLook:     func(prefs) {},
+	}
+	st := newSettingsTester(t, w, now)
+	st.tt.Move(4, 4)
+	st.frame()
+	idle := snapshotRGBA(st.tt.Image())
+	btn, ok := st.tt.Find("Previous face")
+	if !ok {
+		t.Fatal("Previous face button not found")
+	}
+	card := ui.Rect{
+		X: btn.X + btn.W/2 - settingsPreviousHoverW/2,
+		Y: btn.Y - settingsPreviousHoverGap - settingsPreviousHoverCardH,
+		W: settingsPreviousHoverW,
+		H: settingsPreviousHoverCardH,
+	}
+	st.tt.Move(btn.X+btn.W/2, btn.Y+btn.H/2)
+	st.frame()
+	st.tt.Advance(30 * time.Millisecond)
+	early := snapshotRGBA(st.tt.Image())
+	earlyDiff := prevRegionDiffCount(idle, early, card)
+	if earlyDiff == 0 {
+		t.Error("card region unchanged 30ms into the enter transition")
+	}
+	st.tt.Advance(200 * time.Millisecond)
+	settled := snapshotRGBA(st.tt.Image())
+	settledDiff := prevRegionDiffCount(idle, settled, card)
+	if settledDiff <= earlyDiff {
+		t.Errorf("enter ramp: settled diff %d not above the 30ms diff %d", settledDiff, earlyDiff)
+	}
+	st.frame()
+	again := snapshotRGBA(st.tt.Image())
+	if d := prevRegionDiffCount(settled, again, card); d != 0 {
+		t.Errorf("card region changed %d pixels after the enter settled, want two identical frames", d)
+	}
+}
+
+func TestPreviousFaceFooterHoverCardExitSettlesToIdle(t *testing.T) {
+	now := defaultSettingsNow()
+	target := previousTargetPrefs(faceFlip, func(p *prefs) {
+		p.Wallpapers[faceBackgroundFlip] = wallpaperConfig{Mode: wallpaperModeSingle, Spec: builtinBackgroundPrefix + "beach"}
+	})
+	w := &widget{
+		pinned:       defaultPinned,
+		face:         faceClassic,
+		lang:         langEN,
+		pinnedPlaces: defaultPinnedPlaces(),
+		wallpapers:   defaultFaceWallpapers(),
+		now:          func(time.Time) time.Time { return now },
+		previousLook: cloneLookPtr(&target),
+		saveLook:     func(prefs) {},
+	}
+	st := newSettingsTester(t, w, now)
+	st.tt.Move(4, 4)
+	st.frame()
+	idle := snapshotRGBA(st.tt.Image())
+	btn, ok := st.tt.Find("Previous face")
+	if !ok {
+		t.Fatal("Previous face button not found")
+	}
+	card := ui.Rect{
+		X: btn.X + btn.W/2 - settingsPreviousHoverW/2,
+		Y: btn.Y - settingsPreviousHoverGap - settingsPreviousHoverCardH,
+		W: settingsPreviousHoverW,
+		H: settingsPreviousHoverCardH,
+	}
+	st.tt.Move(btn.X+btn.W/2, btn.Y+btn.H/2)
+	st.frame()
+	st.tt.Advance(200 * time.Millisecond)
+	settled := snapshotRGBA(st.tt.Image())
+	if prevRegionDiffCount(idle, settled, card) == 0 {
+		t.Fatal("card region unchanged while hovered")
+	}
+	st.tt.Move(4, 4)
+	st.frame()
+	st.tt.Advance(60 * time.Millisecond)
+	mid := snapshotRGBA(st.tt.Image())
+	if d := prevRegionDiffCount(settled, mid, card); d == 0 {
+		t.Error("mid-exit frame identical to the settled hover frame")
+	}
+	if d := prevRegionDiffCount(idle, mid, card); d == 0 {
+		t.Error("mid-exit frame identical to the idle frame")
+	}
+	st.tt.Advance(200 * time.Millisecond)
+	st.frame()
+	after := snapshotRGBA(st.tt.Image())
+	if d := prevRegionDiffCount(idle, after, card); d != 0 {
+		t.Errorf("card region still %d pixels from idle after the exit", d)
+	}
+	above := ui.Rect{X: 0, Y: max(0, btn.Y-settingsPreviousHoverCardH-settingsPreviousHoverGap-10), W: float32(st.width), H: settingsPreviousHoverCardH + settingsPreviousHoverGap + 4}
+	if d := prevRegionDiffCount(idle, after, above); d != 0 {
+		t.Errorf("above band still %d pixels from idle after the exit", d)
+	}
+}
+
+func TestPreviousFaceFooterHoverCardGapBand(t *testing.T) {
+	now := defaultSettingsNow()
+	target := previousTargetPrefs(faceFlip, func(p *prefs) {
+		p.Wallpapers[faceBackgroundFlip] = wallpaperConfig{Mode: wallpaperModeSingle, Spec: builtinBackgroundPrefix + "beach"}
+	})
+	w := &widget{
+		pinned:       defaultPinned,
+		face:         faceClassic,
+		lang:         langEN,
+		pinnedPlaces: defaultPinnedPlaces(),
+		wallpapers:   defaultFaceWallpapers(),
+		now:          func(time.Time) time.Time { return now },
+		previousLook: cloneLookPtr(&target),
+		saveLook:     func(prefs) {},
+	}
+	st := newSettingsTester(t, w, now)
+	st.tt.Move(4, 4)
+	st.frame()
+	idle := snapshotRGBA(st.tt.Image())
+	btn, ok := st.tt.Find("Previous face")
+	if !ok {
+		t.Fatal("Previous face button not found")
+	}
+	st.tt.Move(btn.X+btn.W/2, btn.Y+btn.H/2)
+	st.frame()
+	st.tt.Advance(200 * time.Millisecond)
+	hovered := snapshotRGBA(st.tt.Image())
+	lower := ui.Rect{X: 0, Y: btn.Y - 5, W: float32(st.width), H: 4}
+	if d := prevRegionDiffCount(idle, hovered, lower); d != 0 {
+		t.Errorf("hover card drew %d pixels in the lower half of the gap", d)
+	}
+}
+
+func TestPreviousHoverCardAnimatesDynamicBackground(t *testing.T) {
+	base := defaultSettingsNow()
+	target := previousTargetPrefs(faceFlip, func(p *prefs) {
+		p.Wallpapers[faceBackgroundFlip] = wallpaperConfig{Mode: wallpaperModeSingle, Spec: "live:aurora"}
+	})
+	w := &widget{
+		pinned:       defaultPinned,
+		face:         faceClassic,
+		lang:         langEN,
+		pinnedPlaces: defaultPinnedPlaces(),
+		wallpapers:   defaultFaceWallpapers(),
+		previousLook: cloneLookPtr(&target),
+		saveLook:     func(prefs) {},
+	}
+	st := newSettingsTester(t, w, base)
+	btn, ok := st.tt.Find("Previous face")
+	if !ok {
+		t.Fatal("Previous face button not found")
+	}
+	st.tt.Move(btn.X+btn.W/2, btn.Y+btn.H/2)
+	st.frame()
+	st.tt.Advance(200 * time.Millisecond)
+	first := snapshotRGBA(st.tt.Image())
+	st.tt.Advance(280 * time.Millisecond)
+	second := snapshotRGBA(st.tt.Image())
+	preview := ui.Rect{
+		X: btn.X + btn.W/2 - settingsPreviousHoverW/2 + settingsPreviousHoverPad,
+		Y: btn.Y - settingsPreviousHoverGap - settingsPreviousHoverCardH + settingsPreviousHoverPad + settingsPreviousHoverLabelH + settingsPreviousHoverLabelGap,
+		W: settingsPreviousHoverW - 2*settingsPreviousHoverPad,
+		H: settingsPreviousHoverPreviewH,
+	}
+	if d := prevRegionDiffCount(first, second, preview); d < 200 {
+		t.Errorf("hover card preview changed %d pixels over 280ms, want animated background", d)
 	}
 }
 
