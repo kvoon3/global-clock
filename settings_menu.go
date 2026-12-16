@@ -1,12 +1,18 @@
 package main
 
 import (
+	_ "embed"
 	"fmt"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
+
+//go:embed resources/github.svg
+var githubIconSVG []byte
+
+var githubIcon, _ = ui.ParseSVG(githubIconSVG)
 
 func currentAppVersion() string {
 	if v := mygo.App.Version(); v != "" {
@@ -344,7 +350,15 @@ func (w *widget) settingsUpdatesSection(c *ui.Context, cardW float32) {
 			settingsButton(c, "settings-open-releases", w.lang.tr("btn_releases"), false, func() {
 				go mygo.Shell.OpenExternal(releasesURL)
 			})
+			settingsIconButton(c, "settings-open-github", w.lang.tr("btn_github"), githubIcon, func() {
+				go mygo.Shell.OpenExternal(repoURL)
+			})
 		})
+		if w.openWhatsNew != nil {
+			ui.Row(c).Gap(10).Children(func() {
+				settingsButton(c, "settings-whatsnew", w.lang.tr("whatsnew_title"), false, w.openWhatsNew)
+			})
+		}
 	})
 }
 
@@ -424,4 +438,34 @@ func settingsButton(c *ui.Context, key, label string, primary bool, onClick func
 		centeredUI(c, label, 12, 600, fg)
 	})
 	b.OnClick(onClick)
+}
+
+func settingsIconButton(c *ui.Context, key, label string, icon *ui.SVG, onClick func()) {
+	b := ui.ButtonBase(c.Key(key)).Width(settingsButtonH).Height(settingsButtonH).Radius(10).Label(label)
+	hovered := b.Hovered()
+	pressed := b.Pressed()
+	bg := ui.Transparent
+	fg := iconColor
+	if hovered {
+		fg = iconHoverColor
+		bg = controlHoverBg
+		if pressed {
+			bg = controlPressBg
+		}
+	}
+	anim := ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut}
+	b.Background(b.AnimateColor("bg", bg, anim))
+	fg = b.AnimateColor("fg", fg, anim)
+	b.Border(1, pillBorder)
+	b.OnClick(onClick)
+	if icon == nil {
+		b.Children(func() {
+			centeredUI(c, label, 12, 600, fg)
+		})
+		return
+	}
+	b.Draw(func(p *ui.Painter, r ui.Rect) {
+		s := float32(18)
+		p.Icon(icon, ui.Rect{X: r.X + (r.W-s)/2, Y: r.Y + (r.H-s)/2, W: s, H: s}, fg)
+	})
 }
