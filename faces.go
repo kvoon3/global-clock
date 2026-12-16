@@ -210,6 +210,8 @@ func scriptTimeText(t time.Time, hour12 bool, lang Lang) string {
 }
 
 func drawScriptFace(p *ui.Painter, r ui.Rect, now time.Time, trans faceTransition, dark, hour12 bool, lang Lang, handFamily string, scriptColor string, topInset float32) {
+	kind := scriptInkKind(scriptColor)
+	preset, _ := scriptInkPresetFor(scriptColor)
 	ink := resolveScriptInk(scriptColor, dark)
 	_, _, faceR, _ := faceMetrics(r)
 	cx := r.X + r.W/2
@@ -233,9 +235,18 @@ func drawScriptFace(p *ui.Painter, r ui.Rect, now time.Time, trans faceTransitio
 		if alpha <= 0.001 || s == "" {
 			return
 		}
-		span := spanFor(s, size, ink.Alpha(alpha))
 		offset := scriptInkOffsetRatio(s, handFamily, 600) * size
-		drawCenteredSpan(p, cx-offset, cy+dy, span)
+		switch kind {
+		case scriptInkKindGradient:
+			span := spanFor(s, size, ui.RGB(255, 255, 255))
+			drawGradientScriptSpan(p, cx-offset, cy+dy, span, preset, alpha)
+		case scriptInkKindGlass:
+			span := spanFor(s, size, ui.RGBA(255, 255, 255, alpha))
+			drawCenteredSpan(p, cx-offset, cy+dy, span)
+		default:
+			span := spanFor(s, size, ink.Alpha(alpha))
+			drawCenteredSpan(p, cx-offset, cy+dy, span)
+		}
 	}
 	if trans.Active && trans.TextFrom != "" && trans.TextFrom != text {
 		prog := trans.Progress

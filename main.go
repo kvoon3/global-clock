@@ -635,7 +635,16 @@ func (w *widget) view(c *ui.Context) {
 			}
 		}
 		layer := func(face int, faceAnim faceAnim) ui.Element {
-			return ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Draw(faceDraw(face, faceAnim))
+			outer := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0)
+			if face == faceScript {
+				if fx, ok := scriptGlassEffect(w.scriptColor, dark, float32(wSize)); ok {
+					outer.Children(func() {
+						ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Draw(faceDraw(face, faceAnim)).Effect(fx)
+					})
+					return outer
+				}
+			}
+			return outer.Draw(faceDraw(face, faceAnim))
 		}
 		if faceSwitching && w.switchFrom != w.face {
 			progress := faceSwitch

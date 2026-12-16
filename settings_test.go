@@ -385,7 +385,7 @@ func TestSettingsChineseTabs(t *testing.T) {
 	}, zst.width, zst.height)
 	zst.switchTab("文字颜色")
 	assertSettingsLabelsInside(t, zst.tt, []string{
-		"文字颜色", "黑白", "白色", "黑色", "灰色", "红色", "橙色", "黄色", "绿色", "青色", "蓝色", "紫色", "粉色", "自定义…",
+		"文字颜色", "样式", "纯色", "渐变", "液态玻璃", "黑白", "白色", "黑色", "灰色", "红色", "橙色", "黄色", "绿色", "青色", "蓝色", "紫色", "粉色", "自定义…",
 	}, zst.width, zst.height)
 	zst.click("自定义…")
 	assertSettingsLabelsInside(t, zst.tt, []string{"返回", "完成", "从屏幕吸色", "文字颜色"}, zst.width, zst.height)
@@ -531,6 +531,273 @@ func brightRingPixels(img image.Image, r ui.Rect) int {
 		}
 	}
 	return n
+}
+
+func edgeBrightPixels(img image.Image, r ui.Rect) int {
+	x0 := int(math.Round(float64(r.X)))
+	y0 := int(math.Round(float64(r.Y)))
+	x1 := int(math.Round(float64(r.X+r.W))) - 1
+	y1 := int(math.Round(float64(r.Y+r.H))) - 1
+	n := 0
+	for y := y0; y <= y1; y++ {
+		for x := x0; x <= x1; x++ {
+			if x > x0+2 && x < x1-2 && y > y0+2 && y < y1-2 {
+				continue
+			}
+			c := pixelAt(img, x, y)
+			if c.A > 180 && c.R > 210 && c.G > 210 && c.B > 210 {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func TestSettingsScriptInkStyles(t *testing.T) {
+	now := defaultSettingsNow()
+	var saved []prefs
+	refreshCalls := 0
+	w := &widget{
+		pinned:   defaultPinned,
+		face:     faceScript,
+		lang:     langEN,
+		saveLook: func(p prefs) { saved = append(saved, p) },
+		refresh:  func() { refreshCalls++ },
+	}
+	st := newSettingsTester(t, w, now)
+	st.switchTab("Text color")
+	tt := st.tt
+	assertSettingsLabelsInside(t, tt, []string{
+		"Style", "Solid", "Gradient", "Liquid Glass",
+		"Black / White", "White", "Red", "Custom…",
+	}, st.width, st.height)
+	for _, label := range []string{"Sunset", "Ocean", "Clear", "Frosted", "Prism"} {
+		if _, ok := tt.Find(label); ok {
+			t.Errorf("Solid style shows %q", label)
+		}
+	}
+	clockImg := func() *image.RGBA {
+		t.Helper()
+		mainTT := ui.NewTesterWith(w.view, 160, 160, ui.TesterOptions{Now: now})
+		mainTT.Frame()
+		return mainTT.Image()
+	}
+	solidImg := clockImg()
+	click := func(label string) {
+		t.Helper()
+		st.click(label)
+	}
+	click("Gradient")
+	if w.scriptColor != "gradient:sunset" {
+		t.Errorf("scriptColor = %q after Gradient style, want gradient:sunset", w.scriptColor)
+	}
+	if len(saved) == 0 || saved[len(saved)-1].ScriptColor != "gradient:sunset" {
+		t.Errorf("saved = %+v, want script color gradient:sunset", saved)
+	}
+	if refreshCalls == 0 {
+		t.Error("choosing Gradient style did not refresh the main window")
+	}
+	assertSettingsLabelsInside(t, tt, []string{
+		"Style", "Solid", "Gradient", "Liquid Glass",
+		"Sunset", "Ocean", "Aurora", "Candy", "Gold", "Neon", "Galaxy", "Mint",
+		"A shimmering blend across the clock text.",
+	}, st.width, st.height)
+	for _, label := range []string{"Black / White", "Custom…", "Clear", "Frosted", "Prism"} {
+		if _, ok := tt.Find(label); ok {
+			t.Errorf("Gradient style shows %q", label)
+		}
+	}
+	cardMinX := float32(settingsPad + settingsSidebarW + settingsBodyGap + 14)
+	cardMaxX := float32(settingsWindowW - settingsPad - 14)
+	rowCounts := map[int]int{}
+	for _, p := range scriptInkPresetsFor(scriptInkKindGradient) {
+		label := langEN.tr(p.LabelKey)
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("gradient tile %q not found", label)
+		}
+		if r.X < cardMinX-1 || r.X+r.W > cardMaxX+1 {
+			t.Errorf("gradient tile %q spans x %.1f..%.1f outside card content %.0f..%.0f", label, r.X, r.X+r.W, cardMinX, cardMaxX)
+		}
+		rowCounts[int(math.Round(float64(r.Y)))]++
+	}
+	if len(rowCounts) != 2 {
+		t.Errorf("gradient tile rows = %v, want 2 rows", rowCounts)
+	}
+	for y, n := range rowCounts {
+		if n != 4 {
+			t.Errorf("gradient row at y=%d has %d tiles, want 4", y, n)
+		}
+	}
+	oceanR, ok := tt.Find("Ocean")
+	if !ok {
+		t.Fatal("Ocean tile not found")
+	}
+	sunsetR, _ := tt.Find("Sunset")
+	if n := edgeBrightPixels(tt.Image(), sunsetR); n < 30 {
+		t.Errorf("selected Sunset tile edge bright pixels = %d, want selection ring", n)
+	}
+	if n := edgeBrightPixels(tt.Image(), oceanR); n != 0 {
+		t.Errorf("unselected Ocean tile has %d bright edge pixels, want none", n)
+	}
+	click("Ocean")
+	if w.scriptColor != "gradient:ocean" {
+		t.Errorf("scriptColor = %q after Ocean, want gradient:ocean", w.scriptColor)
+	}
+	if saved[len(saved)-1].ScriptColor != "gradient:ocean" {
+		t.Errorf("saved script color = %q after Ocean, want gradient:ocean", saved[len(saved)-1].ScriptColor)
+	}
+	gradientImg := clockImg()
+	if bytes.Equal(solidImg.Pix, gradientImg.Pix) {
+		t.Error("clock rendering did not change after selecting a gradient")
+	}
+	oceanR, _ = tt.Find("Ocean")
+	sunsetR, _ = tt.Find("Sunset")
+	if edgeBrightPixels(tt.Image(), oceanR) == 0 || edgeBrightPixels(tt.Image(), sunsetR) != 0 {
+		t.Error("gradient tile selection ring did not move from Sunset to Ocean")
+	}
+	click("Liquid Glass")
+	if w.scriptColor != "glass:clear" {
+		t.Errorf("scriptColor = %q after Liquid Glass style, want glass:clear", w.scriptColor)
+	}
+	if saved[len(saved)-1].ScriptColor != "glass:clear" {
+		t.Errorf("saved script color = %q after Liquid Glass, want glass:clear", saved[len(saved)-1].ScriptColor)
+	}
+	assertSettingsLabelsInside(t, tt, []string{
+		"Style", "Solid", "Gradient", "Liquid Glass",
+		"Clear", "Frosted", "Prism", "Refracts the background through the letters.",
+	}, st.width, st.height)
+	for _, label := range []string{"Sunset", "Ocean", "Black / White", "Custom…"} {
+		if _, ok := tt.Find(label); ok {
+			t.Errorf("Liquid Glass style shows %q", label)
+		}
+	}
+	var glassRowY float32
+	firstGlass := true
+	for _, p := range scriptInkPresetsFor(scriptInkKindGlass) {
+		label := langEN.tr(p.LabelKey)
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("glass tile %q not found", label)
+		}
+		if r.X < cardMinX-1 || r.X+r.W > cardMaxX+1 {
+			t.Errorf("glass tile %q spans x %.1f..%.1f outside card content %.0f..%.0f", label, r.X, r.X+r.W, cardMinX, cardMaxX)
+		}
+		if firstGlass {
+			glassRowY, firstGlass = r.Y, false
+		} else if math.Abs(float64(r.Y-glassRowY)) > 1 {
+			t.Errorf("glass tile %q at y %.1f, want single row at %.1f", label, r.Y, glassRowY)
+		}
+	}
+	clearR, _ := tt.Find("Clear")
+	prismR, _ := tt.Find("Prism")
+	if edgeBrightPixels(tt.Image(), clearR) == 0 || edgeBrightPixels(tt.Image(), prismR) != 0 {
+		t.Error("glass style selection ring not on Clear")
+	}
+	click("Prism")
+	if w.scriptColor != "glass:prism" {
+		t.Errorf("scriptColor = %q after Prism, want glass:prism", w.scriptColor)
+	}
+	if saved[len(saved)-1].ScriptColor != "glass:prism" {
+		t.Errorf("saved script color = %q after Prism, want glass:prism", saved[len(saved)-1].ScriptColor)
+	}
+	glassImg := clockImg()
+	if bytes.Equal(gradientImg.Pix, glassImg.Pix) || bytes.Equal(solidImg.Pix, glassImg.Pix) {
+		t.Error("clock rendering did not change for liquid glass")
+	}
+	st.switchTab("Background")
+	if _, ok := tt.Find("Prism"); ok {
+		t.Error("Background tab shows glass tile")
+	}
+	st.switchTab("Text color")
+	assertSettingsLabelsInside(t, tt, []string{"Clear", "Frosted", "Prism", "Refracts the background through the letters."}, st.width, st.height)
+	prismR, ok = tt.Find("Prism")
+	if !ok || edgeBrightPixels(tt.Image(), prismR) == 0 {
+		t.Error("glass selection not preserved after switching tabs")
+	}
+	click("Solid")
+	if w.scriptColor != "" {
+		t.Errorf("scriptColor = %q after Solid style, want empty auto", w.scriptColor)
+	}
+	if saved[len(saved)-1].ScriptColor != "" {
+		t.Errorf("saved script color = %q after Solid style, want empty", saved[len(saved)-1].ScriptColor)
+	}
+	if _, ok := tt.Find("Red"); !ok {
+		t.Error("Solid style does not show color dots")
+	}
+	if _, ok := tt.Find("Prism"); ok {
+		t.Error("Solid style still shows glass tiles")
+	}
+	click("Custom…")
+	if !w.pickerOpen {
+		t.Fatal("Custom… did not open the color picker after style changes")
+	}
+	tt.Frame()
+	if err := tt.Click("Done"); err != nil {
+		t.Fatalf("clicking Done: %v", err)
+	}
+	st.syncSize()
+	tt.Frame()
+	if w.pickerOpen {
+		t.Error("Done did not close the color picker")
+	}
+	if _, ok := tt.Find("Black / White"); !ok {
+		t.Error("Solid palette missing after closing the picker")
+	}
+}
+
+func TestSettingsScriptInkStylesChinese(t *testing.T) {
+	now := defaultSettingsNow()
+	var saved []prefs
+	w := &widget{
+		pinned:   defaultPinned,
+		face:     faceScript,
+		lang:     langZH,
+		saveLook: func(p prefs) { saved = append(saved, p) },
+	}
+	st := newSettingsTester(t, w, now)
+	st.switchTab("文字颜色")
+	assertSettingsLabelsInside(t, st.tt, []string{
+		"文字颜色", "样式", "纯色", "渐变", "液态玻璃",
+		"黑白", "白色", "黑色", "红色", "自定义…",
+	}, st.width, st.height)
+	st.click("渐变")
+	if w.scriptColor != "gradient:sunset" {
+		t.Errorf("scriptColor = %q after Chinese 渐变, want gradient:sunset", w.scriptColor)
+	}
+	if len(saved) == 0 || saved[len(saved)-1].ScriptColor != "gradient:sunset" {
+		t.Errorf("saved = %+v, want gradient:sunset", saved)
+	}
+	assertSettingsLabelsInside(t, st.tt, []string{
+		"样式", "纯色", "渐变", "液态玻璃",
+		"日落", "海洋", "极光", "糖果", "流金", "霓虹", "星河", "薄荷",
+		"为时钟文字铺上流动的色彩。",
+	}, st.width, st.height)
+	st.click("海洋")
+	if w.scriptColor != "gradient:ocean" {
+		t.Errorf("scriptColor = %q after Chinese 海洋, want gradient:ocean", w.scriptColor)
+	}
+	st.click("液态玻璃")
+	if w.scriptColor != "glass:clear" {
+		t.Errorf("scriptColor = %q after Chinese 液态玻璃, want glass:clear", w.scriptColor)
+	}
+	assertSettingsLabelsInside(t, st.tt, []string{
+		"清透", "磨砂", "虹彩", "让背景透过文字折射出玻璃质感。",
+	}, st.width, st.height)
+	st.click("磨砂")
+	if w.scriptColor != "glass:frosted" {
+		t.Errorf("scriptColor = %q after Chinese 磨砂, want glass:frosted", w.scriptColor)
+	}
+	if saved[len(saved)-1].ScriptColor != "glass:frosted" {
+		t.Errorf("saved script color = %q after Chinese 磨砂, want glass:frosted", saved[len(saved)-1].ScriptColor)
+	}
+	st.click("纯色")
+	if w.scriptColor != "" {
+		t.Errorf("scriptColor = %q after Chinese 纯色, want empty auto", w.scriptColor)
+	}
+	if _, ok := st.tt.Find("红色"); !ok {
+		t.Error("Chinese Solid style missing color dots")
+	}
 }
 
 func TestSettingsScriptColorPalette(t *testing.T) {
@@ -1432,7 +1699,17 @@ func TestSettingsRenderAllTabsAtFixedHeight(t *testing.T) {
 		{"general", nil, append(classicSidebar, "Appearance", "Theme", "System", "Language", "简体中文")},
 		{"clock", func(w *widget) { w.settingsTab = settingsTabClock }, append(classicSidebar, "Time format", "24-hour", "12-hour", "Always on top", "Start with Windows")},
 		{"handwriting", func(w *widget) { w.face = faceHandwritten; w.settingsTab = settingsTabHandwriting }, append(handSidebar, "Used by the handwritten faces.", "System script", "Caveat", "Pacifico")},
-		{"text-color", func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabTextColor }, append(scriptSidebar, "Black / White", "White", "Custom…")},
+		{"text-color", func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabTextColor }, append(scriptSidebar, "Style", "Solid", "Gradient", "Liquid Glass", "Black / White", "White", "Custom…")},
+		{"text-color-gradient", func(w *widget) {
+			w.face = faceScript
+			w.settingsTab = settingsTabTextColor
+			w.scriptColor = "gradient:sunset"
+		}, append(scriptSidebar, "Style", "Solid", "Gradient", "Liquid Glass", "Sunset", "Ocean", "Aurora", "Candy", "Gold", "Neon", "Galaxy", "Mint", "A shimmering blend across the clock text.")},
+		{"text-color-glass", func(w *widget) {
+			w.face = faceScript
+			w.settingsTab = settingsTabTextColor
+			w.scriptColor = "glass:prism"
+		}, append(scriptSidebar, "Style", "Solid", "Gradient", "Liquid Glass", "Clear", "Frosted", "Prism", "Refracts the background through the letters.")},
 		{"background", func(w *widget) { w.settingsTab = settingsTabBackground }, append(classicSidebar, "No image", "Choose Image…", "Mountain dusk", "Emerald lake")},
 		{"background-script", func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabBackground }, append(scriptSidebar, "No image", "Choose Image…", "Mountain dusk", "Emerald lake")},
 		{"text-color-picker", func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabTextColor; w.pickerOpen = true }, append(scriptSidebar, "Back", "Done", "Pick from Screen", "Saturation and brightness", "Hue", "Opacity")},

@@ -84,14 +84,16 @@ func formatScriptColor(c ui.Color) string {
 }
 
 func normalizeScriptColor(s string) string {
-	c, ok := parseScriptColor(s)
-	if !ok {
-		return ""
+	if c, ok := parseScriptColor(s); ok {
+		return formatScriptColor(c)
 	}
-	return formatScriptColor(c)
+	return normalizeScriptInkSpec(s)
 }
 
 func scriptColorOptionKey(spec string) string {
+	if scriptInkKind(spec) != scriptInkKindSolid {
+		return ""
+	}
 	canon := normalizeScriptColor(spec)
 	if canon == "" {
 		return "auto"
