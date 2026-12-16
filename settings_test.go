@@ -391,8 +391,9 @@ func TestSettingsChineseTabs(t *testing.T) {
 		checkUpdate:     func() {},
 	}
 	st := newSettingsTester(t, w, now)
+	d := st.s.w
 	assertSettingsLabelsInside(t, st.tt, []string{
-		"设置", "通用", "时钟", "表盘", "背景图片", "关于", "最小化", "全屏", "关闭",
+		"设置", "通用", "时钟", "表盘", "关于", "最小化", "全屏", "关闭",
 		"外观", "主题", "跟随系统", "浅色", "深色",
 		"语言", "跟随系统语言", "English", "简体中文",
 	}, st.width, st.height)
@@ -405,8 +406,12 @@ func TestSettingsChineseTabs(t *testing.T) {
 		t.Errorf("关于 tab center y = %.1f, want bottom row center %.1f", aboutCenter, want)
 	}
 	st.click("深色")
+	if d.theme != "dark" || w.theme != "" {
+		t.Errorf("theme draft=%q desktop=%q, want dark draft only", d.theme, w.theme)
+	}
+	st.click("保存")
 	if w.theme != "dark" {
-		t.Errorf("theme = %q, want dark after Chinese 深色", w.theme)
+		t.Errorf("theme = %q, want dark after Chinese 深色 Save", w.theme)
 	}
 	st.switchTab("时钟")
 	assertSettingsLabelsInside(t, st.tt, []string{
@@ -424,13 +429,20 @@ func TestSettingsChineseTabs(t *testing.T) {
 	bringFaceLabelIntoView(st, "Caveat")
 	st.click("Caveat")
 	st.settle()
-	if w.handFont != "caveat" {
-		t.Errorf("handFont = %q, want caveat after Chinese Caveat", w.handFont)
+	if d.handFont != "caveat" || w.handFont != "" {
+		t.Errorf("handFont draft=%q desktop=%q, want caveat draft only", d.handFont, w.handFont)
 	}
-	st.switchTab("背景图片")
-	assertSettingsLabelsInside(t, st.tt, []string{
-		"背景图片", "未设置", "无背景图", "选择图片…", "雪山云海", "海滩日落", "孤灯",
-	}, st.width, st.height)
+	scrollSettingsToTop(st, "Caveat")
+	if _, ok := st.tt.Find("背景图片"); ok {
+		t.Error("handwritten Face tab shows background settings heading")
+	}
+	if _, ok := st.tt.Find("选择图片…"); ok {
+		t.Error("handwritten Face tab shows background choose button")
+	}
+	st.click("保存")
+	if w.handFont != "caveat" {
+		t.Errorf("handFont = %q after Chinese Caveat Save, want caveat", w.handFont)
+	}
 	st.switchTab("关于")
 	assertSettingsLabelsInside(t, st.tt, []string{
 		"更新", "版本 " + currentAppVersion(), "有可用更新：v0.3.0",
@@ -438,8 +450,9 @@ func TestSettingsChineseTabs(t *testing.T) {
 	}, st.width, st.height)
 	zw := &widget{pinned: defaultPinned, face: faceScript, lang: langZH}
 	zst := newSettingsTester(t, zw, now)
+	zd := zst.s.w
 	assertSettingsLabelsInside(t, zst.tt, []string{
-		"设置", "通用", "时钟", "表盘", "背景图片", "关于",
+		"设置", "通用", "时钟", "表盘", "关于",
 	}, zst.width, zst.height)
 	zst.switchTab("表盘")
 	for _, label := range []string{
@@ -456,6 +469,7 @@ func TestSettingsChineseTabs(t *testing.T) {
 			t.Errorf("Chinese picker view shows palette label %q", label)
 		}
 	}
+	_ = zd
 }
 
 func TestSettingsHandwritingTabFaces(t *testing.T) {
@@ -2102,7 +2116,7 @@ func TestSettingsFixedHeight(t *testing.T) {
 func TestSettingsRenderAllTabsAtFixedHeight(t *testing.T) {
 	now := defaultSettingsNow()
 	fixed := func(time.Time) time.Time { return now }
-	sidebar := []string{"General", "Clock", "Face", "Background", "About"}
+	sidebar := []string{"General", "Clock", "Face", "About"}
 	faceTop := []string{"Preview", "Face style", "Classic face", "Handwritten face", "Flip clock", "Handwritten text"}
 	cases := []struct {
 		name   string
@@ -2125,8 +2139,6 @@ func TestSettingsRenderAllTabsAtFixedHeight(t *testing.T) {
 			w.settingsTab = settingsTabFace
 			w.scriptColor = "glass:prism"
 		}, append(sidebar, faceTop...)},
-		{"background", func(w *widget) { w.settingsTab = settingsTabFace }, append(sidebar, "No image", "No background", "Choose Image…", "Mountain dusk", "Emerald lake")},
-		{"background-script", func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabFace }, append(sidebar, "No image", "No background", "Choose Image…", "Mountain dusk", "Emerald lake")},
 		{"face-picker", func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabFace; w.pickerOpen = true }, append(sidebar, "Back", "Done", "Pick from Screen", "Saturation and brightness", "Hue", "Opacity")},
 		{"about", func(w *widget) { w.settingsTab = settingsTabAbout }, append(sidebar, "Updates", "Check for Updates", "Open Releases")},
 	}
@@ -2141,6 +2153,10 @@ func TestSettingsRenderAllTabsAtFixedHeight(t *testing.T) {
 				t.Fatalf("height = %d, want fixed %d", height, settingsWindowH)
 			}
 			st := newSettingsTesterAt(t, w, settingsWindowW, height, now)
+			if tc.name == "face-picker" {
+				st.s.w.pickerOpen = true
+				st.tt.Frame()
+			}
 			assertSettingsLabelsInside(t, st.tt, tc.labels, settingsWindowW, st.height)
 		})
 	}

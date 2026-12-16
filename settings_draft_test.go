@@ -131,7 +131,6 @@ func TestSettingsPreviousTargetsAndRestore(t *testing.T) {
 	if w.theme != "dark" {
 		t.Errorf("desktop theme = %q after restoring draft, want unchanged dark", w.theme)
 	}
-	// clean now: previous target is the remembered previous look (no theme)
 	target, ok = st.s.previousTarget()
 	if !ok || target.Theme != "" {
 		t.Fatalf("clean target after baseline restore = %+v ok=%v, want remembered previous without theme", target, ok)
