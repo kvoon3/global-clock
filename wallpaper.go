@@ -45,6 +45,12 @@ func normalizeWallpaperSpec(spec string) string {
 		}
 		return ""
 	}
+	if strings.HasPrefix(spec, onlineGalleryPrefix) {
+		if id, ok := onlinePhotoID(spec); ok {
+			return onlineGalleryPrefix + id
+		}
+		return ""
+	}
 	if strings.HasPrefix(spec, liveWallpaperPrefix) || strings.HasPrefix(spec, "set:") {
 		return normalizeLiveWallpaperSpec(spec)
 	}

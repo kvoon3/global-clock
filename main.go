@@ -92,6 +92,7 @@ type widget struct {
 	wallpaperEpoch     time.Time
 	backgroundPicker   func(title string, parent *mygo.Window) (string, error)
 	backgroundParent   func() *mygo.Window
+	gallery            *onlineGallery
 }
 
 var toolbarColorAnim = ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut}
@@ -1243,6 +1244,7 @@ func main() {
 			}
 			return paths[0], nil
 		}
+		w.gallery = defaultOnlineGallery()
 		if screenColorSupported {
 			w.sampleColor = sampleScreenColor
 			w.makeEyedropPreview = func() eyedropPreview {

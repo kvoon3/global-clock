@@ -11,7 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func readBackground(spec string) (*ui.Bitmap, error) {
+func readBackgroundFrom(cacheDir, spec string) (*ui.Bitmap, error) {
 	spec = strings.TrimSpace(spec)
 	if strings.HasPrefix(spec, builtinBackgroundPrefix) {
 		b, ok := builtinBackgroundFromSpec(spec)
@@ -19,6 +19,9 @@ func readBackground(spec string) (*ui.Bitmap, error) {
 			return nil, fmt.Errorf("unknown builtin background %q", spec)
 		}
 		return b.Bitmap, nil
+	}
+	if strings.HasPrefix(spec, onlineGalleryPrefix) {
+		return readOnlineBackground(cacheDir, spec)
 	}
 	if isDynamicWallpaperSpec(spec) {
 		return nil, errors.New("dynamic wallpaper has no static bitmap")
@@ -28,6 +31,18 @@ func readBackground(spec string) (*ui.Bitmap, error) {
 		return nil, err
 	}
 	return ui.DecodeBitmapScaled(data, 1600)
+}
+
+func readBackground(spec string) (*ui.Bitmap, error) {
+	return readBackgroundFrom("", spec)
+}
+
+func (w *widget) readBackground(spec string) (*ui.Bitmap, error) {
+	dir := ""
+	if w.gallery != nil {
+		dir = w.gallery.cacheDir
+	}
+	return readBackgroundFrom(dir, spec)
 }
 
 func isStaticWallpaperSpec(spec string) bool {
@@ -57,7 +72,7 @@ func (w *widget) loadBackground(spec string) bool {
 		w.backgroundErr = false
 		return true
 	}
-	b, err := readBackground(spec)
+	b, err := w.readBackground(spec)
 	if err != nil {
 		w.background = nil
 		w.backgroundSpec = spec
@@ -85,7 +100,7 @@ func (w *widget) loadWallpaperConfig(cfg wallpaperConfig) bool {
 			w.backgroundSpec = cfg.Spec
 			return true
 		}
-		b, err := readBackground(cfg.Spec)
+		b, err := w.readBackground(cfg.Spec)
 		if err != nil {
 			w.background = nil
 			w.backgroundSpec = cfg.Spec
@@ -115,7 +130,7 @@ func (w *widget) setWallpaperSpec(spec string) bool {
 		w.notifyChanged()
 		return true
 	}
-	b, err := readBackground(spec)
+	b, err := w.readBackground(spec)
 	if err != nil {
 		w.backgroundErr = true
 		w.notifyChanged()
@@ -193,7 +208,7 @@ func (w *widget) setRotationMode(on bool) {
 	} else {
 		w.wallpaper = cfg
 		if cfg.Spec != "" && !isDynamicWallpaperSpec(cfg.Spec) {
-			b, err := readBackground(cfg.Spec)
+			b, err := w.readBackground(cfg.Spec)
 			if err != nil {
 				w.background = nil
 				w.backgroundSpec = cfg.Spec
@@ -239,7 +254,7 @@ func (w *widget) toggleRotationItem(spec string) bool {
 		w.background = nil
 		w.backgroundSpec = ""
 		if cfg.Spec != "" && !isDynamicWallpaperSpec(cfg.Spec) {
-			if b, err := readBackground(cfg.Spec); err == nil {
+			if b, err := w.readBackground(cfg.Spec); err == nil {
 				w.background = b
 				w.backgroundSpec = cfg.Spec
 			}
@@ -256,7 +271,7 @@ func (w *widget) addRotationWallpaper(path string) bool {
 		return false
 	}
 	if isStaticWallpaperSpec(path) {
-		if _, err := readBackground(path); err != nil {
+		if _, err := w.readBackground(path); err != nil {
 			w.backgroundErr = true
 			w.notifyChanged()
 			return false
@@ -306,7 +321,7 @@ func (w *widget) bitmapForWallpaper(spec string) *ui.Bitmap {
 			return b
 		}
 	}
-	b, err := readBackground(spec)
+	b, err := w.readBackground(spec)
 	if err != nil {
 		return nil
 	}

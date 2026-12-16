@@ -269,7 +269,7 @@ func TestBackgroundStartupLoad(t *testing.T) {
 	}
 }
 
-func TestBackgroundChooseAndRemoveFlow(t *testing.T) {
+func TestBackgroundChooseAndNoBackgroundTileFlow(t *testing.T) {
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	dir := t.TempDir()
 	imgPath := writeTestPNG(t, dir, "sky.png", color.RGBA{R: 0, G: 200, B: 0, A: 255})
@@ -327,28 +327,31 @@ func TestBackgroundChooseAndRemoveFlow(t *testing.T) {
 		t.Errorf("background pixel after choose = %v, want green", c)
 	}
 	st.frame()
-	assertSettingsLabelsInside(t, st.tt, []string{"Background", "sky.png", "Choose Image…", "Remove"}, st.width, st.height)
+	assertSettingsLabelsInside(t, st.tt, []string{"Background", "sky.png", "Choose Image…", "No background"}, st.width, st.height)
 	if _, ok := st.tt.Find("No image"); ok {
 		t.Error("panel still shows No image after choosing an image")
 	}
-	if err := st.tt.Click("Remove"); err != nil {
-		t.Fatalf("clicking Remove: %v", err)
+	if _, ok := st.tt.Find("Remove"); ok {
+		t.Error("panel shows Remove button after choosing an image")
+	}
+	if err := st.tt.Click("No background"); err != nil {
+		t.Fatalf("clicking No background: %v", err)
 	}
 	st.tt.Frame()
 	if w.wallpaper.Spec != "" || w.background != nil || w.backgroundErr {
-		t.Errorf("after Remove: path=%q background=%v err=%v, want cleared", w.wallpaper.Spec, w.background, w.backgroundErr)
+		t.Errorf("after No background: path=%q background=%v err=%v, want cleared", w.wallpaper.Spec, w.background, w.backgroundErr)
 	}
 	if len(saved) != 2 || saved[1].Wallpaper.Spec != "" {
-		t.Errorf("saved after Remove = %+v, want record with empty background", saved)
+		t.Errorf("saved after No background = %+v, want record with empty background", saved)
 	}
 	if c := pixelAt(renderWidgetImage(w, testSize, now), 160, 10); c.A != 0 {
-		t.Errorf("background pixel after Remove = %v, want transparent", c)
+		t.Errorf("background pixel after No background = %v, want transparent", c)
 	}
 	st.frame()
-	assertSettingsLabelsInside(t, st.tt, []string{"Background", "No image", "Choose Image…"}, st.width, st.height)
+	assertSettingsLabelsInside(t, st.tt, []string{"Background", "No image", "No background", "Choose Image…"}, st.width, st.height)
 	for _, label := range []string{"Remove", "sky.png"} {
 		if _, ok := st.tt.Find(label); ok {
-			t.Errorf("panel shows %q after Remove", label)
+			t.Errorf("panel shows %q after clearing the background", label)
 		}
 	}
 }
@@ -607,6 +610,9 @@ func TestBackgroundErrorFitsSettingsPanel(t *testing.T) {
 	st := newSettingsTester(t, w, now)
 	st.switchTab("Background")
 	assertSettingsLabelsInside(t, st.tt, []string{
-		"Background", "green.png", "Couldn't load that image.", "Choose Image…", "Remove",
+		"Background", "green.png", "Couldn't load that image.", "No background", "Choose Image…",
 	}, st.width, st.height)
+	if _, ok := st.tt.Find("Remove"); ok {
+		t.Error("panel shows Remove button")
+	}
 }

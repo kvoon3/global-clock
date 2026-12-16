@@ -197,7 +197,7 @@ func TestSettingsGeneralTab(t *testing.T) {
 	}, st.width, st.height)
 	for _, label := range []string{
 		"Time format", "24-hour", "Always on top", "Start with Windows",
-		"Remove", "Handwriting", "Text color", "No image", "Choose Image…", "Updates", "Check for Updates",
+		"No background", "Handwriting", "Text color", "No image", "Choose Image…", "Updates", "Check for Updates",
 	} {
 		if _, ok := tt.Find(label); ok {
 			t.Errorf("General tab shows %q, want that only on other tabs", label)
@@ -371,7 +371,7 @@ func TestSettingsChineseTabs(t *testing.T) {
 	}
 	st.switchTab("背景图片")
 	assertSettingsLabelsInside(t, st.tt, []string{
-		"背景图片", "未设置", "选择图片…", "雪山云海", "海滩日落", "孤灯",
+		"背景图片", "未设置", "无背景图", "选择图片…", "雪山云海", "海滩日落", "孤灯",
 	}, st.width, st.height)
 	st.switchTab("关于")
 	assertSettingsLabelsInside(t, st.tt, []string{
@@ -420,7 +420,7 @@ func TestSettingsHandwritingTabFaces(t *testing.T) {
 				"Handwriting", "Used by the handwritten faces.", "System script",
 				"Caveat", "Shadows Into Light", "Indie Flower", "Sacramento", "Dancing Script", "Pacifico",
 			}, st.width, st.height)
-			for _, label := range []string{"No image", "Choose Image…", "Remove", "Black / White", "Custom…"} {
+			for _, label := range []string{"No image", "Choose Image…", "No background", "Black / White", "Custom…"} {
 				if _, ok := st.tt.Find(label); ok {
 					t.Errorf("%s Handwriting tab shows %q", tc.name, label)
 				}
@@ -440,9 +440,9 @@ func TestSettingsHandwritingTabFaces(t *testing.T) {
 				t.Errorf("saved font = %q after System script, want empty", saved[len(saved)-1].Font)
 			}
 			st.switchTab("Background")
-			assertSettingsLabelsInside(t, st.tt, []string{"Background", "No image", "Choose Image…"}, st.width, st.height)
+			assertSettingsLabelsInside(t, st.tt, []string{"Background", "No image", "No background", "Choose Image…"}, st.width, st.height)
 			if _, ok := st.tt.Find("Remove"); ok {
-				t.Errorf("%s Background tab shows Remove without a background", tc.name)
+				t.Errorf("%s Background tab shows Remove", tc.name)
 			}
 			st.switchTab("General")
 			st.click("Dark")
@@ -465,20 +465,20 @@ func TestSettingsTabsHideHandwritingOnOtherFaces(t *testing.T) {
 		}
 		assertSettingsLabelsInside(t, st.tt, []string{"General", "Clock", "Background", "About"}, st.width, st.height)
 		st.switchTab("Clock")
-		for _, label := range []string{"Handwriting", "Caveat", "Text color", "No image"} {
+		for _, label := range []string{"Handwriting", "Caveat", "Text color", "No image", "No background"} {
 			if _, ok := st.tt.Find(label); ok {
 				t.Errorf("face %d Clock tab shows %q", face, label)
 			}
 		}
 		assertSettingsLabelsInside(t, st.tt, []string{"Time format", "24-hour", "12-hour"}, st.width, st.height)
 		st.switchTab("Background")
-		for _, label := range []string{"Background", "No image", "Choose Image…"} {
+		for _, label := range []string{"Background", "No image", "No background", "Choose Image…"} {
 			if _, ok := st.tt.Find(label); !ok {
 				t.Errorf("face %d Background tab missing %q", face, label)
 			}
 		}
 		if _, ok := st.tt.Find("Remove"); ok {
-			t.Errorf("face %d Background tab shows Remove without a background", face)
+			t.Errorf("face %d Background tab shows Remove", face)
 		}
 	}
 }
@@ -495,7 +495,7 @@ func TestSettingsAboutTab(t *testing.T) {
 		"Checks automatically after launch and once a day.",
 		"Check for Updates", "Open Releases",
 	}, st.width, st.height)
-	for _, label := range []string{"Appearance", "No image", "Handwriting", "Time format"} {
+	for _, label := range []string{"Appearance", "No image", "No background", "Handwriting", "Time format"} {
 		if _, ok := st.tt.Find(label); ok {
 			t.Errorf("About tab shows %q, want that only on other tabs", label)
 		}
@@ -819,7 +819,7 @@ func TestSettingsScriptColorPalette(t *testing.T) {
 		"Text color", "Black / White", "White", "Black", "Gray", "Red", "Orange", "Yellow",
 		"Green", "Teal", "Blue", "Purple", "Pink", "Custom…",
 	}, st.width, st.height)
-	for _, label := range []string{"System script", "Caveat", "No image", "Choose Image…", "Remove"} {
+	for _, label := range []string{"System script", "Caveat", "No image", "No background", "Choose Image…"} {
 		if _, ok := tt.Find(label); ok {
 			t.Errorf("Text color tab shows %q, want that only on other tabs", label)
 		}
@@ -895,7 +895,7 @@ func TestSettingsScriptColorPalette(t *testing.T) {
 		"Back", "Text color", "Done", "Pick from Screen",
 		"Saturation and brightness", "Hue", "Opacity", "Hex", "Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Purple", "Pink", "Gray", "Black",
 	}, st.width, st.height)
-	for _, label := range []string{"Black / White", "Custom…", "No image", "Choose Image…"} {
+	for _, label := range []string{"Black / White", "Custom…", "No image", "No background", "Choose Image…"} {
 		if _, ok := tt.Find(label); ok {
 			t.Errorf("picker view still shows palette label %q", label)
 		}
@@ -1476,7 +1476,7 @@ func TestSettingsTabTransition(t *testing.T) {
 		t.Error("tab switch did not change rendered page")
 	}
 	assertSettingsLabelsInside(t, st.tt, []string{"Handwriting", "Used by the handwritten faces.", "System script", "Caveat"}, st.width, st.height)
-	for _, label := range []string{"Appearance", "Choose Image…", "No image"} {
+	for _, label := range []string{"Appearance", "Choose Image…", "No image", "No background"} {
 		if _, ok := st.tt.Find(label); ok {
 			t.Errorf("Handwriting page still shows %q after switching tabs", label)
 		}
@@ -1486,42 +1486,44 @@ func TestSettingsTabTransition(t *testing.T) {
 func TestSettingsBackgroundPresetGrid(t *testing.T) {
 	now := defaultSettingsNow()
 	presetLabels := []string{"Mountain dusk", "Beach sunset", "Forest light", "Misty ridge", "Starry peak", "Emerald lake", "Brutal geometry", "Concrete stairs", "Dune ripples", "Fog forest", "Dusk cliff", "Lone streetlight"}
+	tileLabels := append([]string{"No background"}, presetLabels...)
 	innerW := float32(settingsContentW - 28)
 	tileW := (innerW - 16) / 3
 	for _, face := range []int{faceClassic, faceScript} {
 		w := &widget{pinned: defaultPinned, face: face, lang: langEN}
 		st := newSettingsTester(t, w, now)
 		st.switchTab("Background")
-		labels := append([]string{"Background", "No image", "Choose Image…"}, presetLabels...)
+		labels := append([]string{"Background", "No image", "Choose Image…"}, tileLabels...)
 		assertSettingsLabelsInside(t, st.tt, labels, st.width, st.height)
-		var rects [12]ui.Rect
-		for i, label := range presetLabels {
+		rects := make([]ui.Rect, len(tileLabels))
+		for i, label := range tileLabels {
 			r, ok := st.tt.Find(label)
 			if !ok {
-				t.Fatalf("face %d missing preset label %q", face, label)
+				t.Fatalf("face %d missing tile label %q", face, label)
 			}
 			rects[i] = r
 			if math.Abs(float64(r.W-tileW)) > 0.5 || math.Abs(float64(r.H-64)) > 0.5 {
-				t.Errorf("face %d preset %q size = %.1fx%.1f, want %.1fx64", face, label, r.W, r.H, tileW)
+				t.Errorf("face %d tile %q size = %.1fx%.1f, want %.1fx64", face, label, r.W, r.H, tileW)
 			}
 		}
-		for row := 0; row < 4; row++ {
-			for col := 0; col < 3; col++ {
-				r := rects[row*3+col]
-				if col == 0 {
-					continue
+		if len(rects) != 13 {
+			t.Fatalf("face %d tile count = %d, want 13", face, len(rects))
+		}
+		for i := range rects {
+			row, col := i/3, i%3
+			if col > 0 {
+				prev := rects[i-1]
+				if math.Abs(float64(rects[i].Y-prev.Y)) > 0.5 {
+					t.Errorf("face %d row %d col %d y = %.1f, want %.1f", face, row, col, rects[i].Y, prev.Y)
 				}
-				prev := rects[row*3+col-1]
-				if math.Abs(float64(r.Y-prev.Y)) > 0.5 {
-					t.Errorf("face %d row %d col %d y = %.1f, want %.1f", face, row, col, r.Y, prev.Y)
-				}
-				if gap := r.X - (prev.X + prev.W); math.Abs(float64(gap-8)) > 0.5 {
+				if gap := rects[i].X - (prev.X + prev.W); math.Abs(float64(gap-8)) > 0.5 {
 					t.Errorf("face %d row %d gap after col %d = %.1f, want 8", face, row, col-1, gap)
 				}
+			} else if row > 0 {
+				if gap := rects[i].Y - (rects[i-3].Y + rects[i-3].H); math.Abs(float64(gap-8)) > 0.5 {
+					t.Errorf("face %d row gap = %.1f, want 8", face, gap)
+				}
 			}
-		}
-		if gap := rects[3].Y - (rects[0].Y + rects[0].H); math.Abs(float64(gap-8)) > 0.5 {
-			t.Errorf("face %d row gap = %.1f, want 8", face, gap)
 		}
 	}
 }
@@ -1547,9 +1549,21 @@ func TestSettingsBackgroundPresetSelection(t *testing.T) {
 	if got := countSettingsText(st.tt, "Beach sunset"); got != 1 {
 		t.Fatalf("Beach sunset labels before selection = %d, want 1 tile label", got)
 	}
+	noneRect, ok := st.tt.Find("No background")
+	if !ok {
+		t.Fatal("No background tile not found")
+	}
+	noneEdgeX := int(math.Round(float64(noneRect.X + noneRect.W/2)))
+	noneEdgeY := int(noneRect.Y) + 1
+	if c := pixelAt(st.tt.Image(), noneEdgeX, noneEdgeY); c.R < 230 || c.G < 230 || c.B < 230 || c.A < 230 {
+		t.Errorf("No background tile edge pixel without a background = %v, want white outline", c)
+	}
 	st.click("Beach sunset")
 	if w.wallpaper.Spec != "builtin:beach" || w.background == nil || w.backgroundErr {
 		t.Errorf("after Beach sunset: path=%q background=%v err=%v", w.wallpaper.Spec, w.background != nil, w.backgroundErr)
+	}
+	if c := pixelAt(st.tt.Image(), noneEdgeX, noneEdgeY); c.R > 120 || c.G > 120 || c.B > 120 {
+		t.Errorf("No background tile edge pixel after choosing a preset = %v, want unselected", c)
 	}
 	if len(saved) == 0 || saved[len(saved)-1].Wallpaper.Spec != "builtin:beach" {
 		t.Errorf("saved = %+v, want background builtin:beach", saved)
@@ -1593,24 +1607,30 @@ func TestSettingsBackgroundPresetSelection(t *testing.T) {
 	if c := pixelAt(st.tt.Image(), edgeX, int(starryRect.Y+32)); c.A < 200 {
 		t.Errorf("selected tile center pixel = %v, want visible thumbnail image", c)
 	}
-	st.click("Remove")
+	st.click("No background")
 	if w.wallpaper.Spec != "" || w.background != nil || w.backgroundErr {
-		t.Errorf("after Remove: path=%q background=%v err=%v, want cleared", w.wallpaper.Spec, w.background != nil, w.backgroundErr)
+		t.Errorf("after No background: path=%q background=%v err=%v, want cleared", w.wallpaper.Spec, w.background != nil, w.backgroundErr)
 	}
 	if len(saved) == 0 || saved[len(saved)-1].Wallpaper.Spec != "" {
-		t.Errorf("saved after Remove = %+v, want empty background", saved)
+		t.Errorf("saved after No background = %+v, want empty background", saved)
 	}
 	if got := countSettingsText(st.tt, "No image"); got != 1 {
-		t.Errorf("No image labels after Remove = %d, want 1", got)
+		t.Errorf("No image labels after No background = %d, want 1", got)
+	}
+	if got := countSettingsText(st.tt, "No background"); got != 1 {
+		t.Errorf("No background labels after clearing = %d, want tile only", got)
 	}
 	if got := countSettingsText(st.tt, "Starry peak"); got != 1 {
-		t.Errorf("Starry peak labels after Remove = %d, want tile only", got)
+		t.Errorf("Starry peak labels after No background = %d, want tile only", got)
 	}
 	if _, ok := st.tt.Find("Remove"); ok {
-		t.Error("Remove button still shown after clearing the background")
+		t.Error("Remove button shown after clearing the background")
 	}
 	if c := pixelAt(st.tt.Image(), edgeX, edgeY); c != beforeEdge {
 		t.Errorf("unselected tile edge pixel = %v, want original %v", c, beforeEdge)
+	}
+	if c := pixelAt(st.tt.Image(), noneEdgeX, noneEdgeY); c.R < 230 || c.G < 230 || c.B < 230 || c.A < 230 {
+		t.Errorf("No background tile edge pixel after clearing = %v, want white outline", c)
 	}
 	if err := st.tt.Click("Choose Image…"); err != nil {
 		t.Fatalf("clicking Choose Image…: %v", err)
@@ -1655,12 +1675,18 @@ func TestSettingsBackgroundPresetChinese(t *testing.T) {
 	if r, ok := st.tt.Find("海滩日落"); !ok || r.W < 300 {
 		t.Errorf("status label rect = %+v ok=%v, want full-width preset name", r, ok)
 	}
-	st.click("移除")
+	st.click("无背景图")
 	if w.wallpaper.Spec != "" || w.background != nil || w.backgroundErr {
-		t.Errorf("after 移除: path=%q background=%v err=%v, want cleared", w.wallpaper.Spec, w.background != nil, w.backgroundErr)
+		t.Errorf("after 无背景图: path=%q background=%v err=%v, want cleared", w.wallpaper.Spec, w.background != nil, w.backgroundErr)
+	}
+	if len(saved) == 0 || saved[len(saved)-1].Wallpaper.Spec != "" {
+		t.Errorf("saved after 无背景图 = %+v, want empty background", saved)
 	}
 	if got := countSettingsText(st.tt, "未设置"); got != 1 {
-		t.Errorf("未设置 labels after 移除 = %d, want 1", got)
+		t.Errorf("未设置 labels after 无背景图 = %d, want 1", got)
+	}
+	if _, ok := st.tt.Find("移除"); ok {
+		t.Error("移除 button shown after clearing the background")
 	}
 }
 
@@ -1710,8 +1736,8 @@ func TestSettingsRenderAllTabsAtFixedHeight(t *testing.T) {
 			w.settingsTab = settingsTabTextColor
 			w.scriptColor = "glass:prism"
 		}, append(scriptSidebar, "Style", "Solid", "Gradient", "Liquid Glass", "Clear", "Frosted", "Prism", "Refracts the background through the letters.")},
-		{"background", func(w *widget) { w.settingsTab = settingsTabBackground }, append(classicSidebar, "No image", "Choose Image…", "Mountain dusk", "Emerald lake")},
-		{"background-script", func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabBackground }, append(scriptSidebar, "No image", "Choose Image…", "Mountain dusk", "Emerald lake")},
+		{"background", func(w *widget) { w.settingsTab = settingsTabBackground }, append(classicSidebar, "No image", "No background", "Choose Image…", "Mountain dusk", "Emerald lake")},
+		{"background-script", func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabBackground }, append(scriptSidebar, "No image", "No background", "Choose Image…", "Mountain dusk", "Emerald lake")},
 		{"text-color-picker", func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabTextColor; w.pickerOpen = true }, append(scriptSidebar, "Back", "Done", "Pick from Screen", "Saturation and brightness", "Hue", "Opacity")},
 		{"about", func(w *widget) { w.settingsTab = settingsTabAbout }, append(classicSidebar, "Updates", "Check for Updates", "Open Releases")},
 	}
@@ -2025,7 +2051,7 @@ func TestSettingsDynamicWallpapersAndRotation(t *testing.T) {
 	st := newSettingsTester(t, w, now)
 	st.switchTab("Background")
 	assertSettingsLabelsInside(t, st.tt, []string{
-		"Mode", "Single", "Rotate", "Background",
+		"Mode", "Single", "Rotate", "Background", "No background",
 		"Dynamic", "Aurora Flow", "Night Drift", "Water Light", "Day Cycle",
 		"Choose Image…", "Mountain dusk", "Lone streetlight",
 	}, st.width, st.height)
@@ -2067,6 +2093,9 @@ func TestSettingsDynamicWallpapersAndRotation(t *testing.T) {
 		"Every", "5 min", "15 min", "30 min", "1 hour", "1 day",
 		"Dynamic", "Aurora Flow", "Day Cycle", "Choose Image…",
 	}, rot.width, rot.height)
+	if _, ok := rot.tt.Find("No background"); ok {
+		t.Error("rotation mode shows the No background tile")
+	}
 	if _, ok := rot.tt.Find("Remove"); ok {
 		t.Error("rotation mode shows Remove button")
 	}
@@ -2110,7 +2139,7 @@ func TestSettingsDynamicWallpapersChinese(t *testing.T) {
 	st := newSettingsTester(t, w, now)
 	st.switchTab("背景图片")
 	assertSettingsLabelsInside(t, st.tt, []string{
-		"模式", "单张", "轮换", "动态壁纸",
+		"模式", "单张", "轮换", "动态壁纸", "无背景图",
 		"极光流影", "星夜微光", "水光微澜", "四时轮转",
 		"选择图片…", "雪山云海", "孤灯",
 	}, st.width, st.height)
@@ -2133,6 +2162,9 @@ func TestSettingsDynamicWallpapersChinese(t *testing.T) {
 		"间隔", "5 分钟", "15 分钟", "30 分钟", "1 小时", "1 天",
 		"动态壁纸", "极光流影", "四时轮转", "选择图片…",
 	}, rot.width, rot.height)
+	if _, ok := rot.tt.Find("无背景图"); ok {
+		t.Error("rotation mode shows the 无背景图 tile")
+	}
 	rot.click("1 小时")
 	rot.settle()
 	if w.wallpaper.IntervalMinutes != 60 {
