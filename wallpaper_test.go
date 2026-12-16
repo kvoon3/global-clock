@@ -83,7 +83,7 @@ func TestLiveWallpaperViewRendering(t *testing.T) {
 	dayAt := time.Date(2026, 6, 15, 12, 30, 0, 0, clock.Belgrade)
 	renderCycle := func(at time.Time) *image.RGBA {
 		cw := &widget{face: faceClassic, lang: langEN, pinned: defaultPinned, wallpaper: singleWallpaper(dayCycleSpec), now: func(time.Time) time.Time { return at }}
-		return renderWidgetImage(cw, minSide, at).(*image.RGBA)
+		return renderWidgetImage(cw, 72, at).(*image.RGBA)
 	}
 	night := renderCycle(nightAt)
 	day := renderCycle(dayAt)
