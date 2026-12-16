@@ -6,134 +6,140 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+const (
+	settingsGradientTileH = 64
+	settingsGradientSwH   = 28
+	settingsGlassTileH    = 76
+	settingsGlassSwH      = 38
+	settingsInkTileR      = 10
+	settingsInkGap        = 10
+	settingsColorDotCols  = 7
+	settingsColorDotGap   = 8
+	settingsColorDotH     = 54
+	settingsColorDotR     = 13
+	settingsColorCellR    = 12
+	settingsPickerGap     = 14
+	settingsPickerBtnH    = 38
+	settingsPickerPreH    = 112
+)
+
 func (w *widget) settingsTextColorSection(c *ui.Context, cardW float32) {
 	kind := scriptInkKind(w.scriptColor)
 	settingsSection(c, w.lang.tr("settings_text_color"), cardW, func(innerW float32) {
-		ui.Row(c).Width(innerW).AlignItems(ui.Center).Gap(6).Children(func() {
-			ui.Text(c, w.lang.tr("settings_text_style")).Width(58).FontSize(11).FontWeight(600).TextColor(uiTextColor).SingleLine()
+		ui.Row(c).Width(innerW).AlignItems(ui.Center).Gap(settingsInkGap).Children(func() {
+			ui.Text(c, w.lang.tr("settings_text_style")).FontSize(12).FontWeight(600).TextColor(uiTextColor).SingleLine()
 			for _, k := range []string{scriptInkKindSolid, scriptInkKindGradient, scriptInkKindGlass} {
-				w.settingsInkKindChoice(c, k, kind == k)
+				kindID := k
+				settingsChoice(c, "settings-ink-kind-"+kindID, w.lang.tr(scriptInkKindLabelKey(kindID)), kind == kindID, func() { w.setInkKind(kindID) })
 			}
 		})
 		switch kind {
 		case scriptInkKindGradient:
 			w.settingsGradientGrid(c, innerW)
-			ui.Text(c, w.lang.tr("ink_gradient_hint")).FontSize(10).TextColor(idleLabelColor.Alpha(0.7)).SingleLine()
+			ui.Text(c, w.lang.tr("ink_gradient_hint")).FontSize(11).TextColor(idleLabelColor.Alpha(0.72)).SingleLine()
 		case scriptInkKindGlass:
 			w.settingsGlassRow(c, innerW)
-			ui.Text(c, w.lang.tr("ink_glass_hint")).FontSize(10).TextColor(idleLabelColor.Alpha(0.7)).SingleLine()
+			ui.Text(c, w.lang.tr("ink_glass_hint")).FontSize(11).TextColor(idleLabelColor.Alpha(0.72)).SingleLine()
 		default:
-			selected := scriptColorOptionKey(w.scriptColor)
-			ui.Row(c).Width(innerW).Justify(ui.Center).Gap(2).Children(func() {
-				for _, opt := range scriptColorOptions {
-					w.settingsColorDot(c, opt, selected == opt.Key)
-				}
-			})
+			w.settingsSolidPalette(c, innerW)
 		}
 	})
 }
 
-func (w *widget) settingsInkKindChoice(c *ui.Context, kind string, selected bool) {
-	label := w.lang.tr(scriptInkKindLabelKey(kind))
-	b := ui.ButtonBase(c.Key("settings-ink-kind-"+kind)).Height(24).Padding(0, 10).Radius(999).Label(label)
-	hovered := b.Hovered()
-	targetBg := ui.Transparent
-	targetFg := idleLabelColor
-	if selected {
-		targetBg = uiTextColor
-		targetFg = ui.Hex("#0a0a0a")
-	} else if hovered {
-		targetBg = controlHoverBg
-		if b.Pressed() {
-			targetBg = controlPressBg
-		}
+func (w *widget) setInkKind(kind string) {
+	if scriptInkKind(w.scriptColor) == kind {
+		return
 	}
-	anim := ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut}
-	bg := b.AnimateColor("bg", targetBg, anim)
-	fg := b.AnimateColor("fg", targetFg, anim)
-	b.Background(bg)
-	b.Children(func() {
-		centeredUI(c, label, 11, 600, fg)
-	})
-	b.OnClick(func() {
-		if scriptInkKind(w.scriptColor) == kind {
-			return
-		}
-		w.pickerOpen = false
-		w.setScriptColor(defaultScriptInkSpec(kind))
-	})
+	w.pickerOpen = false
+	w.setScriptColor(defaultScriptInkSpec(kind))
 }
 
 func (w *widget) settingsGradientGrid(c *ui.Context, innerW float32) {
 	presets := scriptInkPresetsFor(scriptInkKindGradient)
 	const cols = 4
+	gap := float32(settingsInkGap)
+	tileW := (innerW - float32(cols-1)*gap) / cols
 	for i := 0; i < len(presets); i += cols {
-		ui.Row(c).Width(innerW).Gap(6).Children(func() {
+		ui.Row(c).Width(innerW).Gap(gap).Children(func() {
 			for j := i; j < i+cols; j++ {
 				if j >= len(presets) {
-					ui.Box(c).Grow(1).Height(50)
+					ui.Box(c).Width(tileW).Height(settingsGradientTileH)
 					continue
 				}
-				w.settingsGradientTile(c, presets[j])
+				w.settingsGradientTile(c, presets[j], tileW)
 			}
 		})
 	}
 }
 
-func (w *widget) settingsGradientTile(c *ui.Context, preset scriptInkPreset) {
+func (w *widget) settingsGradientTile(c *ui.Context, preset scriptInkPreset, tileW float32) {
 	label := w.lang.tr(preset.LabelKey)
 	selected := w.scriptColor == preset.Kind+":"+preset.ID
-	b := ui.ButtonBase(c.Key("settings-ink-gradient-" + preset.ID)).Label(label).Grow(1).Height(50).Radius(9)
+	b := ui.ButtonBase(c.Key("settings-ink-gradient-" + preset.ID)).Label(label).Width(tileW).Height(settingsGradientTileH).Radius(settingsInkTileR)
 	hovered := b.Hovered()
+	pressed := b.Pressed()
+	anim, targetBg, targetBorder := settingsInkTileColors(selected, hovered, pressed)
+	bg := b.AnimateColor("bg", targetBg, anim)
+	border := b.AnimateColor("border", targetBorder, anim)
 	b.Background(ui.Transparent)
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
-		bg := ui.RGBA(255, 255, 255, 0.05)
+		radius := float32(settingsInkTileR)
+		p.Fill(r, bg, radius)
+		sw := ui.Rect{X: r.X + 8, Y: r.Y + 8, W: r.W - 16, H: settingsGradientSwH}
+		p.FillGradient(sw, ui.LinearGradient{Angle: preset.Angle, Stops: preset.Stops}, 7)
+		drawCenteredSpan(p, r.X+r.W/2, r.Y+float32(50), ui.Span{Text: label, Size: 11, Weight: 600, Color: uiTextColor})
 		if selected {
-			bg = ui.RGBA(255, 255, 255, 0.14)
-		} else if hovered {
-			bg = controlHoverBg
-		}
-		p.Fill(r, bg, 9)
-		sw := ui.Rect{X: r.X + 6, Y: r.Y + 6, W: r.W - 12, H: 22}
-		p.FillGradient(sw, ui.LinearGradient{Angle: preset.Angle, Stops: preset.Stops}, 6)
-		span := ui.Span{Text: label, Size: 10, Weight: 600, Color: uiTextColor}
-		drawCenteredSpan(p, r.X+r.W/2, r.Y+37, span)
-		if selected {
-			p.Stroke(r, uiTextColor, 9, 1.6)
+			p.Stroke(r, border, radius, settingsCardBorderWidth)
 		}
 	})
 	b.OnClick(func() { w.setScriptColor(preset.Kind + ":" + preset.ID) })
 }
 
+func settingsInkTileColors(selected, hovered, pressed bool) (ui.Animation, ui.Color, ui.Color) {
+	anim := ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut}
+	targetBg := ui.RGBA(255, 255, 255, 0.05)
+	targetBorder := ui.Transparent
+	if selected {
+		targetBg = ui.RGBA(255, 255, 255, 0.14)
+		targetBorder = uiTextColor
+	} else if hovered {
+		targetBg = controlHoverBg
+		if pressed {
+			targetBg = controlPressBg
+		}
+	}
+	return anim, targetBg, targetBorder
+}
+
 func (w *widget) settingsGlassRow(c *ui.Context, innerW float32) {
 	presets := scriptInkPresetsFor(scriptInkKindGlass)
-	ui.Row(c).Width(innerW).Gap(6).Children(func() {
+	gap := float32(settingsInkGap)
+	tileW := (innerW - float32(len(presets)-1)*gap) / float32(len(presets))
+	ui.Row(c).Width(innerW).Gap(gap).Children(func() {
 		for _, preset := range presets {
-			w.settingsGlassTile(c, preset)
+			w.settingsGlassTile(c, preset, tileW)
 		}
 	})
 }
 
-func (w *widget) settingsGlassTile(c *ui.Context, preset scriptInkPreset) {
+func (w *widget) settingsGlassTile(c *ui.Context, preset scriptInkPreset, tileW float32) {
 	label := w.lang.tr(preset.LabelKey)
 	selected := w.scriptColor == preset.Kind+":"+preset.ID
-	b := ui.ButtonBase(c.Key("settings-ink-glass-" + preset.ID)).Label(label).Grow(1).Height(62).Radius(9)
+	b := ui.ButtonBase(c.Key("settings-ink-glass-" + preset.ID)).Label(label).Width(tileW).Height(settingsGlassTileH).Radius(settingsInkTileR)
 	hovered := b.Hovered()
+	pressed := b.Pressed()
+	anim, targetBg, targetBorder := settingsInkTileColors(selected, hovered, pressed)
+	bg := b.AnimateColor("bg", targetBg, anim)
+	border := b.AnimateColor("border", targetBorder, anim)
 	b.Background(ui.Transparent)
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
-		bg := ui.RGBA(255, 255, 255, 0.05)
-		if selected {
-			bg = ui.RGBA(255, 255, 255, 0.14)
-		} else if hovered {
-			bg = controlHoverBg
-		}
-		p.Fill(r, bg, 9)
-		pv := ui.Rect{X: r.X + 6, Y: r.Y + 6, W: r.W - 12, H: 32}
+		radius := float32(settingsInkTileR)
+		p.Fill(r, bg, radius)
+		pv := ui.Rect{X: r.X + 8, Y: r.Y + 8, W: r.W - 16, H: settingsGlassSwH}
 		drawGlassSwatch(p, pv, preset)
-		span := ui.Span{Text: label, Size: 10, Weight: 600, Color: uiTextColor}
-		drawCenteredSpan(p, r.X+r.W/2, r.Y+50, span)
+		drawCenteredSpan(p, r.X+r.W/2, r.Y+float32(60), ui.Span{Text: label, Size: 11, Weight: 600, Color: uiTextColor})
 		if selected {
-			p.Stroke(r, uiTextColor, 9, 1.6)
+			p.Stroke(r, border, radius, settingsCardBorderWidth)
 		}
 	})
 	b.OnClick(func() { w.setScriptColor(preset.Kind + ":" + preset.ID) })
@@ -144,40 +150,69 @@ func drawGlassSwatch(p *ui.Painter, r ui.Rect, preset scriptInkPreset) {
 		{Color: ui.Hex("#1d2b64"), At: 0},
 		{Color: ui.Hex("#0f8aa6"), At: 0.5},
 		{Color: ui.Hex("#f8cdda"), At: 1},
-	}}, 6)
+	}}, 7)
 	var sun ui.Path
 	sun.Circle(r.X+r.W*0.26, r.Y+r.H*0.42, r.H*0.25)
 	p.FillPath(&sun, ui.RGBA(255, 214, 120, 0.88))
-	pane := ui.Rect{X: r.X + r.W/2 - 22, Y: r.Y + 4, W: 44, H: r.H - 8}
+	pane := ui.Rect{X: r.X + r.W/2 - 26, Y: r.Y + 4, W: 52, H: r.H - 8}
 	switch preset.ID {
 	case "frosted":
-		p.Fill(pane, ui.RGBA(248, 250, 252, 0.46), 5)
-		p.Stroke(pane, ui.RGBA(255, 255, 255, 0.68), 5, 1)
+		p.Fill(pane, ui.RGBA(248, 250, 252, 0.46), 6)
+		p.Stroke(pane, ui.RGBA(255, 255, 255, 0.68), 6, 1)
 	case "prism":
-		p.Fill(pane, ui.RGBA(255, 255, 255, 0.14), 5)
+		p.Fill(pane, ui.RGBA(255, 255, 255, 0.14), 6)
 		p.FillGradient(pane, ui.LinearGradient{Angle: 120, Stops: []ui.GradientStop{
 			{Color: ui.RGBA(255, 90, 180, 0.42), At: 0},
 			{Color: ui.RGBA(255, 220, 90, 0.30), At: 0.35},
 			{Color: ui.RGBA(90, 220, 255, 0.36), At: 0.65},
 			{Color: ui.RGBA(150, 110, 255, 0.44), At: 1},
-		}}, 5)
-		p.Stroke(pane, ui.RGBA(255, 255, 255, 0.78), 5, 1)
+		}}, 6)
+		p.Stroke(pane, ui.RGBA(255, 255, 255, 0.78), 6, 1)
 	default:
-		p.Fill(pane, ui.RGBA(255, 255, 255, 0.16), 5)
-		p.Stroke(pane, ui.RGBA(255, 255, 255, 0.92), 5, 1.1)
-		p.Line(pane.X+6, pane.Y+5, pane.X+pane.W-6, pane.Y+pane.H-5, 0.8, ui.RGBA(255, 255, 255, 0.35))
+		p.Fill(pane, ui.RGBA(255, 255, 255, 0.16), 6)
+		p.Stroke(pane, ui.RGBA(255, 255, 255, 0.92), 6, 1.1)
+		p.Line(pane.X+7, pane.Y+5, pane.X+pane.W-7, pane.Y+pane.H-5, 0.8, ui.RGBA(255, 255, 255, 0.35))
 	}
-	span := ui.Span{Text: "Aa", Font: "Segoe UI, SF Pro Text, Helvetica Neue, Arial", Size: 15, Weight: 700, Color: ui.RGBA(255, 255, 255, 0.94)}
+	span := ui.Span{Text: "Aa", Font: "Segoe UI, SF Pro Text, Helvetica Neue, Arial", Size: 16, Weight: 700, Color: ui.RGBA(255, 255, 255, 0.94)}
 	drawCenteredSpan(p, pane.X+pane.W/2, pane.Y+pane.H/2, span)
 }
 
-func (w *widget) settingsColorDot(c *ui.Context, opt scriptColorOption, selected bool) {
+func (w *widget) settingsSolidPalette(c *ui.Context, innerW float32) {
+	selected := scriptColorOptionKey(w.scriptColor)
+	gap := float32(settingsColorDotGap)
+	cellW := (innerW - float32(settingsColorDotCols-1)*gap) / settingsColorDotCols
+	for i := 0; i < len(scriptColorOptions); i += settingsColorDotCols {
+		ui.Row(c).Width(innerW).Gap(gap).Children(func() {
+			for j := i; j < i+settingsColorDotCols; j++ {
+				if j >= len(scriptColorOptions) {
+					ui.Box(c).Width(cellW).Height(settingsColorDotH)
+					continue
+				}
+				opt := scriptColorOptions[j]
+				w.settingsColorDot(c, opt, selected == opt.Key, cellW)
+			}
+		})
+	}
+}
+
+func (w *widget) settingsColorDot(c *ui.Context, opt scriptColorOption, selected bool, cellW float32) {
 	label := w.lang.tr(opt.LabelKey)
-	b := ui.ButtonBase(c.Key("script-color-" + opt.Key)).Width(26).Height(30).Radius(999).Label(label)
+	b := ui.ButtonBase(c.Key("script-color-" + opt.Key)).Label(label).Width(cellW).Height(settingsColorDotH).Radius(settingsColorCellR)
 	hovered := b.Hovered()
+	pressed := b.Pressed()
+	targetBg := ui.Transparent
+	if hovered {
+		targetBg = controlHoverBg
+		if pressed {
+			targetBg = controlPressBg
+		}
+	}
+	anim := ui.Animation{Duration: 140 * time.Millisecond, Ease: ui.EaseOut}
+	bg := b.AnimateColor("bg", targetBg, anim)
 	b.Background(ui.Transparent)
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
-		drawScriptColorDot(p, opt, r.X+r.W/2, r.Y+r.H/2, 8.5, selected, hovered)
+		p.Fill(r, bg, settingsColorCellR)
+		drawScriptColorDot(p, opt, r.X+r.W/2, r.Y+r.H/2, settingsColorDotR, selected, hovered)
 	})
 	b.OnClick(func() {
 		if opt.Custom {
@@ -204,11 +239,11 @@ func darkPickerTheme() *ui.Theme {
 }
 
 func (w *widget) settingsColorPickerPanel(c *ui.Context, contentW float32) {
-	panel := ui.Column(c).Fill().Width(contentW).Gap(8)
+	panel := ui.Column(c).Fill().Width(contentW).Gap(settingsPickerGap)
 	panel.Children(func() {
-		ui.Row(c).Width(contentW).AlignItems(ui.Center).Gap(8).Children(func() {
+		ui.Row(c).Width(contentW).AlignItems(ui.Center).Gap(10).Children(func() {
 			backLabel := w.lang.tr("color_back")
-			back := ui.ButtonBase(c.Key("settings-color-back")).Height(24).Padding(0, 8).Radius(6).Label(backLabel)
+			back := ui.ButtonBase(c.Key("settings-color-back")).Height(34).Padding(0, 12).Radius(9).Label(backLabel)
 			backBg := ui.RGBA(255, 255, 255, 0.08)
 			if back.Hovered() {
 				backBg = controlHoverBg
@@ -218,15 +253,19 @@ func (w *widget) settingsColorPickerPanel(c *ui.Context, contentW float32) {
 			}
 			back.Background(backBg)
 			back.Children(func() {
-				centeredUI(c, "‹ "+backLabel, 11, 600, uiTextColor)
+				centeredUI(c, "‹ "+backLabel, 12, 600, uiTextColor)
 			})
 			back.OnClick(func() { w.closeColorPicker() })
-			ui.Text(c, w.lang.tr("settings_text_color")).FontSize(15).FontWeight(700).TextColor(uiTextColor).SingleLine()
+			ui.Text(c, w.lang.tr("settings_text_color")).FontSize(17).FontWeight(700).TextColor(uiTextColor).SingleLine()
 			ui.Box(c).Grow(1)
-			ui.Text(c, formatScriptColor(w.pickerColor)).FontSize(11).FontWeight(600).TextColor(idleLabelColor).SingleLine()
+			ui.Text(c, formatScriptColor(w.pickerColor)).FontSize(12).FontWeight(600).TextColor(idleLabelColor).SingleLine()
 		})
-		ui.Column(c).Width(contentW).Height(84).Center().Background(ui.RGBA(255, 255, 255, 0.06)).Radius(10).Children(func() {
-			centeredUI(c, "12:34", 46, 600, w.pickerColor).Font(w.handFontFamily())
+		previewBg := ui.Hex("#e9e4da")
+		if facePreviewInkLuminance(w.pickerColor) >= 0.45 {
+			previewBg = ui.Hex("#1e2027")
+		}
+		ui.Column(c).Width(contentW).Height(settingsPickerPreH).Center().Background(previewBg).Radius(14).Children(func() {
+			centeredUI(c, "12:34", 54, 600, w.pickerColor).Font(w.handFontFamily())
 		})
 		ui.Scroll(c).Grow(1).Width(contentW).Children(func() {
 			ui.Row(c).Width(contentW).Justify(ui.Center).Children(func() {
@@ -238,9 +277,9 @@ func (w *widget) settingsColorPickerPanel(c *ui.Context, contentW float32) {
 				})
 			})
 		})
-		ui.Row(c).Width(contentW).AlignItems(ui.Center).Gap(8).Children(func() {
+		ui.Row(c).Width(contentW).AlignItems(ui.Center).Gap(settingsInkGap).Children(func() {
 			eyedropLabel := w.lang.tr("color_eyedrop")
-			eb := ui.ButtonBase(c.Key("settings-color-eyedrop")).Height(30).Padding(0, 12).Radius(8).Label(eyedropLabel).Disabled(!screenColorSupported).DimDisabled(false)
+			eb := ui.ButtonBase(c.Key("settings-color-eyedrop")).Height(settingsPickerBtnH).Padding(0, 16).Radius(settingsInkTileR).Label(eyedropLabel).Disabled(!screenColorSupported).DimDisabled(false)
 			ebBg := uiTextColor
 			ebFg := ui.Hex("#0a0a0a")
 			if !screenColorSupported {
@@ -249,12 +288,12 @@ func (w *widget) settingsColorPickerPanel(c *ui.Context, contentW float32) {
 			}
 			eb.Background(ebBg)
 			eb.Children(func() {
-				centeredUI(c, eyedropLabel, 12, 600, ebFg)
+				centeredUI(c, eyedropLabel, 12.5, 600, ebFg)
 			})
 			eb.OnClick(func() { w.startEyedropper() })
 			ui.Box(c).Grow(1)
 			doneLabel := w.lang.tr("color_done")
-			done := ui.ButtonBase(c.Key("settings-color-done")).Height(30).Padding(0, 12).Radius(8).Label(doneLabel)
+			done := ui.ButtonBase(c.Key("settings-color-done")).Height(settingsPickerBtnH).Padding(0, 16).Radius(settingsInkTileR).Label(doneLabel)
 			doneBg := ui.Transparent
 			if done.Hovered() {
 				doneBg = controlHoverBg
@@ -264,7 +303,7 @@ func (w *widget) settingsColorPickerPanel(c *ui.Context, contentW float32) {
 			}
 			done.Background(doneBg).Border(1, pillBorder)
 			done.Children(func() {
-				centeredUI(c, doneLabel, 12, 600, uiTextColor)
+				centeredUI(c, doneLabel, 12.5, 600, uiTextColor)
 			})
 			done.OnClick(func() { w.closeColorPicker() })
 		})

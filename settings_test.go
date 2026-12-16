@@ -393,9 +393,14 @@ func TestSettingsChineseTabs(t *testing.T) {
 	}, st.width, st.height)
 	st.switchTab("表盘")
 	assertSettingsLabelsInside(t, st.tt, []string{
-		"手写字体", "用于手写表盘和手写文字。", "系统手写", "Caveat", "Pacifico",
+		"预览", "表盘样式", "经典表盘", "手写表盘", "翻页时钟", "手写文字",
 	}, st.width, st.height)
+	for _, label := range []string{"手写字体", "用于手写表盘和手写文字。", "系统手写", "Caveat", "Pacifico"} {
+		bringFaceLabelIntoView(st, label)
+	}
+	bringFaceLabelIntoView(st, "Caveat")
 	st.click("Caveat")
+	st.settle()
 	if w.handFont != "caveat" {
 		t.Errorf("handFont = %q, want caveat after Chinese Caveat", w.handFont)
 	}
@@ -414,10 +419,14 @@ func TestSettingsChineseTabs(t *testing.T) {
 		"设置", "通用", "时钟", "表盘", "背景图片", "关于",
 	}, zst.width, zst.height)
 	zst.switchTab("表盘")
-	assertSettingsLabelsInside(t, zst.tt, []string{
+	for _, label := range []string{
 		"文字颜色", "样式", "纯色", "渐变", "液态玻璃", "黑白", "白色", "黑色", "灰色", "红色", "橙色", "黄色", "绿色", "青色", "蓝色", "紫色", "粉色", "自定义…",
-	}, zst.width, zst.height)
+	} {
+		bringFaceLabelIntoView(zst, label)
+	}
+	bringFaceLabelIntoView(zst, "自定义…")
 	zst.click("自定义…")
+	zst.settle()
 	assertSettingsLabelsInside(t, zst.tt, []string{"返回", "完成", "从屏幕吸色", "文字颜色"}, zst.width, zst.height)
 	for _, label := range []string{"未设置", "选择图片…", "黑白"} {
 		if _, ok := zst.tt.Find(label); ok {
@@ -428,6 +437,7 @@ func TestSettingsChineseTabs(t *testing.T) {
 
 func TestSettingsHandwritingTabFaces(t *testing.T) {
 	now := defaultSettingsNow()
+	fixed := func(time.Time) time.Time { return now }
 	for _, tc := range []struct {
 		name string
 		face int
@@ -441,33 +451,62 @@ func TestSettingsHandwritingTabFaces(t *testing.T) {
 				pinned:   defaultPinned,
 				face:     tc.face,
 				lang:     langEN,
+				now:      fixed,
 				saveLook: func(p prefs) { saved = append(saved, p) },
 			}
 			st := newSettingsTester(t, w, now)
-			st.switchTab("Handwriting")
+			st.switchTab("Face")
 			assertSettingsLabelsInside(t, st.tt, []string{
-				"Settings", "General", "Clock", "About",
-				"Handwriting", "Used by the handwritten faces.", "System script",
-				"Caveat", "Shadows Into Light", "Indie Flower", "Sacramento", "Dancing Script", "Pacifico",
+				"Settings", "General", "Clock", "Face", "Background", "About",
+				"Preview", "Face style", "Classic face", "Handwritten face", "Flip clock", "Handwritten text",
 			}, st.width, st.height)
-			for _, label := range []string{"No image", "Choose Image…", "No background", "Black / White", "Custom…"} {
+			for _, label := range []string{"No image", "Choose Image…", "No background", "Appearance"} {
 				if _, ok := st.tt.Find(label); ok {
-					t.Errorf("%s Handwriting tab shows %q", tc.name, label)
+					t.Errorf("%s Face tab shows %q", tc.name, label)
 				}
 			}
+			for _, label := range []string{
+				"Handwriting", "Used by the handwritten faces.", "System script",
+				"Caveat", "Shadows Into Light", "Indie Flower", "Sacramento", "Dancing Script", "Pacifico",
+			} {
+				bringFaceLabelIntoView(st, label)
+			}
+			if tc.face == faceScript {
+				for _, label := range []string{"Text color", "Style", "Solid", "Gradient", "Liquid Glass", "Black / White", "Custom…"} {
+					bringFaceLabelIntoView(st, label)
+				}
+			} else {
+				for _, label := range []string{"Text color", "Black / White", "Custom…"} {
+					if _, ok := st.tt.Find(label); ok {
+						t.Errorf("%s Face tab shows %q, want text color only on script face", tc.name, label)
+					}
+				}
+			}
+			bringFaceLabelIntoView(st, "Caveat")
 			st.click("Caveat")
+			st.settle()
 			if w.handFont != "caveat" {
 				t.Errorf("handFont = %q after Caveat, want caveat", w.handFont)
 			}
-			if len(saved) == 0 || saved[len(saved)-1].Font != "caveat" {
-				t.Errorf("saved = %+v, want font caveat", saved)
+			if len(saved) != 0 {
+				t.Errorf("saved = %+v after Caveat, want no save before Save", saved)
 			}
+			bringFaceLabelIntoView(st, "System script")
 			st.click("System script")
+			st.settle()
 			if w.handFont != "" {
 				t.Errorf("handFont = %q after System script, want empty", w.handFont)
 			}
-			if saved[len(saved)-1].Font != "" {
-				t.Errorf("saved font = %q after System script, want empty", saved[len(saved)-1].Font)
+			if len(saved) != 0 {
+				t.Errorf("saved = %+v after System script, want no save before Save", saved)
+			}
+			bringFaceLabelIntoView(st, "Caveat")
+			st.click("Caveat")
+			st.settle()
+			st.click("Save")
+			st.settle()
+			if len(saved) != 1 || saved[0].Font != "caveat" {
+				t.Errorf("saved = %+v after Save, want font caveat", saved)
 			}
 			st.switchTab("Background")
 			assertSettingsLabelsInside(t, st.tt, []string{"Background", "No image", "No background", "Choose Image…"}, st.width, st.height)
@@ -485,22 +524,32 @@ func TestSettingsHandwritingTabFaces(t *testing.T) {
 
 func TestSettingsTabsHideHandwritingOnOtherFaces(t *testing.T) {
 	now := defaultSettingsNow()
+	fixed := func(time.Time) time.Time { return now }
 	for _, face := range []int{faceClassic, faceFlip} {
-		w := &widget{pinned: defaultPinned, face: face, lang: langEN}
+		w := &widget{pinned: defaultPinned, face: face, lang: langEN, now: fixed}
 		st := newSettingsTester(t, w, now)
-		for _, label := range []string{"Handwriting", "System script", "Caveat", "Text color", "Black / White", "Custom…"} {
+		for _, label := range []string{"Handwriting", "System script", "Caveat", "Text color", "Black / White", "Custom…", "Preview", "Face style"} {
 			if _, ok := st.tt.Find(label); ok {
 				t.Errorf("face %d General tab shows %q", face, label)
 			}
 		}
-		assertSettingsLabelsInside(t, st.tt, []string{"General", "Clock", "Background", "About"}, st.width, st.height)
+		assertSettingsLabelsInside(t, st.tt, []string{"General", "Clock", "Face", "Background", "About"}, st.width, st.height)
 		st.switchTab("Clock")
-		for _, label := range []string{"Handwriting", "Caveat", "Text color", "No image", "No background"} {
+		for _, label := range []string{"Handwriting", "Caveat", "Text color", "Preview", "Face style", "No background"} {
 			if _, ok := st.tt.Find(label); ok {
 				t.Errorf("face %d Clock tab shows %q", face, label)
 			}
 		}
 		assertSettingsLabelsInside(t, st.tt, []string{"Time format", "24-hour", "12-hour"}, st.width, st.height)
+		st.switchTab("Face")
+		for _, label := range []string{"Handwriting", "System script", "Caveat", "Text color", "Black / White", "Custom…"} {
+			if _, ok := st.tt.Find(label); ok {
+				t.Errorf("face %d Face tab shows %q, want style controls only for faces that use them", face, label)
+			}
+		}
+		assertSettingsLabelsInside(t, st.tt, []string{
+			"Preview", "Face style", "Classic face", "Handwritten face", "Flip clock", "Handwritten text",
+		}, st.width, st.height)
 		st.switchTab("Background")
 		for _, label := range []string{"Background", "No image", "No background", "Choose Image…"} {
 			if _, ok := st.tt.Find(label); !ok {
@@ -548,10 +597,10 @@ func brightRingPixels(img image.Image, r ui.Rect) int {
 	cx := int(math.Round(float64(r.X + r.W/2)))
 	cy := int(math.Round(float64(r.Y + r.H/2)))
 	n := 0
-	for dy := -16; dy <= 16; dy++ {
-		for dx := -16; dx <= 16; dx++ {
+	for dy := -20; dy <= 20; dy++ {
+		for dx := -20; dx <= 20; dx++ {
 			d := math.Hypot(float64(dx), float64(dy))
-			if d < 11 || d > 14 {
+			if d < 15 || d > 19 {
 				continue
 			}
 			c := pixelAt(img, cx+dx, cy+dy)
@@ -585,22 +634,29 @@ func edgeBrightPixels(img image.Image, r ui.Rect) int {
 
 func TestSettingsScriptInkStyles(t *testing.T) {
 	now := defaultSettingsNow()
+	fixed := func(time.Time) time.Time { return now }
 	var saved []prefs
 	refreshCalls := 0
 	w := &widget{
 		pinned:   defaultPinned,
 		face:     faceScript,
 		lang:     langEN,
+		now:      fixed,
 		saveLook: func(p prefs) { saved = append(saved, p) },
 		refresh:  func() { refreshCalls++ },
 	}
 	st := newSettingsTester(t, w, now)
-	st.switchTab("Text color")
+	st.switchTab("Face")
 	tt := st.tt
 	assertSettingsLabelsInside(t, tt, []string{
-		"Style", "Solid", "Gradient", "Liquid Glass",
-		"Black / White", "White", "Red", "Custom…",
+		"Preview", "Face style", "Classic face", "Handwritten face", "Flip clock", "Handwritten text",
 	}, st.width, st.height)
+	for _, label := range []string{
+		"Text color", "Style", "Solid", "Gradient", "Liquid Glass",
+		"Black / White", "White", "Red", "Custom…",
+	} {
+		bringFaceLabelIntoView(st, label)
+	}
 	for _, label := range []string{"Sunset", "Ocean", "Clear", "Frosted", "Prism"} {
 		if _, ok := tt.Find(label); ok {
 			t.Errorf("Solid style shows %q", label)
@@ -613,25 +669,25 @@ func TestSettingsScriptInkStyles(t *testing.T) {
 		return mainTT.Image()
 	}
 	solidImg := clockImg()
-	click := func(label string) {
-		t.Helper()
-		st.click(label)
-	}
-	click("Gradient")
+	bringFaceLabelIntoView(st, "Gradient")
+	st.click("Gradient")
+	st.settle()
 	if w.scriptColor != "gradient:sunset" {
 		t.Errorf("scriptColor = %q after Gradient style, want gradient:sunset", w.scriptColor)
 	}
-	if len(saved) == 0 || saved[len(saved)-1].ScriptColor != "gradient:sunset" {
-		t.Errorf("saved = %+v, want script color gradient:sunset", saved)
+	if len(saved) != 0 {
+		t.Errorf("saved = %+v after Gradient style, want no save before Save", saved)
 	}
 	if refreshCalls == 0 {
 		t.Error("choosing Gradient style did not refresh the main window")
 	}
-	assertSettingsLabelsInside(t, tt, []string{
+	for _, label := range []string{
 		"Style", "Solid", "Gradient", "Liquid Glass",
 		"Sunset", "Ocean", "Aurora", "Candy", "Gold", "Neon", "Galaxy", "Mint",
 		"A shimmering blend across the clock text.",
-	}, st.width, st.height)
+	} {
+		bringFaceLabelIntoView(st, label)
+	}
 	for _, label := range []string{"Black / White", "Custom…", "Clear", "Frosted", "Prism"} {
 		if _, ok := tt.Find(label); ok {
 			t.Errorf("Gradient style shows %q", label)
@@ -642,12 +698,12 @@ func TestSettingsScriptInkStyles(t *testing.T) {
 	rowCounts := map[int]int{}
 	for _, p := range scriptInkPresetsFor(scriptInkKindGradient) {
 		label := langEN.tr(p.LabelKey)
-		r, ok := tt.Find(label)
-		if !ok {
-			t.Fatalf("gradient tile %q not found", label)
-		}
+		r := bringFaceLabelIntoView(st, label)
 		if r.X < cardMinX-1 || r.X+r.W > cardMaxX+1 {
 			t.Errorf("gradient tile %q spans x %.1f..%.1f outside card content %.0f..%.0f", label, r.X, r.X+r.W, cardMinX, cardMaxX)
+		}
+		if math.Abs(float64(r.H-settingsGradientTileH)) > 0.5 {
+			t.Errorf("gradient tile %q height = %.1f, want %d", label, r.H, settingsGradientTileH)
 		}
 		rowCounts[int(math.Round(float64(r.Y)))]++
 	}
@@ -659,44 +715,60 @@ func TestSettingsScriptInkStyles(t *testing.T) {
 			t.Errorf("gradient row at y=%d has %d tiles, want 4", y, n)
 		}
 	}
+	bringFaceLabelIntoView(st, "Ocean")
+	sunsetR, ok := tt.Find("Sunset")
+	if !ok {
+		t.Fatal("Sunset tile not found")
+	}
 	oceanR, ok := tt.Find("Ocean")
 	if !ok {
 		t.Fatal("Ocean tile not found")
 	}
-	sunsetR, _ := tt.Find("Sunset")
 	if n := edgeBrightPixels(tt.Image(), sunsetR); n < 30 {
 		t.Errorf("selected Sunset tile edge bright pixels = %d, want selection ring", n)
 	}
 	if n := edgeBrightPixels(tt.Image(), oceanR); n != 0 {
 		t.Errorf("unselected Ocean tile has %d bright edge pixels, want none", n)
 	}
-	click("Ocean")
+	st.click("Save")
+	st.settle()
+	if len(saved) != 1 || saved[0].ScriptColor != "gradient:sunset" {
+		t.Errorf("saved after gradient Save = %+v, want gradient:sunset", saved)
+	}
+	bringFaceLabelIntoView(st, "Ocean")
+	st.click("Ocean")
+	st.settle()
 	if w.scriptColor != "gradient:ocean" {
 		t.Errorf("scriptColor = %q after Ocean, want gradient:ocean", w.scriptColor)
 	}
-	if saved[len(saved)-1].ScriptColor != "gradient:ocean" {
-		t.Errorf("saved script color = %q after Ocean, want gradient:ocean", saved[len(saved)-1].ScriptColor)
+	if len(saved) != 1 || saved[0].ScriptColor != "gradient:sunset" {
+		t.Errorf("saved = %+v after Ocean, want Ocean still unsaved", saved)
 	}
 	gradientImg := clockImg()
 	if bytes.Equal(solidImg.Pix, gradientImg.Pix) {
 		t.Error("clock rendering did not change after selecting a gradient")
 	}
+	bringFaceLabelIntoView(st, "Ocean")
 	oceanR, _ = tt.Find("Ocean")
 	sunsetR, _ = tt.Find("Sunset")
 	if edgeBrightPixels(tt.Image(), oceanR) == 0 || edgeBrightPixels(tt.Image(), sunsetR) != 0 {
 		t.Error("gradient tile selection ring did not move from Sunset to Ocean")
 	}
-	click("Liquid Glass")
+	bringFaceLabelIntoView(st, "Liquid Glass")
+	st.click("Liquid Glass")
+	st.settle()
 	if w.scriptColor != "glass:clear" {
 		t.Errorf("scriptColor = %q after Liquid Glass style, want glass:clear", w.scriptColor)
 	}
-	if saved[len(saved)-1].ScriptColor != "glass:clear" {
-		t.Errorf("saved script color = %q after Liquid Glass, want glass:clear", saved[len(saved)-1].ScriptColor)
+	if len(saved) != 1 || saved[0].ScriptColor != "gradient:sunset" {
+		t.Errorf("saved = %+v after Liquid Glass, want glass still unsaved", saved)
 	}
-	assertSettingsLabelsInside(t, tt, []string{
+	for _, label := range []string{
 		"Style", "Solid", "Gradient", "Liquid Glass",
 		"Clear", "Frosted", "Prism", "Refracts the background through the letters.",
-	}, st.width, st.height)
+	} {
+		bringFaceLabelIntoView(st, label)
+	}
 	for _, label := range []string{"Sunset", "Ocean", "Black / White", "Custom…"} {
 		if _, ok := tt.Find(label); ok {
 			t.Errorf("Liquid Glass style shows %q", label)
@@ -706,12 +778,12 @@ func TestSettingsScriptInkStyles(t *testing.T) {
 	firstGlass := true
 	for _, p := range scriptInkPresetsFor(scriptInkKindGlass) {
 		label := langEN.tr(p.LabelKey)
-		r, ok := tt.Find(label)
-		if !ok {
-			t.Fatalf("glass tile %q not found", label)
-		}
+		r := bringFaceLabelIntoView(st, label)
 		if r.X < cardMinX-1 || r.X+r.W > cardMaxX+1 {
 			t.Errorf("glass tile %q spans x %.1f..%.1f outside card content %.0f..%.0f", label, r.X, r.X+r.W, cardMinX, cardMaxX)
+		}
+		if math.Abs(float64(r.H-settingsGlassTileH)) > 0.5 || r.H < 70 {
+			t.Errorf("glass tile %q height = %.1f, want loose %d", label, r.H, settingsGlassTileH)
 		}
 		if firstGlass {
 			glassRowY, firstGlass = r.Y, false
@@ -724,12 +796,13 @@ func TestSettingsScriptInkStyles(t *testing.T) {
 	if edgeBrightPixels(tt.Image(), clearR) == 0 || edgeBrightPixels(tt.Image(), prismR) != 0 {
 		t.Error("glass style selection ring not on Clear")
 	}
-	click("Prism")
+	st.click("Prism")
+	st.settle()
 	if w.scriptColor != "glass:prism" {
 		t.Errorf("scriptColor = %q after Prism, want glass:prism", w.scriptColor)
 	}
-	if saved[len(saved)-1].ScriptColor != "glass:prism" {
-		t.Errorf("saved script color = %q after Prism, want glass:prism", saved[len(saved)-1].ScriptColor)
+	if len(saved) != 1 || saved[0].ScriptColor != "gradient:sunset" {
+		t.Errorf("saved = %+v after Prism, want glass still unsaved", saved)
 	}
 	glassImg := clockImg()
 	if bytes.Equal(gradientImg.Pix, glassImg.Pix) || bytes.Equal(solidImg.Pix, glassImg.Pix) {
@@ -739,26 +812,28 @@ func TestSettingsScriptInkStyles(t *testing.T) {
 	if _, ok := tt.Find("Prism"); ok {
 		t.Error("Background tab shows glass tile")
 	}
-	st.switchTab("Text color")
-	assertSettingsLabelsInside(t, tt, []string{"Clear", "Frosted", "Prism", "Refracts the background through the letters."}, st.width, st.height)
+	st.switchTab("Face")
+	bringFaceLabelIntoView(st, "Prism")
 	prismR, ok = tt.Find("Prism")
 	if !ok || edgeBrightPixels(tt.Image(), prismR) == 0 {
 		t.Error("glass selection not preserved after switching tabs")
 	}
-	click("Solid")
+	bringFaceLabelIntoView(st, "Solid")
+	st.click("Solid")
+	st.settle()
 	if w.scriptColor != "" {
 		t.Errorf("scriptColor = %q after Solid style, want empty auto", w.scriptColor)
 	}
-	if saved[len(saved)-1].ScriptColor != "" {
-		t.Errorf("saved script color = %q after Solid style, want empty", saved[len(saved)-1].ScriptColor)
+	if len(saved) != 1 || saved[0].ScriptColor != "gradient:sunset" {
+		t.Errorf("saved = %+v after Solid style, want still one gradient save", saved)
 	}
-	if _, ok := tt.Find("Red"); !ok {
-		t.Error("Solid style does not show color dots")
-	}
+	bringFaceLabelIntoView(st, "Red")
 	if _, ok := tt.Find("Prism"); ok {
 		t.Error("Solid style still shows glass tiles")
 	}
-	click("Custom…")
+	bringFaceLabelIntoView(st, "Custom…")
+	st.click("Custom…")
+	st.settle()
 	if !w.pickerOpen {
 		t.Fatal("Custom… did not open the color picker after style changes")
 	}
@@ -771,8 +846,14 @@ func TestSettingsScriptInkStyles(t *testing.T) {
 	if w.pickerOpen {
 		t.Error("Done did not close the color picker")
 	}
+	bringFaceLabelIntoView(st, "Black / White")
 	if _, ok := tt.Find("Black / White"); !ok {
 		t.Error("Solid palette missing after closing the picker")
+	}
+	st.click("Save")
+	st.settle()
+	if len(saved) != 2 || saved[1].ScriptColor != "" {
+		t.Errorf("saved after final Save = %+v, want second record with empty script color", saved)
 	}
 }
 
@@ -783,48 +864,80 @@ func TestSettingsScriptInkStylesChinese(t *testing.T) {
 		pinned:   defaultPinned,
 		face:     faceScript,
 		lang:     langZH,
+		now:      func(time.Time) time.Time { return now },
 		saveLook: func(p prefs) { saved = append(saved, p) },
 	}
 	st := newSettingsTester(t, w, now)
-	st.switchTab("文字颜色")
+	st.switchTab("表盘")
 	assertSettingsLabelsInside(t, st.tt, []string{
+		"预览", "表盘样式", "经典表盘", "手写表盘", "翻页时钟", "手写文字",
+	}, st.width, st.height)
+	for _, label := range []string{
 		"文字颜色", "样式", "纯色", "渐变", "液态玻璃",
 		"黑白", "白色", "黑色", "红色", "自定义…",
-	}, st.width, st.height)
+	} {
+		bringFaceLabelIntoView(st, label)
+	}
+	bringFaceLabelIntoView(st, "渐变")
 	st.click("渐变")
+	st.settle()
 	if w.scriptColor != "gradient:sunset" {
 		t.Errorf("scriptColor = %q after Chinese 渐变, want gradient:sunset", w.scriptColor)
 	}
-	if len(saved) == 0 || saved[len(saved)-1].ScriptColor != "gradient:sunset" {
-		t.Errorf("saved = %+v, want gradient:sunset", saved)
+	if len(saved) != 0 {
+		t.Errorf("saved = %+v after Chinese 渐变, want no save before Save", saved)
 	}
-	assertSettingsLabelsInside(t, st.tt, []string{
+	for _, label := range []string{
 		"样式", "纯色", "渐变", "液态玻璃",
 		"日落", "海洋", "极光", "糖果", "流金", "霓虹", "星河", "薄荷",
 		"为时钟文字铺上流动的色彩。",
-	}, st.width, st.height)
+	} {
+		bringFaceLabelIntoView(st, label)
+	}
+	bringFaceLabelIntoView(st, "海洋")
 	st.click("海洋")
+	st.settle()
 	if w.scriptColor != "gradient:ocean" {
 		t.Errorf("scriptColor = %q after Chinese 海洋, want gradient:ocean", w.scriptColor)
 	}
+	if len(saved) != 0 {
+		t.Errorf("saved = %+v after Chinese 海洋, want no save before Save", saved)
+	}
+	bringFaceLabelIntoView(st, "液态玻璃")
 	st.click("液态玻璃")
+	st.settle()
 	if w.scriptColor != "glass:clear" {
 		t.Errorf("scriptColor = %q after Chinese 液态玻璃, want glass:clear", w.scriptColor)
 	}
-	assertSettingsLabelsInside(t, st.tt, []string{
+	for _, label := range []string{
 		"清透", "磨砂", "虹彩", "让背景透过文字折射出玻璃质感。",
-	}, st.width, st.height)
+	} {
+		bringFaceLabelIntoView(st, label)
+	}
+	bringFaceLabelIntoView(st, "磨砂")
 	st.click("磨砂")
+	st.settle()
 	if w.scriptColor != "glass:frosted" {
 		t.Errorf("scriptColor = %q after Chinese 磨砂, want glass:frosted", w.scriptColor)
 	}
-	if saved[len(saved)-1].ScriptColor != "glass:frosted" {
-		t.Errorf("saved script color = %q after Chinese 磨砂, want glass:frosted", saved[len(saved)-1].ScriptColor)
+	if len(saved) != 0 {
+		t.Errorf("saved = %+v after Chinese 磨砂, want no save before Save", saved)
 	}
+	st.click("保存")
+	st.settle()
+	if len(saved) != 1 || saved[0].ScriptColor != "glass:frosted" {
+		t.Errorf("saved = %+v after Save, want glass:frosted", saved)
+	}
+	bringFaceLabelIntoView(st, "纯色")
 	st.click("纯色")
+	st.settle()
 	if w.scriptColor != "" {
 		t.Errorf("scriptColor = %q after Chinese 纯色, want empty auto", w.scriptColor)
 	}
+	if len(saved) != 1 || saved[0].ScriptColor != "glass:frosted" {
+		t.Errorf("saved = %+v after 纯色, want still one saved glass look", saved)
+	}
+	bringFaceLabelIntoView(st, "红色")
 	if _, ok := st.tt.Find("红色"); !ok {
 		t.Error("Chinese Solid style missing color dots")
 	}
@@ -838,61 +951,70 @@ func TestSettingsScriptColorPalette(t *testing.T) {
 		pinned:   defaultPinned,
 		face:     faceScript,
 		lang:     langEN,
+		now:      func(time.Time) time.Time { return now },
 		saveLook: func(p prefs) { saved = append(saved, p) },
 		refresh:  func() { refreshCalls++ },
 	}
 	st := newSettingsTester(t, w, now)
-	st.switchTab("Text color")
+	st.switchTab("Face")
 	tt := st.tt
 	assertSettingsLabelsInside(t, tt, []string{
-		"Settings", "General", "Clock", "About",
-		"Text color", "Black / White", "White", "Black", "Gray", "Red", "Orange", "Yellow",
-		"Green", "Teal", "Blue", "Purple", "Pink", "Custom…",
+		"Settings", "General", "Clock", "Face", "Background", "About",
+		"Preview", "Face style", "Classic face", "Handwritten face", "Flip clock", "Handwritten text",
 	}, st.width, st.height)
-	for _, label := range []string{"System script", "Caveat", "No image", "No background", "Choose Image…"} {
+	for _, label := range []string{"No image", "No background"} {
 		if _, ok := tt.Find(label); ok {
-			t.Errorf("Text color tab shows %q, want that only on other tabs", label)
+			t.Errorf("Face tab shows %q, want that only on other tabs", label)
 		}
 	}
-	var rowY float64
-	firstRow := true
+	for _, label := range []string{
+		"Text color", "Black / White", "White", "Black", "Gray", "Red", "Orange", "Yellow",
+		"Green", "Teal", "Blue", "Purple", "Pink", "Custom…",
+	} {
+		bringFaceLabelIntoView(st, label)
+	}
+	cardMinX := float32(settingsPad + settingsSidebarW + settingsBodyGap + 14)
+	cardMaxX := float32(settingsWindowW - settingsPad - 14)
+	rowCols := map[int]int{}
 	for _, opt := range scriptColorOptions {
 		label := w.lang.tr(opt.LabelKey)
-		r, ok := tt.Find(label)
-		if !ok {
-			t.Fatalf("palette dot %q not found", label)
-		}
-		cardMinX := float32(settingsPad + settingsSidebarW + settingsBodyGap + 14)
-		cardMaxX := float32(settingsWindowW - settingsPad - 14)
+		r := bringFaceLabelIntoView(st, label)
 		if r.X < cardMinX-1 || r.X+r.W > cardMaxX+1 {
 			t.Errorf("palette dot %q spans x %.1f..%.1f outside card content %.0f..%.0f", label, r.X, r.X+r.W, cardMinX, cardMaxX)
 		}
-		y := float64(r.Y)
-		if firstRow {
-			rowY, firstRow = y, false
-		} else if math.Abs(y-rowY) > 1 {
-			t.Errorf("palette dot %q at y %.1f, want single row at %.1f", label, y, rowY)
+		if r.W < 48 || r.H < 48 {
+			t.Errorf("palette cell %q size = %.1fx%.1f, want comfortable swatch cell", label, r.W, r.H)
+		}
+		rowCols[int(math.Round(float64(r.Y)))]++
+	}
+	firstY, secondY := 1<<30, -1
+	for y := range rowCols {
+		if y < firstY {
+			firstY = y
+		}
+		if y > secondY {
+			secondY = y
 		}
 	}
+	if len(rowCols) != 2 || rowCols[firstY] != 7 || rowCols[secondY] != 6 {
+		t.Errorf("palette rows = %v, want two rows of 7 and 6 swatches", rowCols)
+	}
+	bringFaceLabelIntoView(st, "Red")
 	redRect, ok := tt.Find("Red")
 	if !ok {
 		t.Fatal("Red palette dot not found")
 	}
 	beforeRing := brightRingPixels(tt.Image(), redRect)
-	click := func(label string) {
-		t.Helper()
-		if err := tt.Click(label); err != nil {
-			t.Fatalf("clicking %q: %v", label, err)
-		}
-		st.syncSize()
-		tt.Frame()
+	if beforeRing != 0 {
+		t.Errorf("unselected Red dot ring pixels = %d, want none", beforeRing)
 	}
-	click("Red")
+	st.click("Red")
+	st.settle()
 	if w.scriptColor != "#ef4444" {
 		t.Errorf("scriptColor = %q after Red, want #ef4444", w.scriptColor)
 	}
-	if len(saved) == 0 || saved[len(saved)-1].ScriptColor != "#ef4444" {
-		t.Errorf("saved = %+v, want script color #ef4444", saved)
+	if len(saved) != 0 {
+		t.Errorf("saved = %+v after Red, want no save before Save", saved)
 	}
 	if refreshCalls == 0 {
 		t.Error("choosing a color did not refresh the main window")
@@ -902,18 +1024,28 @@ func TestSettingsScriptColorPalette(t *testing.T) {
 	if afterRing <= beforeRing || afterRing < 8 {
 		t.Errorf("selected Red dot ring pixels = %d (before %d), want visible selection ring", afterRing, beforeRing)
 	}
-	click("Black / White")
+	st.click("Save")
+	st.settle()
+	if len(saved) != 1 || saved[0].ScriptColor != "#ef4444" {
+		t.Errorf("saved = %+v after Save, want script color #ef4444", saved)
+	}
+	bringFaceLabelIntoView(st, "Black / White")
+	st.click("Black / White")
+	st.settle()
 	if w.scriptColor != "" {
 		t.Errorf("scriptColor = %q after Black / White, want empty auto", w.scriptColor)
 	}
-	if saved[len(saved)-1].ScriptColor != "" {
-		t.Errorf("saved script color = %q after Black / White, want empty", saved[len(saved)-1].ScriptColor)
+	if len(saved) != 1 || saved[0].ScriptColor != "#ef4444" {
+		t.Errorf("saved = %+v after Black / White, want new look unsaved", saved)
 	}
+	bringFaceLabelIntoView(st, "Red")
 	redRect, _ = tt.Find("Red")
 	if n := brightRingPixels(tt.Image(), redRect); n != 0 {
 		t.Errorf("Red dot still has %d ring pixels after choosing Black / White", n)
 	}
-	click("Custom…")
+	bringFaceLabelIntoView(st, "Custom…")
+	st.click("Custom…")
+	st.settle()
 	if !w.pickerOpen {
 		t.Fatal("Custom… did not open the color picker")
 	}
@@ -933,57 +1065,65 @@ func TestSettingsScriptColorPalette(t *testing.T) {
 	if _, ok := tt.Find("#2f2b25"); !ok {
 		t.Error("picker view does not show the initial hex color #2f2b25")
 	}
-	if err := tt.Click("Red"); err != nil {
-		t.Fatalf("clicking picker swatch Red: %v", err)
+	if err := tt.Click("Blue"); err != nil {
+		t.Fatalf("clicking picker swatch Blue: %v", err)
 	}
-	tt.Frame()
-	if w.pickerColor != ui.Hex("#ef4444") {
-		t.Errorf("pickerColor = %v after Red swatch, want #ef4444", w.pickerColor)
+	st.settle()
+	if w.pickerColor != ui.Hex("#3b82f6") {
+		t.Errorf("pickerColor = %v after Blue swatch, want #3b82f6", w.pickerColor)
 	}
-	if w.scriptColor != "#ef4444" {
-		t.Errorf("scriptColor = %q after picker Red swatch, want #ef4444", w.scriptColor)
+	if w.scriptColor != "#3b82f6" {
+		t.Errorf("scriptColor = %q after picker Blue swatch, want #3b82f6", w.scriptColor)
 	}
-	if saved[len(saved)-1].ScriptColor != "#ef4444" {
-		t.Errorf("saved script color = %q after picker Red swatch, want #ef4444", saved[len(saved)-1].ScriptColor)
+	if len(saved) != 1 || saved[0].ScriptColor != "#ef4444" {
+		t.Errorf("saved = %+v after picker Blue swatch, want still unsaved", saved)
 	}
-	if _, ok := tt.Find("#ef4444"); !ok {
-		t.Error("picker view does not show updated hex #ef4444")
+	if _, ok := tt.Find("#3b82f6"); !ok {
+		t.Error("picker view does not show updated hex #3b82f6")
 	}
 	if err := tt.Click("Done"); err != nil {
 		t.Fatalf("clicking Done: %v", err)
 	}
-	tt.Frame()
+	st.settle()
 	if w.pickerOpen {
 		t.Error("Done did not close the color picker view")
 	}
 	if _, ok := tt.Find("Back"); ok {
 		t.Error("palette view still shows Back after Done")
 	}
-	redRect, ok = tt.Find("Red")
+	bringFaceLabelIntoView(st, "Blue")
+	blueRect, ok := tt.Find("Blue")
 	if !ok {
-		t.Fatal("Red dot not found after Done")
+		t.Fatal("Blue dot not found after Done")
 	}
-	if n := brightRingPixels(tt.Image(), redRect); n < 8 {
-		t.Errorf("selected Red dot ring pixels = %d after Done, want selection preserved", n)
+	if n := brightRingPixels(tt.Image(), blueRect); n < 8 {
+		t.Errorf("selected Blue dot ring pixels = %d after Done, want selection preserved", n)
 	}
-	click("Custom…")
+	st.click("Save")
+	st.settle()
+	if len(saved) != 2 || saved[1].ScriptColor != "#3b82f6" {
+		t.Errorf("saved = %+v after second Save, want script color #3b82f6", saved)
+	}
+	bringFaceLabelIntoView(st, "Custom…")
+	st.click("Custom…")
+	st.settle()
 	if !w.pickerOpen {
 		t.Fatal("second Custom… did not open the picker")
 	}
-	tt.Frame()
 	if err := tt.Click("Back"); err != nil {
 		t.Fatalf("clicking Back: %v", err)
 	}
-	tt.Frame()
+	st.settle()
 	if w.pickerOpen {
 		t.Error("Back did not close the color picker view")
 	}
-	redRect, ok = tt.Find("Red")
+	bringFaceLabelIntoView(st, "Blue")
+	blueRect, ok = tt.Find("Blue")
 	if !ok {
-		t.Fatal("Red dot not found after Back")
+		t.Fatal("Blue dot not found after Back")
 	}
-	if n := brightRingPixels(tt.Image(), redRect); n < 8 {
-		t.Errorf("selected Red dot ring pixels = %d after Back, want selection preserved", n)
+	if n := brightRingPixels(tt.Image(), blueRect); n < 8 {
+		t.Errorf("selected Blue dot ring pixels = %d after Back, want selection preserved", n)
 	}
 }
 
@@ -991,14 +1131,16 @@ func TestSettingsPickerHiddenOnOtherTabs(t *testing.T) {
 	now := defaultSettingsNow()
 	w := &widget{pinned: defaultPinned, face: faceScript, lang: langEN}
 	st := newSettingsTester(t, w, now)
-	st.switchTab("Text color")
+	st.switchTab("Face")
+	bringFaceLabelIntoView(st, "Custom…")
 	st.click("Custom…")
+	st.settle()
 	if !w.pickerOpen {
 		t.Fatal("Custom… did not open the picker")
 	}
 	st.frame()
 	if _, ok := st.tt.Find("Pick from Screen"); !ok {
-		t.Fatal("picker not shown on Text color tab")
+		t.Fatal("picker not shown on Face tab")
 	}
 	st.switchTab("General")
 	if _, ok := st.tt.Find("Pick from Screen"); ok {
@@ -1010,9 +1152,9 @@ func TestSettingsPickerHiddenOnOtherTabs(t *testing.T) {
 	if !w.pickerOpen {
 		t.Error("switching tabs cleared pickerOpen")
 	}
-	st.switchTab("Text color")
+	st.switchTab("Face")
 	if _, ok := st.tt.Find("Pick from Screen"); !ok {
-		t.Error("picker did not return when switching back to Text color tab")
+		t.Error("picker did not return when switching back to Face tab")
 	}
 }
 
@@ -1052,8 +1194,10 @@ func TestSettingsScriptColorEyedropper(t *testing.T) {
 			close(done)
 		}
 		st := newSettingsTester(t, w, now)
-		st.switchTab("Text color")
+		st.switchTab("Face")
+		bringFaceLabelIntoView(st, "Custom…")
 		st.click("Custom…")
+		st.settle()
 		st.frame()
 		beforeRefreshCalls := refreshCalls
 		if err := st.tt.Click("Pick from Screen"); err != nil {
@@ -1092,8 +1236,8 @@ func TestSettingsScriptColorEyedropper(t *testing.T) {
 		if w.scriptColor != "#00ff00" {
 			t.Errorf("scriptColor = %q after eyedropper, want #00ff00", w.scriptColor)
 		}
-		if len(saved) != 1 || saved[0].ScriptColor != "#00ff00" {
-			t.Errorf("saved = %+v, want one record with script color #00ff00", saved)
+		if len(saved) != 0 {
+			t.Errorf("saved = %+v after eyedropper, want draft preview before Save", saved)
 		}
 		if !w.pickerOpen {
 			t.Error("eyedropper did not keep the picker view open")
@@ -1106,6 +1250,18 @@ func TestSettingsScriptColorEyedropper(t *testing.T) {
 		}
 		st.frame()
 		assertSettingsLabelsInside(t, st.tt, []string{"Back", "Done", "Pick from Screen", "Text color", "#00ff00"}, st.width, st.height)
+		if err := st.tt.Click("Done"); err != nil {
+			t.Fatalf("clicking Done after eyedropper: %v", err)
+		}
+		st.settle()
+		if w.pickerOpen {
+			t.Error("Done did not close the picker after eyedropper")
+		}
+		st.click("Save")
+		st.settle()
+		if len(saved) != 1 || saved[0].ScriptColor != "#00ff00" {
+			t.Errorf("saved = %+v after Save, want one record with script color #00ff00", saved)
+		}
 	})
 	t.Run("cancel keeps previous color", func(t *testing.T) {
 		var saved []prefs
@@ -1133,7 +1289,7 @@ func TestSettingsScriptColorEyedropper(t *testing.T) {
 			close(done)
 		}
 		st := newSettingsTester(t, w, now)
-		st.switchTab("Text color")
+		st.switchTab("Face")
 		w.openColorPicker()
 		st.frame()
 		if w.pickerColor != ui.Hex("#ef4444") {
@@ -1505,10 +1661,12 @@ func TestSettingsTabTransition(t *testing.T) {
 	if bytes.Equal(start.Pix, settled.Pix) {
 		t.Error("tab switch did not change rendered page")
 	}
-	assertSettingsLabelsInside(t, st.tt, []string{"Handwriting", "Used by the handwritten faces.", "System script", "Caveat"}, st.width, st.height)
+	assertSettingsLabelsInside(t, st.tt, []string{
+		"Preview", "Face style", "Classic face", "Handwritten face", "Flip clock", "Handwritten text",
+	}, st.width, st.height)
 	for _, label := range []string{"Appearance", "Choose Image…", "No image", "No background"} {
 		if _, ok := st.tt.Find(label); ok {
-			t.Errorf("Handwriting page still shows %q after switching tabs", label)
+			t.Errorf("Face page still shows %q after switching tabs", label)
 		}
 	}
 }
@@ -1744,39 +1902,38 @@ func TestSettingsFixedHeight(t *testing.T) {
 
 func TestSettingsRenderAllTabsAtFixedHeight(t *testing.T) {
 	now := defaultSettingsNow()
-	classicSidebar := []string{"General", "Clock", "Background", "About"}
-	handSidebar := []string{"General", "Clock", "Face", "Background", "About"}
-	scriptSidebar := []string{"General", "Clock", "Face", "Background", "About"}
+	fixed := func(time.Time) time.Time { return now }
+	sidebar := []string{"General", "Clock", "Face", "Background", "About"}
+	faceTop := []string{"Preview", "Face style", "Classic face", "Handwritten face", "Flip clock", "Handwritten text"}
 	cases := []struct {
 		name   string
 		mutate func(*widget)
 		labels []string
 	}{
-		{"general", nil, append(classicSidebar, "Appearance", "Theme", "System", "Language", "简体中文")},
-		{"clock", func(w *widget) {
-			w.now = func(time.Time) time.Time { return defaultSettingsNow() }
-			w.settingsTab = settingsTabClock
-		}, append(classicSidebar, "Time zone", "Serbia · Belgrade", "Local time 14:00", "Change Time Zone…", "Time format", "24-hour", "12-hour", "Always on top", "Start with Windows")},
-		{"handwriting", func(w *widget) { w.face = faceHandwritten; w.settingsTab = settingsTabFace }, append(handSidebar, "Used by the handwritten faces.", "System script", "Caveat", "Pacifico")},
-		{"text-color", func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabFace }, append(scriptSidebar, "Style", "Solid", "Gradient", "Liquid Glass", "Black / White", "White", "Custom…")},
-		{"text-color-gradient", func(w *widget) {
+		{"general", nil, append(sidebar, "Appearance", "Theme", "System", "Language", "简体中文")},
+		{"clock", func(w *widget) { w.settingsTab = settingsTabClock }, append(sidebar, "Time zone", "Serbia · Belgrade", "Local time 14:00", "Change Time Zone…", "Time format", "24-hour", "12-hour", "Always on top", "Start with Windows")},
+		{"face-classic", func(w *widget) { w.face = faceClassic; w.settingsTab = settingsTabFace }, append(sidebar, faceTop...)},
+		{"face-handwritten", func(w *widget) { w.face = faceHandwritten; w.settingsTab = settingsTabFace }, append(sidebar, faceTop...)},
+		{"face-flip", func(w *widget) { w.face = faceFlip; w.settingsTab = settingsTabFace }, append(sidebar, faceTop...)},
+		{"face-script", func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabFace }, append(sidebar, faceTop...)},
+		{"face-script-gradient", func(w *widget) {
 			w.face = faceScript
 			w.settingsTab = settingsTabFace
 			w.scriptColor = "gradient:sunset"
-		}, append(scriptSidebar, "Style", "Solid", "Gradient", "Liquid Glass", "Sunset", "Ocean", "Aurora", "Candy", "Gold", "Neon", "Galaxy", "Mint", "A shimmering blend across the clock text.")},
-		{"text-color-glass", func(w *widget) {
+		}, append(sidebar, faceTop...)},
+		{"face-script-glass", func(w *widget) {
 			w.face = faceScript
 			w.settingsTab = settingsTabFace
 			w.scriptColor = "glass:prism"
-		}, append(scriptSidebar, "Style", "Solid", "Gradient", "Liquid Glass", "Clear", "Frosted", "Prism", "Refracts the background through the letters.")},
-		{"background", func(w *widget) { w.settingsTab = settingsTabBackground }, append(classicSidebar, "No image", "No background", "Choose Image…", "Mountain dusk", "Emerald lake")},
-		{"background-script", func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabBackground }, append(scriptSidebar, "No image", "No background", "Choose Image…", "Mountain dusk", "Emerald lake")},
-		{"text-color-picker", func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabFace; w.pickerOpen = true }, append(scriptSidebar, "Back", "Done", "Pick from Screen", "Saturation and brightness", "Hue", "Opacity")},
-		{"about", func(w *widget) { w.settingsTab = settingsTabAbout }, append(classicSidebar, "Updates", "Check for Updates", "Open Releases")},
+		}, append(sidebar, faceTop...)},
+		{"background", func(w *widget) { w.settingsTab = settingsTabBackground }, append(sidebar, "No image", "No background", "Choose Image…", "Mountain dusk", "Emerald lake")},
+		{"background-script", func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabBackground }, append(sidebar, "No image", "No background", "Choose Image…", "Mountain dusk", "Emerald lake")},
+		{"face-picker", func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabFace; w.pickerOpen = true }, append(sidebar, "Back", "Done", "Pick from Screen", "Saturation and brightness", "Hue", "Opacity")},
+		{"about", func(w *widget) { w.settingsTab = settingsTabAbout }, append(sidebar, "Updates", "Check for Updates", "Open Releases")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			w := &widget{pinned: defaultPinned, face: faceClassic, lang: langEN}
+			w := &widget{pinned: defaultPinned, face: faceClassic, lang: langEN, now: fixed}
 			if tc.mutate != nil {
 				tc.mutate(w)
 			}
@@ -2003,28 +2160,41 @@ func TestSettingsAboutPinnedToSidebarBottom(t *testing.T) {
 
 func TestSettingsTabNormalizesOnFaceChange(t *testing.T) {
 	now := defaultSettingsNow()
-	w := &widget{pinned: defaultPinned, face: faceScript, lang: langEN, settingsTab: settingsTabFace}
-	st := newSettingsTester(t, w, now)
-	if _, ok := st.tt.Find("Black / White"); !ok {
-		t.Fatal("Text color page missing before the face change")
+	w := &widget{
+		pinned:      defaultPinned,
+		face:        faceScript,
+		lang:        langEN,
+		settingsTab: settingsTabFace,
+		now:         func(time.Time) time.Time { return now },
 	}
+	st := newSettingsTester(t, w, now)
+	bringFaceLabelIntoView(st, "Black / White")
+	scrollFaceTop(st)
 	w.face = faceClassic
 	w.refreshSettings()
+	st.frame()
+	if w.settingsTab != settingsTabFace {
+		t.Fatalf("settingsTab = %d after face change, want Face tab kept", w.settingsTab)
+	}
+	scrollFaceTop(st)
+	assertSettingsLabelsInside(t, st.tt, []string{
+		"Preview", "Face style", "Classic face", "Handwritten face", "Flip clock", "Handwritten text",
+	}, st.width, st.height)
+	if _, ok := st.tt.Find("Black / White"); ok {
+		t.Error("Text color controls still shown after the face changed to classic")
+	}
+	if _, ok := st.tt.Find("Appearance"); ok {
+		t.Error("General page shown after the face changed inside the Face tab")
+	}
+	w.settingsTab = 99
+	w.refreshSettings()
+	st.frame()
 	if w.settingsTab != settingsTabGeneral {
-		t.Fatalf("settingsTab = %d after face change, want normalized to %d", w.settingsTab, settingsTabGeneral)
+		t.Fatalf("settingsTab = %d after invalid tab, want normalized to %d", w.settingsTab, settingsTabGeneral)
 	}
 	st.frame()
-	if _, ok := st.tt.Find("Black / White"); ok {
-		t.Error("Text color page still shown after the face changed to classic")
-	}
 	if _, ok := st.tt.Find("Appearance"); !ok {
-		t.Error("normalized General page not shown after the face change")
-	}
-	assertSettingsLabelsInside(t, st.tt, []string{"General", "Clock", "Background", "About"}, st.width, st.height)
-	for _, label := range []string{"Handwriting", "Text color"} {
-		if _, ok := st.tt.Find(label); ok {
-			t.Errorf("classic sidebar shows hidden tab %q after normalization", label)
-		}
+		t.Error("normalized General page not shown after invalid tab")
 	}
 }
 
