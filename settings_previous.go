@@ -100,39 +100,34 @@ func drawLeftSpan(p *ui.Painter, x, cy float32, span ui.Span) float32 {
 	return w
 }
 
-func (s *settingsWindow) drawPreviousHoverPreview(p *ui.Painter, anchor ui.Rect, st facePreviewState, label string) {
-	cardW := float32(settingsPreviousHoverW)
-	x := anchor.X + (anchor.W-cardW)/2
-	if vis := p.Visible(); vis.W > 0 {
-		minX := vis.X + settingsPreviousHoverGap
-		maxX := vis.X + vis.W - settingsPreviousHoverGap - cardW
-		if maxX <= minX {
-			x = minX
-		} else if x < minX {
-			x = minX
-		} else if x > maxX {
-			x = maxX
-		}
-	}
-	y := anchor.Y - settingsPreviousHoverGap - settingsPreviousHoverCardH
-	if vis := p.Visible(); vis.H > 0 && y < vis.Y+settingsPreviousHoverGap {
-		y = anchor.Y + anchor.H + settingsPreviousHoverGap
-	}
-	card := ui.Rect{X: x, Y: y, W: cardW, H: settingsPreviousHoverCardH}
-	p.Fill(ui.Rect{X: card.X, Y: card.Y + 5, W: card.W, H: card.H}, ui.RGBA(0, 0, 0, 0.35), settingsPreviousHoverR)
-	p.Fill(card, ui.Hex("#151519"), settingsPreviousHoverR)
-	p.Stroke(card, ui.RGBA(255, 255, 255, 0.14), settingsPreviousHoverR, 1)
-	labelY := card.Y + settingsPreviousHoverPad + settingsPreviousHoverLabelH/2
-	drawLeftSpan(p, card.X+settingsPreviousHoverPad+2, labelY, ui.Span{Text: label, Size: 11, Weight: 700, Color: idleLabelColor})
-	preview := ui.Rect{
-		X: card.X + settingsPreviousHoverPad,
-		Y: card.Y + settingsPreviousHoverPad + settingsPreviousHoverLabelH + settingsPreviousHoverLabelGap,
-		W: cardW - 2*settingsPreviousHoverPad,
-		H: settingsPreviousHoverPreviewH,
-	}
-	drawFacePreviewSurface(p, preview, settingsPreviousPreviewR, st)
-	p.Clip(preview, settingsPreviousPreviewR, func() {
-		st.paintFace(p, preview, st.face, 0)
+func (s *settingsWindow) previousHoverCard(c *ui.Context, btn ui.Element, st facePreviewState, label string) {
+	card := ui.Column(c).Key("settings-previous-hover-card").
+		Width(settingsPreviousHoverW).Height(settingsPreviousHoverCardH).
+		Background(ui.Hex("#151519")).
+		Radius(settingsPreviousHoverR).
+		Border(1, ui.RGBA(255, 255, 255, 0.14)).
+		Shadow(0, 5, 0, 0, ui.RGBA(0, 0, 0, 0.35)).
+		Padding(settingsPreviousHoverPad).
+		Gap(settingsPreviousHoverLabelGap).
+		Absolute().AttachTo(btn, ui.AnchorTop, ui.AnchorBottom).
+		Margin(0, 0, settingsPreviousHoverGap, 0).
+		IgnoreInput(true)
+	card.Transition(ui.ElementTransition{
+		Duration:     160 * time.Millisecond,
+		ExitDuration: 120 * time.Millisecond,
+		Enter:        &ui.Motion{Opacity: 0, Y: 8, Scale: 0.97},
+		Exit:         &ui.Motion{Opacity: 0, Y: 6, Scale: 0.98},
+	})
+	card.Children(func() {
+		ui.Box(c).Height(settingsPreviousHoverLabelH).Draw(func(p *ui.Painter, r ui.Rect) {
+			drawLeftSpan(p, r.X+2, r.Y+r.H/2, ui.Span{Text: label, Size: 11, Weight: 700, Color: idleLabelColor})
+		})
+		ui.Box(c).Height(settingsPreviousHoverPreviewH).Draw(func(p *ui.Painter, r ui.Rect) {
+			drawFacePreviewSurface(p, r, settingsPreviousPreviewR, st)
+			p.Clip(r, settingsPreviousPreviewR, func() {
+				st.paintFace(p, r, st.face, 0)
+			})
+		})
 	})
 }
 
@@ -176,13 +171,10 @@ func (s *settingsWindow) footerPreviousControl(c *ui.Context, enabled bool) {
 		centeredUI(c, label, 12, 600, fg)
 	})
 	if enabled && pv != nil {
-		b.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			if !b.Hovered() {
-				return
-			}
-			s.drawPreviousHoverPreview(p, r, st, label)
-		})
 		b.OnClick(s.openPreviousPreviewPage)
+		if hovered && !pressed && !s.previousPreviewOpen {
+			s.previousHoverCard(c, b, st, label)
+		}
 	}
 }
 

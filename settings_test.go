@@ -571,7 +571,7 @@ func TestSettingsAboutTab(t *testing.T) {
 		"Settings", "General", "Clock", "Face", "About",
 		"Updates", "Version " + currentAppVersion(), "You're up to date.",
 		"Checks automatically after launch and once a day.",
-		"Check for Updates", "Open Releases",
+		"Check for Updates", "Open Releases", "Open GitHub repository", "What's New",
 	}, st.width, st.height)
 	for _, label := range []string{"Appearance", "No image", "No background", "Handwriting", "Time format"} {
 		if _, ok := st.tt.Find(label); ok {
@@ -589,6 +589,53 @@ func TestSettingsAboutTab(t *testing.T) {
 	}
 	if _, ok := st.tt.Find("You're up to date."); ok {
 		t.Error("About tab still shows up to date when an update is available")
+	}
+}
+
+func TestGitHubButtonInAboutTab(t *testing.T) {
+	now := defaultSettingsNow()
+	w := &widget{pinned: defaultPinned, face: faceClassic, lang: langEN}
+	st := newSettingsTester(t, w, now)
+	st.switchTab("About")
+	gh, ok := st.tt.Find("Open GitHub repository")
+	if !ok {
+		t.Fatal("About tab missing the GitHub repository button")
+	}
+	if gh.W != settingsButtonH || gh.H != settingsButtonH {
+		t.Errorf("GitHub button = %.0fx%.0f, want %dx%d", gh.W, gh.H, settingsButtonH, settingsButtonH)
+	}
+	rel, ok := st.tt.Find("Open Releases")
+	if !ok {
+		t.Fatal("About tab missing the Open Releases button")
+	}
+	if gh.X < rel.X+rel.W {
+		t.Errorf("GitHub button at %.1f is not right of Open Releases at %.1f..%.1f", gh.X, rel.X, rel.X+rel.W)
+	}
+	if gh.Y > rel.Y || rel.Y+rel.H > gh.Y+gh.H {
+		t.Errorf("GitHub button row %.1f..%.1f does not share the row with Open Releases text at %.1f..%.1f", gh.Y, gh.Y+gh.H, rel.Y, rel.Y+rel.H)
+	}
+	updates, ok := st.tt.Find("Updates")
+	if !ok {
+		t.Fatal("About tab missing the Updates section title")
+	}
+	if gh.Y < updates.Y || gh.X+gh.W > float32(st.width) || gh.Y+gh.H > float32(st.height) {
+		t.Errorf("GitHub button %.1f..%.1f x %.1f..%.1f outside the Updates section bounds", gh.X, gh.X+gh.W, gh.Y, gh.Y+gh.H)
+	}
+	wn, ok := st.tt.Find("What's New")
+	if !ok {
+		t.Fatal("About tab missing the What's New reopen button")
+	}
+	if wn.Y <= gh.Y+gh.H {
+		t.Errorf("What's New button Y = %.1f, want below the button row ending at %.1f", wn.Y, gh.Y+gh.H)
+	}
+	whatsNewCalls := 0
+	st.s.w.openWhatsNew = func() { whatsNewCalls++ }
+	st.click("What's New")
+	if whatsNewCalls != 1 {
+		t.Errorf("openWhatsNew calls = %d, want 1", whatsNewCalls)
+	}
+	if githubIcon == nil {
+		t.Fatal("embedded GitHub icon did not parse")
 	}
 }
 
@@ -2023,7 +2070,7 @@ func TestSettingsRenderAllTabsAtFixedHeight(t *testing.T) {
 			w.scriptColor = "glass:prism"
 		}, append(sidebar, faceTop...)},
 		{"face-picker", func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabFace; w.pickerOpen = true }, append(sidebar, "Back", "Done", "Pick from Screen", "Saturation and brightness", "Hue", "Opacity")},
-		{"about", func(w *widget) { w.settingsTab = settingsTabAbout }, append(sidebar, "Updates", "Check for Updates", "Open Releases")},
+		{"about", func(w *widget) { w.settingsTab = settingsTabAbout }, append(sidebar, "Updates", "Check for Updates", "Open Releases", "Open GitHub repository", "What's New")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

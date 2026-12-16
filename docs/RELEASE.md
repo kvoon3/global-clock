@@ -62,7 +62,9 @@ quarantine. For public distribution, configure `macos.signingIdentity` and
 ## Cut a release
 
 1. Bump `version` in `mygo.json` and `appVersion` in `main.go` (a test keeps
-   them equal), and add the matching `## <version>` section to `CHANGELOG.md`.
+   them equal), and add the matching `## <version>` section to `CHANGELOG.md`
+   before tagging: the What's-New window shown after an update and the
+   update-window notes fallback both read that section.
 2. Push the `v<version>` tag. `.github/workflows/release.yml` runs on a macOS
    runner, checks the tag against `mygo.json`, builds the macOS assets and
    uploads them to the draft release `v<version>`. Build the Windows assets

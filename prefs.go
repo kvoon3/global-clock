@@ -309,28 +309,7 @@ func lookEqual(a, b prefs) bool {
 		wallpaperConfigEqual(a.Wallpapers[faceBackgroundScript], b.Wallpapers[faceBackgroundScript])
 }
 
-func savePrefs(path string, p prefs) error {
-	p = normalizePrefs(p)
-	st := storedPrefs{
-		Version:     prefsSchemaVersion,
-		Face:        p.Face,
-		Theme:       p.Theme,
-		Hour12:      p.Hour12,
-		Zone:        p.Zone,
-		Pinned:      p.Pinned,
-		Language:    p.Language,
-		Font:        p.Font,
-		ScriptColor: p.ScriptColor,
-		Wallpapers:  cloneFaceWallpapers(p.Wallpapers),
-	}
-	if p.Previous != nil {
-		prev := lookToStored(cloneLook(*p.Previous))
-		st.Previous = &prev
-	}
-	data, err := json.MarshalIndent(st, "", "  ")
-	if err != nil {
-		return err
-	}
+func writeFileAtomic(path string, data []byte) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -359,4 +338,29 @@ func savePrefs(path string, p prefs) error {
 		return err
 	}
 	return nil
+}
+
+func savePrefs(path string, p prefs) error {
+	p = normalizePrefs(p)
+	st := storedPrefs{
+		Version:     prefsSchemaVersion,
+		Face:        p.Face,
+		Theme:       p.Theme,
+		Hour12:      p.Hour12,
+		Zone:        p.Zone,
+		Pinned:      p.Pinned,
+		Language:    p.Language,
+		Font:        p.Font,
+		ScriptColor: p.ScriptColor,
+		Wallpapers:  cloneFaceWallpapers(p.Wallpapers),
+	}
+	if p.Previous != nil {
+		prev := lookToStored(cloneLook(*p.Previous))
+		st.Previous = &prev
+	}
+	data, err := json.MarshalIndent(st, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeFileAtomic(path, data)
 }

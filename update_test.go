@@ -295,3 +295,47 @@ func TestFormatBytes(t *testing.T) {
 		}
 	}
 }
+
+func TestAvailableModelChangelogFallback(t *testing.T) {
+	manifest := &mygo.Update{Version: "0.3.0", Notes: "- Manifest note wins."}
+	m := availableModel(langEN, "0.2.0", manifest, "")
+	if len(m.notes) != 1 || m.notes[0] != "• Manifest note wins." {
+		t.Errorf("manifest notes = %q, want the manifest bullet", m.notes)
+	}
+
+	fallback := &mygo.Update{Version: "0.4.0"}
+	m = availableModel(langEN, "0.2.0", fallback, "")
+	if len(m.notes) == 0 {
+		t.Fatal("empty manifest notes did not fall back to the embedded changelog")
+	}
+	if m.notes[0] != "• Windows installer (NSIS): per-user install, Start menu and optional desktop" {
+		t.Errorf("fallback first note = %q, want the embedded 0.4.0 opening line", m.notes[0])
+	}
+	found := false
+	for _, line := range m.notes {
+		if line == "• Single instance; launching again restores and focuses the running clock." {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("fallback notes %q are missing the single-instance bullet", m.notes)
+	}
+
+	tagged := &mygo.Update{Version: "v0.4.0"}
+	m = availableModel(langEN, "0.2.0", tagged, "")
+	if len(m.notes) == 0 {
+		t.Error("v-tagged manifest version did not match the embedded entry")
+	}
+
+	unknown := &mygo.Update{Version: "9.9.9"}
+	m = availableModel(langEN, "0.2.0", unknown, "")
+	if m.notes != nil {
+		t.Errorf("unknown version notes = %q, want nil", m.notes)
+	}
+	u := &appUpdater{model: m, lang: langEN}
+	tt := ui.NewTesterWith(u.view, updWindowW, updWindowH, ui.TesterOptions{})
+	tt.Frame()
+	if _, ok := tt.Find("No release notes were provided."); !ok {
+		t.Error("unknown version did not render the no-notes message")
+	}
+}
