@@ -98,11 +98,11 @@ func newSettingsTester(t *testing.T, w *widget, times ...time.Time) *settingsTes
 	if len(times) > 0 && !times[0].IsZero() {
 		now = times[0]
 	}
-	return newSettingsTesterAt(t, w, settingsWindowW, settingsWindowHeightFor(w, settingsTestWorkArea), now)
+	return newSettingsTesterAt(t, w, settingsWindowW, settingsWindowHeight(settingsTestWorkArea), now)
 }
 
 func (st *settingsTester) syncSize() {
-	h := settingsWindowHeightFor(st.w, settingsTestWorkArea)
+	h := settingsWindowHeight(settingsTestWorkArea)
 	if h != st.height {
 		st.tt.SetSize(settingsWindowW, h)
 		st.height = h
@@ -1040,10 +1040,14 @@ func TestSettingsWindowHeightAndPosition(t *testing.T) {
 		work mygo.Rectangle
 		want int
 	}{
-		{mygo.Rectangle{Height: 1032}, 800},
+		{mygo.Rectangle{Height: 1032}, 680},
+		{mygo.Rectangle{Height: 900}, 680},
+		{mygo.Rectangle{Height: 700}, 652},
 		{mygo.Rectangle{Height: 500}, 452},
-		{mygo.Rectangle{Height: 200}, 240},
-		{mygo.Rectangle{Height: 100}, 240},
+		{mygo.Rectangle{Height: 440}, 420},
+		{mygo.Rectangle{Height: 300}, 284},
+		{mygo.Rectangle{Height: 200}, 184},
+		{mygo.Rectangle{Height: 100}, 160},
 	}
 	for _, tc := range cases {
 		if got := settingsWindowHeight(tc.work); got != tc.want {
@@ -1086,7 +1090,7 @@ func TestSettingsRootOpaqueOverBrightBackdrop(t *testing.T) {
 	w := &widget{pinned: defaultPinned, face: faceClassic, lang: langEN}
 	s := newSettingsWindow(w, nil)
 	w.settingsWin = s
-	height := settingsWindowHeightFor(w, settingsTestWorkArea)
+	height := settingsWindowHeight(settingsTestWorkArea)
 	backdrop := func(c *ui.Context) {
 		s.view(c)
 		c.Root().Background(ui.RGB(255, 64, 32))
@@ -1110,7 +1114,7 @@ func TestSettingsOpenAnimation(t *testing.T) {
 	w := &widget{pinned: defaultPinned, face: faceClassic, lang: langEN}
 	s := newSettingsWindow(w, nil)
 	w.settingsWin = s
-	height := settingsWindowHeightFor(w, settingsTestWorkArea)
+	height := settingsWindowHeight(settingsTestWorkArea)
 	tt := ui.NewTesterWith(s.view, settingsWindowW, height, ui.TesterOptions{Now: now})
 	first := snapshotRGBA(tt.Image())
 	if c := pixelAt(first, settingsWindowW/2, height/2); c.A > 10 {
@@ -1393,67 +1397,29 @@ func TestSettingsBackgroundPresetChinese(t *testing.T) {
 	}
 }
 
-func TestSettingsDesiredHeights(t *testing.T) {
-	newW := func(mutate func(*widget)) *widget {
-		w := &widget{pinned: defaultPinned, face: faceClassic, lang: langEN}
-		if mutate != nil {
-			mutate(w)
-		}
-		return w
-	}
-	general := newW(nil)
-	clock := newW(func(w *widget) { w.settingsTab = settingsTabClock })
-	clockErr := newW(func(w *widget) { w.settingsTab = settingsTabClock; w.loginErr = true })
-	about := newW(func(w *widget) { w.settingsTab = settingsTabAbout })
-	scriptGeneral := newW(func(w *widget) { w.face = faceScript })
-	textColor := newW(func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabTextColor })
-	handwriting := newW(func(w *widget) { w.face = faceHandwritten; w.settingsTab = settingsTabHandwriting })
-	background := newW(func(w *widget) { w.settingsTab = settingsTabBackground })
-	backgroundErr := newW(func(w *widget) { w.settingsTab = settingsTabBackground; w.backgroundErr = true })
-	scriptPicker := newW(func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabTextColor; w.pickerOpen = true })
-	cases := []struct {
-		name string
-		w    *widget
-		want int
-	}{
-		{"general", general, 230},
-		{"clock", clock, 230},
-		{"clock-login-error", clockErr, 230},
-		{"about", about, 230},
-		{"script-general", scriptGeneral, 306},
-		{"text-color", textColor, 306},
-		{"handwriting", handwriting, 316},
-		{"background", background, 688},
-		{"background-error", backgroundErr, 707},
-		{"text-color-picker", scriptPicker, 556},
-	}
-	for _, tc := range cases {
-		if got := settingsDesiredHeight(tc.w); got != tc.want {
-			t.Errorf("%s: settingsDesiredHeight = %d, want %d", tc.name, got, tc.want)
-		}
-	}
-	if !(settingsDesiredHeight(general) <= settingsDesiredHeight(scriptGeneral) && settingsDesiredHeight(scriptGeneral) <= settingsDesiredHeight(textColor) && settingsDesiredHeight(textColor) <= settingsDesiredHeight(handwriting) && settingsDesiredHeight(handwriting) < settingsDesiredHeight(scriptPicker) && settingsDesiredHeight(scriptPicker) < settingsDesiredHeight(background)) {
-		t.Errorf("desired heights not ordered: general=%d script-general=%d text-color=%d handwriting=%d picker=%d background=%d", settingsDesiredHeight(general), settingsDesiredHeight(scriptGeneral), settingsDesiredHeight(textColor), settingsDesiredHeight(handwriting), settingsDesiredHeight(scriptPicker), settingsDesiredHeight(background))
-	}
+func TestSettingsFixedHeight(t *testing.T) {
 	big := settingsTestWorkArea
-	if got := settingsWindowHeightFor(about, big); got != settingsMinH {
-		t.Errorf("clamped about height = %d, want minimum %d", got, settingsMinH)
+	if got := settingsWindowHeight(big); got != settingsWindowH {
+		t.Errorf("fixed height on large work area = %d, want %d", got, settingsWindowH)
 	}
-	if got := settingsWindowHeightFor(background, big); got != 688 {
-		t.Errorf("background tab height = %d, want desired 688", got)
+	if settingsWindowH > settingsWindowMaxH {
+		t.Errorf("settingsWindowH = %d exceeds max %d", settingsWindowH, settingsWindowMaxH)
 	}
-	if got := settingsWindowHeightFor(scriptPicker, big); got != 556 {
-		t.Errorf("script picker height = %d, want desired 556", got)
+	if settingsMinH > settingsWindowH {
+		t.Errorf("settingsMinH = %d exceeds fixed height %d", settingsMinH, settingsWindowH)
 	}
-	if got := settingsWindowHeightFor(scriptPicker, mygo.Rectangle{Width: 1200, Height: 500}); got != 452 {
-		t.Errorf("script picker on small work area = %d, want max clamp 452", got)
+	if got := settingsWindowHeight(mygo.Rectangle{Width: 1200, Height: 500}); got != 452 {
+		t.Errorf("small work area height = %d, want max clamp 452", got)
 	}
-	if got := settingsWindowHeightFor(backgroundErr, mygo.Rectangle{Width: 1200, Height: 440}); got != 392 {
-		t.Errorf("background error tab on small work area = %d, want max clamp 392", got)
+	if got := settingsWindowHeight(mygo.Rectangle{Width: 1200, Height: 440}); got != settingsMinH {
+		t.Errorf("work area just under min = %d, want minimum %d", got, settingsMinH)
+	}
+	if got := settingsWindowHeight(mygo.Rectangle{Width: 1200, Height: 300}); got != 284 {
+		t.Errorf("tiny work area height = %d, want 284", got)
 	}
 }
 
-func TestSettingsRenderAtDesiredHeights(t *testing.T) {
+func TestSettingsRenderAllTabsAtFixedHeight(t *testing.T) {
 	now := defaultSettingsNow()
 	classicSidebar := []string{"General", "Clock", "Background", "About"}
 	handSidebar := []string{"General", "Clock", "Handwriting", "Background", "About"}
@@ -1478,7 +1444,10 @@ func TestSettingsRenderAtDesiredHeights(t *testing.T) {
 			if tc.mutate != nil {
 				tc.mutate(w)
 			}
-			height := settingsWindowHeightFor(w, settingsTestWorkArea)
+			height := settingsWindowHeight(settingsTestWorkArea)
+			if height != settingsWindowH {
+				t.Fatalf("height = %d, want fixed %d", height, settingsWindowH)
+			}
 			st := newSettingsTesterAt(t, w, settingsWindowW, height, now)
 			assertSettingsLabelsInside(t, st.tt, tc.labels, settingsWindowW, st.height)
 		})
@@ -1658,9 +1627,9 @@ func TestSettingsAboutPinnedToSidebarBottom(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := &widget{pinned: defaultPinned, face: tc.face, lang: langEN, settingsTab: settingsTabBackground}
-			height := settingsWindowHeightFor(w, settingsTestWorkArea)
-			if height != 688 {
-				t.Fatalf("%s Background tab height = %d, want 688", tc.name, height)
+			height := settingsWindowHeight(settingsTestWorkArea)
+			if height != settingsWindowH {
+				t.Fatalf("%s Background tab height = %d, want fixed %d", tc.name, height, settingsWindowH)
 			}
 			st := newSettingsTesterAt(t, w, settingsWindowW, height, now)
 			prevCenter := float32(-100)
@@ -1693,12 +1662,6 @@ func TestSettingsAboutPinnedToSidebarBottom(t *testing.T) {
 				t.Errorf("%s About center = %.1f, want bottom row center %.1f", tc.name, aboutCenter, wantCenter)
 			}
 		})
-	}
-	if got, want := settingsWindowHeightFor(&widget{pinned: defaultPinned, face: faceClassic, lang: langEN}, settingsTestWorkArea), 240; got != want {
-		t.Errorf("classic General height = %d, want %d", got, want)
-	}
-	if got, want := settingsWindowHeightFor(&widget{pinned: defaultPinned, face: faceScript, lang: langEN}, settingsTestWorkArea), 306; got != want {
-		t.Errorf("script General height = %d, want %d", got, want)
 	}
 }
 
@@ -1733,9 +1696,9 @@ func TestSettingsMaxHeightScrollsOverflow(t *testing.T) {
 	now := defaultSettingsNow()
 	w := &widget{pinned: defaultPinned, face: faceScript, lang: langEN, settingsTab: settingsTabBackground}
 	work := mygo.Rectangle{X: 0, Y: 0, Width: 1200, Height: 440}
-	height := settingsWindowHeightFor(w, work)
-	if height != 392 {
-		t.Fatalf("window height on small work area = %d, want 392", height)
+	height := settingsWindowHeight(work)
+	if height != settingsMinH {
+		t.Fatalf("window height on small work area = %d, want minimum %d", height, settingsMinH)
 	}
 	st := newSettingsTesterAt(t, w, settingsWindowW, height, now)
 	tt := st.tt
@@ -1821,10 +1784,7 @@ func TestSettingsDynamicWallpapersAndRotation(t *testing.T) {
 	if len(saved) == 0 || !reflect.DeepEqual(saved[len(saved)-1].Wallpaper, w.wallpaper) {
 		t.Errorf("rotation config not saved: %+v", saved)
 	}
-	if got := settingsDesiredHeight(w); got != 717 {
-		t.Errorf("rotation background height = %d, want 717", got)
-	}
-	rot := newSettingsTesterAt(t, w, settingsWindowW, settingsDesiredHeight(w), now)
+	rot := newSettingsTesterAt(t, w, settingsWindowW, settingsWindowHeight(settingsTestWorkArea), now)
 	assertSettingsLabelsInside(t, rot.tt, []string{
 		"Mode", "Single", "Rotate", "Rotating · Day Cycle",
 		"Every", "5 min", "15 min", "30 min", "1 hour", "1 day",
@@ -1890,7 +1850,7 @@ func TestSettingsDynamicWallpapersChinese(t *testing.T) {
 	if w.wallpaper.Mode != wallpaperModeRotation {
 		t.Fatalf("mode after 轮换 = %+v", w.wallpaper)
 	}
-	rot := newSettingsTesterAt(t, w, settingsWindowW, settingsDesiredHeight(w), now)
+	rot := newSettingsTesterAt(t, w, settingsWindowW, settingsWindowHeight(settingsTestWorkArea), now)
 	assertSettingsLabelsInside(t, rot.tt, []string{
 		"模式", "单张", "轮换", "轮换中 · 极光流影",
 		"间隔", "5 分钟", "15 分钟", "30 分钟", "1 小时", "1 天",
@@ -1900,5 +1860,56 @@ func TestSettingsDynamicWallpapersChinese(t *testing.T) {
 	rot.settle()
 	if w.wallpaper.IntervalMinutes != 60 {
 		t.Errorf("interval after 1 小时 = %d", w.wallpaper.IntervalMinutes)
+	}
+}
+
+func TestSettingsSidebarTabsLeftAligned(t *testing.T) {
+	now := defaultSettingsNow()
+	padLeft := settingsPad + settingsSidebarPad + settingsTabTextPad
+	w := &widget{pinned: defaultPinned, face: faceScript, lang: langEN}
+	st := newSettingsTester(t, w, now)
+	st.tt.Move(settingsWindowW/2, float32(st.height)-settingsPad/2)
+	st.tt.Frame()
+	st.settle()
+	img := st.tt.Image()
+	for _, label := range []string{"General", "Clock", "Handwriting", "Text color", "Background", "About"} {
+		r, ok := st.tt.Find(label)
+		if !ok {
+			t.Fatalf("missing tab %q", label)
+		}
+		minX := 1 << 30
+		for y := int(r.Y) + 12; y < int(r.Y+r.H)-12; y++ {
+			for x := int(r.X) + 6; x < int(r.X+r.W)-6; x++ {
+				c := pixelAt(img, x, y)
+				ink := c.A > 200 && c.R < 120
+				if label != "General" {
+					ink = c.A > 200 && c.R > 100
+				}
+				if ink && x < minX {
+					minX = x
+				}
+			}
+		}
+		if minX == 1<<30 {
+			t.Fatalf("tab %q has no visible text pixels", label)
+		}
+		if float64(minX) < float64(padLeft)-1 || float64(minX) > float64(padLeft)+3 {
+			t.Errorf("tab %q text starts at x=%d, want left aligned near %d", label, minX, padLeft)
+		}
+	}
+}
+
+func TestSettingsWindowIsNotAlwaysOnTop(t *testing.T) {
+	w := &widget{pinned: defaultPinned, face: faceClassic, lang: langEN}
+	s := newSettingsWindow(w, nil)
+	opts := s.windowOptions(120, 80, settingsWindowH)
+	if opts.AlwaysOnTop {
+		t.Error("settings window options set AlwaysOnTop; settings should not stay pinned like the clock")
+	}
+	if opts.Width != settingsWindowW || opts.Height != settingsWindowH {
+		t.Errorf("settings window size = %dx%d, want %dx%d", opts.Width, opts.Height, settingsWindowW, settingsWindowH)
+	}
+	if opts.Position == nil || opts.Position.X != 120 || opts.Position.Y != 80 {
+		t.Errorf("settings window position = %+v, want (120, 80)", opts.Position)
 	}
 }

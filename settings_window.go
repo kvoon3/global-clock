@@ -18,7 +18,9 @@ const (
 
 const (
 	settingsWindowW    = 560
+	settingsWindowH    = 680
 	settingsWindowMaxH = 800
+	settingsMinH       = 420
 	settingsWindowEdge = 48
 	settingsPad        = 16
 	settingsRootGap    = 12
@@ -27,34 +29,12 @@ const (
 	settingsSidebarPad = 4
 	settingsSidebarGap = 2
 	settingsTabItemH   = 36
+	settingsTabTextPad = 14
 	settingsBodyGap    = 14
 	settingsContentW   = settingsWindowW - 2*settingsPad - settingsSidebarW - settingsBodyGap
-	settingsMinH       = 240
 	settingsCloseDelay = 170 * time.Millisecond
 	settingsTabSlide   = 220 * time.Millisecond
-)
-
-const (
-	settingsLine10         = 14
-	settingsLine11         = 15
-	settingsChoiceH        = 24
-	settingsSwitchH        = 20
-	settingsButtonH        = 30
-	settingsFontCellH      = 42
-	settingsFontGridGap    = 6
-	settingsBgTileH        = 64
-	settingsLiveTileH      = 78
-	settingsBgGridGap      = 8
-	settingsSectionPad     = 10
-	settingsSectionGap     = 5
-	settingsLoginErrGap    = 3
-	settingsPickerGap      = 8
-	settingsSectionTitleH  = settingsLine10
-	settingsPageGap        = 10
-	settingsDotH           = 30
-	settingsPickerRowH     = 24
-	settingsPickerPreviewH = 84
-	settingsPickerScrollH  = 322
+	settingsLiveTileH  = 78
 )
 
 type settingsWindow struct {
@@ -80,17 +60,14 @@ func newSettingsWindow(w *widget, main *mygo.Window) *settingsWindow {
 }
 
 func settingsWindowHeight(work mygo.Rectangle) int {
-	h := min(settingsWindowMaxH, work.Height-settingsWindowEdge)
-	if h < settingsMinH {
-		h = max(settingsMinH, work.Height-16)
-	}
-	return h
-}
-
-func settingsWindowHeightFor(w *widget, work mygo.Rectangle) int {
-	h := min(settingsDesiredHeight(w), settingsWindowHeight(work))
-	if h < settingsMinH {
-		h = settingsMinH
+	h := min(settingsWindowH, settingsWindowMaxH)
+	if work.Height > 0 {
+		minH := settingsMinH
+		if fit := work.Height - 16; minH > fit {
+			minH = max(fit, 160)
+		}
+		h = min(h, max(work.Height-settingsWindowEdge, minH))
+		h = max(h, minH)
 	}
 	return h
 }
@@ -136,97 +113,21 @@ func settingsWindowPosition(work mygo.Rectangle, width, height int) (int, int) {
 	return work.X + (work.Width-width)/2, work.Y + (work.Height-height)/2
 }
 
-func settingsSidebarMinH(w *widget) int {
-	n := len(settingsVisibleTabs(w))
-	return 2*settingsSidebarPad + n*settingsTabItemH + (n-1)*settingsSidebarGap
-}
-
-func settingsSectionH(children ...int) int {
-	h := 2*settingsSectionPad + settingsSectionTitleH
-	for _, ch := range children {
-		h += settingsSectionGap + ch
+func (s *settingsWindow) windowOptions(x, y, height int) mygo.WindowOptions {
+	return mygo.WindowOptions{
+		Title:             s.w.lang.tr("settings_title"),
+		Width:             settingsWindowW,
+		Height:            height,
+		Position:          &mygo.Point{X: x, Y: y},
+		UseContentSize:    true,
+		Frameless:         true,
+		Transparent:       true,
+		DisableResize:     true,
+		DisableMaximize:   true,
+		DisableFullScreen: true,
+		DisableShadow:     true,
+		Content:           ui.View(s.view),
 	}
-	return h
-}
-
-func settingsHandGridH() int {
-	rows := (len(handFontOptions) + 1) / 2
-	return rows*settingsFontCellH + (rows-1)*settingsFontGridGap
-}
-
-func settingsBgGridH() int {
-	rows := (len(builtinBackgrounds) + 2) / 3
-	return rows*settingsBgTileH + (rows-1)*settingsBgGridGap
-}
-
-func settingsDynamicGridH() int {
-	return 2*settingsLiveTileH + settingsBgGridGap
-}
-
-func settingsGeneralContentH() int {
-	return settingsSectionH(settingsChoiceH, settingsChoiceH)
-}
-
-func settingsClockContentH(loginErr bool) int {
-	loginBlock := settingsSwitchH
-	if loginErr {
-		loginBlock += settingsLoginErrGap + settingsLine10
-	}
-	return settingsSectionH(settingsChoiceH, settingsSwitchH, loginBlock)
-}
-
-func settingsHandwritingContentH() int {
-	return settingsSectionH(settingsLine10, settingsHandGridH())
-}
-
-func settingsTextColorContentH(pickerOpen bool) int {
-	if pickerOpen {
-		return settingsPickerContentH()
-	}
-	return settingsSectionH(settingsDotH)
-}
-
-func settingsBackgroundContentH(w *widget) int {
-	children := []int{settingsChoiceH, settingsLine11}
-	if w.wallpaper.Mode == wallpaperModeRotation {
-		children = append(children, settingsChoiceH)
-	}
-	if w.backgroundErr {
-		children = append(children, settingsLine10)
-	}
-	children = append(children, settingsBgGridH(), settingsButtonH)
-	return settingsSectionH(children...) + settingsPageGap + settingsSectionH(settingsDynamicGridH())
-}
-
-func settingsAboutContentH() int {
-	return settingsSectionH(settingsLine11, settingsLine10, settingsButtonH)
-}
-
-func settingsPickerContentH() int {
-	return settingsPickerRowH + settingsPickerGap + settingsPickerPreviewH + settingsPickerGap +
-		settingsPickerScrollH + settingsPickerGap + settingsButtonH
-}
-
-func settingsContentH(w *widget) int {
-	switch w.settingsTab {
-	case settingsTabClock:
-		return settingsClockContentH(w.loginErr)
-	case settingsTabHandwriting:
-		return settingsHandwritingContentH()
-	case settingsTabTextColor:
-		return settingsTextColorContentH(w.pickerOpen)
-	case settingsTabBackground:
-		return settingsBackgroundContentH(w)
-	case settingsTabAbout:
-		return settingsAboutContentH()
-	default:
-		return settingsGeneralContentH()
-	}
-}
-
-func settingsDesiredHeight(w *widget) int {
-	body := max(settingsSidebarMinH(w), settingsContentH(w))
-	return 2*settingsPad + settingsHeaderH + settingsRootGap + body
 }
 
 func (s *settingsWindow) workArea() mygo.Rectangle {
@@ -256,23 +157,9 @@ func (s *settingsWindow) open() {
 		return
 	}
 	work := s.workArea()
-	height := settingsWindowHeightFor(s.w, work)
+	height := settingsWindowHeight(work)
 	x, y := settingsWindowPosition(work, settingsWindowW, height)
-	win := mygo.NewWindow(mygo.WindowOptions{
-		Title:             w.lang.tr("settings_title"),
-		Width:             settingsWindowW,
-		Height:            height,
-		Position:          &mygo.Point{X: x, Y: y},
-		UseContentSize:    true,
-		Frameless:         true,
-		Transparent:       true,
-		DisableResize:     true,
-		DisableMaximize:   true,
-		DisableFullScreen: true,
-		DisableShadow:     true,
-		AlwaysOnTop:       true,
-		Content:           ui.View(s.view),
-	})
+	win := mygo.NewWindow(s.windowOptions(x, y, height))
 	s.win = win
 	s.full = false
 	s.closing = false
@@ -343,7 +230,7 @@ func (s *settingsWindow) invalidate() {
 }
 
 func (s *settingsWindow) syncHeight() {
-	desired := settingsWindowHeightFor(s.w, s.workArea())
+	desired := settingsWindowHeight(s.workArea())
 	bounds := s.win.Bounds()
 	if bounds.Height == desired && bounds.Width == settingsWindowW {
 		return
