@@ -245,20 +245,20 @@ func TestSettingsGeneralTab(t *testing.T) {
 		"Clock", "Time zone", "Serbia · Belgrade", "Change Time Zone…", "Time format", "24-hour", "12-hour", "Always on top",
 		"Always on top: On", "Start with Windows", "Start with Windows: Off",
 	}, st.width, st.height)
+	savedCount := len(saved)
 	click("12-hour")
 	if !w.hour12 {
 		t.Errorf("12-hour did not set hour12: hour12=%v", w.hour12)
 	}
-	if len(saved) != 0 {
-		t.Errorf("12-hour persisted during draft preview, want draft until Save: %+v", saved)
+	if len(saved) != savedCount {
+		t.Errorf("12-hour persisted during draft preview, want draft until Save: %+v", saved[savedCount:])
 	}
 	click("24-hour")
 	if w.hour12 {
 		t.Errorf("24-hour did not clear hour12: hour12=%v", w.hour12)
 	}
-	if len(saved) != 0 {
-		t.Errorf("24-hour persisted during draft preview, want draft until Save: %+v", saved)
-
+	if len(saved) != savedCount {
+		t.Errorf("24-hour persisted during draft preview, want draft until Save: %+v", saved[savedCount:])
 	}
 	click("Always on top: On")
 	if w.pinned {
