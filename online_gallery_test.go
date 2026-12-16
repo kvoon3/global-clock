@@ -1091,3 +1091,27 @@ func TestOnlineGalleryDefaultsAndParsing(t *testing.T) {
 		t.Error("defaultOnlineGallery is missing fetch functions")
 	}
 }
+
+func TestLoadOnlineBackgroundKeepsBitmapWhenCacheWriteFails(t *testing.T) {
+	dir := t.TempDir()
+	blocker := filepath.Join(dir, "blocked")
+	if err := os.WriteFile(blocker, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cacheDir := filepath.Join(blocker, "gallery")
+	full := testGalleryPNG(t, 8, 8, color.RGBA{R: 20, G: 200, B: 90, A: 255})
+	fetched := 0
+	bmp, err := loadOnlineBackground(cacheDir, "7", func(url string) ([]byte, error) {
+		fetched++
+		return full, nil
+	})
+	if err != nil || bmp == nil {
+		t.Fatalf("loadOnlineBackground with unwritable cache = %v, %v; want decoded bitmap", bmp, err)
+	}
+	if fetched != 1 {
+		t.Errorf("fetch calls = %d, want 1", fetched)
+	}
+	if _, statErr := os.Stat(galleryCachePath(cacheDir, "7")); statErr == nil {
+		t.Error("cache file exists under blocked path")
+	}
+}

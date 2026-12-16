@@ -217,8 +217,8 @@ func loadOnlineBackground(cacheDir, id string, fetch func(string) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
-	if err := writeGalleryCache(cacheDir, id, data); err != nil {
-		return nil, err
+	if cacheDir != "" {
+		_ = writeGalleryCache(cacheDir, id, data)
 	}
 	return bmp, nil
 }
