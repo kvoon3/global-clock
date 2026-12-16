@@ -46,6 +46,7 @@ type widget struct {
 	pin                 func(bool)
 	saveLook            func(prefs)
 	checkUpdate         func()
+	openWhatsNew        func()
 	openSettings        func()
 	updateAvailable     string
 	refresh             func()

@@ -21,6 +21,7 @@ const (
 	updPadY       = 22
 	updContentW   = updWindowW - 2*updPadX
 	releasesURL   = "https://github.com/kvoon3/global-clock/releases"
+	repoURL       = "https://github.com/kvoon3/global-clock"
 	updCheckEvery = 24 * time.Hour
 	updFirstCheck = 10 * time.Second
 	updRetryCheck = time.Hour
