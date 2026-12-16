@@ -26,6 +26,18 @@ const (
 	settingsCardBorderWidth = 1.6
 )
 
+type facePreviewBackground struct {
+	spec    string
+	dynamic bool
+	bitmap  *ui.Bitmap
+	hour    float32
+	elapsed float32
+}
+
+func (b facePreviewBackground) present() bool {
+	return b.dynamic || b.bitmap != nil
+}
+
 type facePreviewState struct {
 	face        int
 	now         time.Time
@@ -35,6 +47,7 @@ type facePreviewState struct {
 	lang        Lang
 	handFamily  string
 	scriptColor string
+	bg          facePreviewBackground
 }
 
 func facePreviewInkLuminance(c ui.Color) float32 {
@@ -91,12 +104,58 @@ func drawFacePreviewBackdrop(p *ui.Painter, r ui.Rect, dark bool, face int, scri
 	p.Stroke(r, ui.RGBA(255, 255, 255, 0.10), radius, 1)
 }
 
+func drawFacePreviewSurface(p *ui.Painter, r ui.Rect, radius float32, st facePreviewState) {
+	if bg := st.bg; bg.present() {
+		if bg.dynamic {
+			drawn := false
+			p.Clip(r, radius, func() {
+				drawn = drawDynamicWallpaper(p, r, bg.spec, bg.hour, bg.elapsed, 0)
+			})
+			if drawn {
+				p.Stroke(r, ui.RGBA(255, 255, 255, 0.10), radius, 1)
+				return
+			}
+		} else {
+			p.Clip(r, radius, func() {
+				p.Image(bg.bitmap, r, ui.Cover)
+			})
+			p.Stroke(r, ui.RGBA(255, 255, 255, 0.10), radius, 1)
+			return
+		}
+	}
+	drawFacePreviewBackdrop(p, r, st.dark, st.face, st.scriptColor, radius)
+}
+
 func (w *widget) previewNow() time.Time {
 	raw := w.wallpaperNow()
 	if w.now == nil && w.zone >= 0 && w.zone < len(clock.Places) {
 		return raw.In(clock.Places[w.zone].Zone)
 	}
 	return raw
+}
+
+func (w *widget) facePreviewBackground() facePreviewBackground {
+	if !faceSupportsBackground(w.face) {
+		return facePreviewBackground{}
+	}
+	now := w.wallpaperNow()
+	spec := w.activeWallpaperSpec(now)
+	if spec == "" {
+		return facePreviewBackground{}
+	}
+	if isDynamicWallpaperSpec(spec) {
+		return facePreviewBackground{
+			spec:    spec,
+			dynamic: true,
+			hour:    dayCycleHour(now),
+			elapsed: liveWallpaperElapsed(now, &w.wallpaperEpoch),
+		}
+	}
+	bmp := w.bitmapForWallpaper(spec)
+	if bmp == nil {
+		return facePreviewBackground{}
+	}
+	return facePreviewBackground{spec: spec, bitmap: bmp}
 }
 
 func (w *widget) facePreviewState() facePreviewState {
@@ -114,6 +173,7 @@ func (w *widget) facePreviewState() facePreviewState {
 		lang:        w.lang,
 		handFamily:  w.handFontFamily(),
 		scriptColor: w.scriptColor,
+		bg:          w.facePreviewBackground(),
 	}
 }
 
@@ -141,20 +201,18 @@ func (w *widget) settingsFacePage(c *ui.Context, cardW float32) {
 		w.settingsTextColorSection(c, cardW)
 	}
 	if faceSupportsBackground(st.face) {
+		ui.Text(c, st.lang.tr("settings_face_background_hint")).Width(cardW).Padding(2, 0).FontSize(11.5).FontWeight(600).TextColor(idleLabelColor.Alpha(0.72)).SingleLine()
 		w.settingsBackgroundPage(c, cardW)
 	}
 }
 
-func (w *widget) settingsFacePreview(c *ui.Context, cardW float32, st facePreviewState) {
-	h := float32(settingsFacePreviewH)
-	label := st.lang.tr("settings_face_preview")
-	box := ui.Box(c).Key("settings-face-preview").Label(label).Width(cardW).Height(h)
-	backdrop := func(p *ui.Painter, r ui.Rect) {
-		drawFacePreviewBackdrop(p, r, st.dark, st.face, st.scriptColor, settingsFacePreviewR)
-	}
+func facePreviewView(c *ui.Context, key, label string, cardW, h, radius float32, st facePreviewState) ui.Element {
+	box := ui.Box(c).Key(key).Label(label).Width(cardW).Height(h)
 	if st.face == faceScript {
 		if fx, ok := scriptGlassEffect(st.scriptColor, st.dark, h); ok {
-			box.Draw(backdrop).Children(func() {
+			return box.Draw(func(p *ui.Painter, r ui.Rect) {
+				drawFacePreviewSurface(p, r, radius, st)
+			}).Children(func() {
 				outer := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0)
 				outer.Children(func() {
 					ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Draw(func(p *ui.Painter, r ui.Rect) {
@@ -162,13 +220,18 @@ func (w *widget) settingsFacePreview(c *ui.Context, cardW float32, st facePrevie
 					}).Effect(fx)
 				})
 			})
-			return
 		}
 	}
-	box.Draw(func(p *ui.Painter, r ui.Rect) {
-		backdrop(p, r)
-		st.paintFace(p, r, st.face, 0)
+	return box.Draw(func(p *ui.Painter, r ui.Rect) {
+		drawFacePreviewSurface(p, r, radius, st)
+		p.Clip(r, radius, func() {
+			st.paintFace(p, r, st.face, 0)
+		})
 	})
+}
+
+func (w *widget) settingsFacePreview(c *ui.Context, cardW float32, st facePreviewState) {
+	facePreviewView(c, "settings-face-preview", st.lang.tr("settings_face_preview"), cardW, settingsFacePreviewH, settingsFacePreviewR, st)
 }
 
 func (w *widget) settingsFaceSelector(c *ui.Context, cardW float32, st facePreviewState) {

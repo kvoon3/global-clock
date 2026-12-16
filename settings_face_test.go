@@ -151,6 +151,44 @@ func hasLabel(tt *ui.Tester, label string) bool {
 	return ok
 }
 
+func faceDraftForTest(st *settingsTester) *widget {
+	st.t.Helper()
+	if st.s == nil || st.s.w == nil {
+		st.t.Fatal("settings draft widget not started")
+	}
+	return st.s.w
+}
+
+func faceLookSnapshot(w *widget) prefs {
+	return prefs{
+		Face:        w.face,
+		Theme:       w.theme,
+		Hour12:      w.hour12,
+		Zone:        w.place().ID,
+		Pinned:      append([]string{}, w.pinnedPlaces...),
+		Language:    w.langPref,
+		Font:        w.handFont,
+		ScriptColor: w.scriptColor,
+		Wallpapers:  cloneFaceWallpapers(w.wallpapers),
+	}
+}
+
+func faceReferencePreview(t *testing.T, now time.Time, w *widget) (ui.Rect, *image.RGBA) {
+	t.Helper()
+	st := newSettingsTester(t, w, now)
+	st.switchTab("Face")
+	return facePreviewAtTop(t, st)
+}
+
+func assertFaceClockFrozen(t *testing.T, mainTT *ui.Tester, want *image.RGBA, now time.Time) {
+	t.Helper()
+	mainTT.Frame()
+	settleSettings(t, mainTT)
+	if got := snapshotRGBA(mainTT.Image()); !rectPixelsEqual(want, got, ui.Rect{X: 0, Y: 0, W: 160, H: 160}) {
+		t.Error("main clock changed before Save")
+	}
+}
+
 func TestSettingsFaceTabSwitchesDraftFace(t *testing.T) {
 	now := defaultSettingsNow()
 	var saved []prefs
@@ -164,10 +202,19 @@ func TestSettingsFaceTabSwitchesDraftFace(t *testing.T) {
 		saveLook:   func(p prefs) { saved = append(saved, p) },
 		refresh:    func() { refreshCalls++ },
 	}
+	baseLook := faceLookSnapshot(w)
+	mainTT := ui.NewTesterWith(w.view, 160, 160, ui.TesterOptions{Now: now})
+	mainTT.Frame()
+	settleSettings(t, mainTT)
+	classicClock := snapshotRGBA(mainTT.Image())
 	st := newSettingsTester(t, w, now)
+	draft := faceDraftForTest(st)
+	if draft == w {
+		t.Fatal("settings did not start a draft clone")
+	}
 	st.switchTab("Face")
-	if w.settingsTab != settingsTabFace {
-		t.Fatalf("settingsTab = %d, want Face", w.settingsTab)
+	if draft.settingsTab != settingsTabFace {
+		t.Fatalf("settingsTab = %d, want Face", draft.settingsTab)
 	}
 	preview, classicImg := facePreviewAtTop(t, st)
 	if math.Abs(float64(preview.W-float32(settingsContentW))) > 0.5 || math.Abs(float64(preview.H-settingsFacePreviewH)) > 0.5 {
@@ -213,15 +260,22 @@ func TestSettingsFaceTabSwitchesDraftFace(t *testing.T) {
 	}
 	st.click("Flip clock")
 	st.settle()
-	if w.face != faceFlip {
-		t.Fatalf("face = %d after Flip clock, want %d", w.face, faceFlip)
+	if draft.face != faceFlip {
+		t.Fatalf("draft face = %d after Flip clock, want %d", draft.face, faceFlip)
+	}
+	if w.face != faceClassic {
+		t.Errorf("base face = %d after draft Flip clock, want classic baseline", w.face)
+	}
+	if !lookEqual(faceLookSnapshot(w), baseLook) {
+		t.Error("draft face change mutated the base widget")
 	}
 	if len(saved) != 0 {
 		t.Errorf("saved = %+v after clicking face card, want no save before Save", saved)
 	}
-	if refreshCalls == 0 {
-		t.Error("face card click did not refresh the main clock")
+	if refreshCalls != 0 {
+		t.Errorf("draft face change refreshed the desktop clock %d times, want 0 before Save", refreshCalls)
 	}
+	assertFaceClockFrozen(t, mainTT, classicClock, now)
 	if !hasLabel(st.tt, "Previewing unsaved changes") {
 		t.Error("unsaved preview hint missing after face change")
 	}
@@ -242,18 +296,18 @@ func TestSettingsFaceTabSwitchesDraftFace(t *testing.T) {
 	}
 	st.click("Handwritten face")
 	st.settle()
-	if w.face != faceHandwritten {
-		t.Fatalf("face = %d after Handwritten face, want %d", w.face, faceHandwritten)
+	if draft.face != faceHandwritten {
+		t.Fatalf("draft face = %d after Handwritten face, want %d", draft.face, faceHandwritten)
 	}
-	if len(saved) != 0 {
-		t.Errorf("saved = %+v after face clicks, want no save before Save", saved)
+	if w.face != faceClassic || len(saved) != 0 {
+		t.Errorf("Handwritten click touched base or saved: base face=%d saved=%+v", w.face, saved)
 	}
 	bringFaceLabelIntoView(st, "Caveat")
 	bringFaceLabelIntoView(st, "Classic face")
 	st.click("Classic face")
 	st.settle()
-	if w.face != faceClassic {
-		t.Fatalf("face = %d after Classic face, want %d", w.face, faceClassic)
+	if draft.face != faceClassic {
+		t.Fatalf("draft face = %d after Classic face, want %d", draft.face, faceClassic)
 	}
 	if hasLabel(st.tt, "Caveat") {
 		t.Error("Classic face page still renders handwriting font cells")
@@ -261,21 +315,29 @@ func TestSettingsFaceTabSwitchesDraftFace(t *testing.T) {
 	if len(saved) != 0 {
 		t.Errorf("saved = %+v after returning to Classic, want no save before Save", saved)
 	}
-	mainTT := ui.NewTesterWith(w.view, 160, 160, ui.TesterOptions{Now: now})
-	mainTT.Frame()
-	settleSettings(t, mainTT)
-	classicClock := snapshotRGBA(mainTT.Image())
 	bringFaceLabelIntoView(st, "Flip clock")
 	st.click("Flip clock")
 	st.settle()
+	if draft.face != faceFlip || w.face != faceClassic {
+		t.Fatalf("draft face=%d base face=%d after second Flip clock click", draft.face, w.face)
+	}
+	assertFaceClockFrozen(t, mainTT, classicClock, now)
+	st.click("Save")
+	st.settle()
 	if w.face != faceFlip {
-		t.Fatalf("face = %d after second Flip clock click, want %d", w.face, faceFlip)
+		t.Fatalf("base face = %d after Save, want %d", w.face, faceFlip)
+	}
+	if len(saved) != 1 || saved[0].Face != faceFlip {
+		t.Fatalf("saved = %+v after Save, want one Flip record", saved)
+	}
+	if refreshCalls == 0 {
+		t.Error("Save did not refresh the main clock")
 	}
 	mainTT.Frame()
 	settleSettings(t, mainTT)
 	flipClock := snapshotRGBA(mainTT.Image())
 	if rectPixelsEqual(classicClock, flipClock, ui.Rect{X: 0, Y: 0, W: 160, H: 160}) {
-		t.Error("main clock did not update live when the draft face changed")
+		t.Error("main clock did not update after Save")
 	}
 }
 
@@ -366,9 +428,10 @@ func TestSettingsFacePreviewReflectsFormatThemeAndTime(t *testing.T) {
 	}
 	st := newSettingsTester(t, w, now)
 	st.switchTab("Face")
+	draft := faceDraftForTest(st)
 	r, img24 := facePreviewAtTop(t, st)
-	w.hour12 = true
-	w.refreshSettings()
+	draft.setHour12(true)
+	draft.refreshSettings()
 	st.frame()
 	_, img12 := facePreviewAtTop(t, st)
 	if rectPixelsEqual(img24, img12, r) {
@@ -377,12 +440,18 @@ func TestSettingsFacePreviewReflectsFormatThemeAndTime(t *testing.T) {
 	if faceRectPixelCount(img24, r, func(c color.RGBA) bool { return c.A == 255 }) == 0 {
 		t.Error("preview blank after 12-hour switch")
 	}
-	w.theme = "dark"
-	w.refreshSettings()
+	if w.hour12 {
+		t.Error("draft 12-hour switch mutated the base widget")
+	}
+	draft.setThemePreference("dark")
+	draft.refreshSettings()
 	st.frame()
 	_, darkImg := facePreviewAtTop(t, st)
 	if rectPixelsEqual(img12, darkImg, r) {
 		t.Error("dark theme preview matches light theme preview")
+	}
+	if w.theme != "" {
+		t.Errorf("base theme = %q after draft dark theme, want empty", w.theme)
 	}
 	lightLum := faceRectMeanLuminance(img12, r)
 	darkLum := faceRectMeanLuminance(darkImg, r)
@@ -410,6 +479,7 @@ func TestSettingsFaceFontSwitchUpdatesPreview(t *testing.T) {
 	}
 	st := newSettingsTester(t, w, now)
 	st.switchTab("Face")
+	draft := faceDraftForTest(st)
 	preview, before := facePreviewAtTop(t, st)
 	for _, opt := range handFontOptions {
 		label := opt.Name
@@ -427,8 +497,11 @@ func TestSettingsFaceFontSwitchUpdatesPreview(t *testing.T) {
 	}
 	st.click("Caveat")
 	st.settle()
-	if w.handFont != "caveat" {
-		t.Fatalf("handFont = %q after Caveat, want caveat", w.handFont)
+	if draft.handFont != "caveat" {
+		t.Fatalf("draft handFont = %q after Caveat, want caveat", draft.handFont)
+	}
+	if w.handFont != "" {
+		t.Errorf("base handFont = %q after draft Caveat, want empty", w.handFont)
 	}
 	if len(saved) != 0 {
 		t.Errorf("saved = %+v after font click, want no save before Save", saved)
@@ -440,8 +513,8 @@ func TestSettingsFaceFontSwitchUpdatesPreview(t *testing.T) {
 	bringFaceLabelIntoView(st, "System script")
 	st.click("System script")
 	st.settle()
-	if w.handFont != "" {
-		t.Fatalf("handFont = %q after System script, want empty", w.handFont)
+	if draft.handFont != "" {
+		t.Fatalf("draft handFont = %q after System script, want empty", draft.handFont)
 	}
 	if len(saved) != 0 {
 		t.Errorf("saved = %+v after font clicks, want no save before Save", saved)
@@ -465,12 +538,16 @@ func TestSettingsFaceInkPreviewUpdates(t *testing.T) {
 	}
 	st := newSettingsTester(t, w, now)
 	st.switchTab("Face")
+	draft := faceDraftForTest(st)
 	preview, solidImg := facePreviewAtTop(t, st)
 	bringFaceLabelIntoView(st, "Gradient")
 	st.click("Gradient")
 	st.settle()
-	if w.scriptColor != "gradient:sunset" {
-		t.Fatalf("scriptColor = %q after Gradient, want gradient:sunset", w.scriptColor)
+	if draft.scriptColor != "gradient:sunset" {
+		t.Fatalf("draft scriptColor = %q after Gradient, want gradient:sunset", draft.scriptColor)
+	}
+	if w.scriptColor != "" {
+		t.Errorf("base scriptColor = %q after draft Gradient, want empty", w.scriptColor)
 	}
 	if len(saved) != 0 {
 		t.Errorf("saved = %+v after Gradient, want no save before Save", saved)
@@ -507,8 +584,8 @@ func TestSettingsFaceInkPreviewUpdates(t *testing.T) {
 	bringFaceLabelIntoView(st, "Ocean")
 	st.click("Ocean")
 	st.settle()
-	if w.scriptColor != "gradient:ocean" {
-		t.Fatalf("scriptColor = %q after Ocean, want gradient:ocean", w.scriptColor)
+	if draft.scriptColor != "gradient:ocean" {
+		t.Fatalf("draft scriptColor = %q after Ocean, want gradient:ocean", draft.scriptColor)
 	}
 	_, oceanImg := facePreviewAtTop(t, st)
 	if rectPixelsEqual(gradImg, oceanImg, preview) {
@@ -517,8 +594,8 @@ func TestSettingsFaceInkPreviewUpdates(t *testing.T) {
 	bringFaceLabelIntoView(st, "Liquid Glass")
 	st.click("Liquid Glass")
 	st.settle()
-	if w.scriptColor != "glass:clear" {
-		t.Fatalf("scriptColor = %q after Liquid Glass, want glass:clear", w.scriptColor)
+	if draft.scriptColor != "glass:clear" {
+		t.Fatalf("draft scriptColor = %q after Liquid Glass, want glass:clear", draft.scriptColor)
 	}
 	if len(saved) != 0 {
 		t.Errorf("saved = %+v after ink changes, want no save before Save", saved)
@@ -548,8 +625,11 @@ func TestSettingsFaceInkPreviewUpdates(t *testing.T) {
 	bringFaceLabelIntoView(st, "Prism")
 	st.click("Prism")
 	st.settle()
-	if w.scriptColor != "glass:prism" {
-		t.Fatalf("scriptColor = %q after Prism, want glass:prism", w.scriptColor)
+	if draft.scriptColor != "glass:prism" {
+		t.Fatalf("draft scriptColor = %q after Prism, want glass:prism", draft.scriptColor)
+	}
+	if w.scriptColor != "" || len(saved) != 0 {
+		t.Errorf("Prism touched base or saved: base=%q saved=%+v", w.scriptColor, saved)
 	}
 	_, prismImg := facePreviewAtTop(t, st)
 	if rectPixelsEqual(glassImg, prismImg, preview) {
@@ -572,23 +652,24 @@ func TestSettingsFaceSaveCommitsFaceFontAndInk(t *testing.T) {
 		saveLook:   func(p prefs) { saved = append(saved, p) },
 	}
 	st := newSettingsTester(t, w, now)
+	draft := faceDraftForTest(st)
 	st.switchTab("Face")
 	st.click("Handwritten face")
 	st.settle()
-	if w.face != faceHandwritten || len(saved) != 0 {
-		t.Fatalf("after Handwritten face: face=%d saved=%+v", w.face, saved)
+	if draft.face != faceHandwritten || w.face != faceClassic || len(saved) != 0 {
+		t.Fatalf("after Handwritten face: draft face=%d base face=%d saved=%+v", draft.face, w.face, saved)
 	}
 	bringFaceLabelIntoView(st, "Caveat")
 	st.click("Caveat")
 	st.settle()
-	if w.handFont != "caveat" || len(saved) != 0 {
-		t.Fatalf("after Caveat: handFont=%q saved=%+v", w.handFont, saved)
+	if draft.handFont != "caveat" || w.handFont != "" || len(saved) != 0 {
+		t.Fatalf("after Caveat: draft font=%q base font=%q saved=%+v", draft.handFont, w.handFont, saved)
 	}
 	bringFaceLabelIntoView(st, "Handwritten text")
 	st.click("Handwritten text")
 	st.settle()
-	if w.face != faceScript || len(saved) != 0 {
-		t.Fatalf("after Handwritten text: face=%d saved=%+v", w.face, saved)
+	if draft.face != faceScript || w.face != faceClassic || len(saved) != 0 {
+		t.Fatalf("after Handwritten text: draft face=%d base face=%d saved=%+v", draft.face, w.face, saved)
 	}
 	bringFaceLabelIntoView(st, "Gradient")
 	st.click("Gradient")
@@ -596,8 +677,8 @@ func TestSettingsFaceSaveCommitsFaceFontAndInk(t *testing.T) {
 	bringFaceLabelIntoView(st, "Ocean")
 	st.click("Ocean")
 	st.settle()
-	if w.scriptColor != "gradient:ocean" || len(saved) != 0 {
-		t.Fatalf("after Ocean: scriptColor=%q saved=%+v", w.scriptColor, saved)
+	if draft.scriptColor != "gradient:ocean" || w.scriptColor != "" || len(saved) != 0 {
+		t.Fatalf("after Ocean: draft ink=%q base ink=%q saved=%+v", draft.scriptColor, w.scriptColor, saved)
 	}
 	if !hasLabel(st.tt, "Previewing unsaved changes") {
 		t.Error("unsaved preview hint missing before Save")
@@ -606,6 +687,9 @@ func TestSettingsFaceSaveCommitsFaceFontAndInk(t *testing.T) {
 	st.settle()
 	if len(saved) != 1 {
 		t.Fatalf("saved records = %d, want 1 after Save", len(saved))
+	}
+	if w.face != faceScript || w.handFont != "caveat" || w.scriptColor != "gradient:ocean" {
+		t.Errorf("base look after Save = face %d font %q ink %q, want script caveat gradient:ocean", w.face, w.handFont, w.scriptColor)
 	}
 	got := saved[0]
 	if got.Face != faceScript || got.Font != "caveat" || got.ScriptColor != "gradient:ocean" {
@@ -634,7 +718,9 @@ func TestSettingsFaceDraftDiscardAndPrevious(t *testing.T) {
 			now:        func(time.Time) time.Time { return now },
 			saveLook:   func(p prefs) { saved = append(saved, p) },
 		}
+		baseLook := faceLookSnapshot(w)
 		st := newSettingsTester(t, w, now)
+		draft := faceDraftForTest(st)
 		st.switchTab("Face")
 		st.click("Handwritten face")
 		st.settle()
@@ -650,8 +736,11 @@ func TestSettingsFaceDraftDiscardAndPrevious(t *testing.T) {
 		bringFaceLabelIntoView(st, "Aurora")
 		st.click("Aurora")
 		st.settle()
-		if w.face != faceScript || w.handFont != "sacramento" || w.scriptColor != "gradient:aurora" {
-			t.Fatalf("draft look = face %d font %q ink %q", w.face, w.handFont, w.scriptColor)
+		if draft.face != faceScript || draft.handFont != "sacramento" || draft.scriptColor != "gradient:aurora" {
+			t.Fatalf("draft look = face %d font %q ink %q, want script sacramento gradient:aurora", draft.face, draft.handFont, draft.scriptColor)
+		}
+		if !lookEqual(faceLookSnapshot(w), baseLook) {
+			t.Fatal("draft edits mutated the base widget before close")
 		}
 		if len(saved) != 0 {
 			t.Fatalf("saved = %+v before closing, want no save", saved)
@@ -661,7 +750,10 @@ func TestSettingsFaceDraftDiscardAndPrevious(t *testing.T) {
 			t.Fatal("close did not mark settings closed")
 		}
 		if w.face != faceScript || w.handFont != "" || w.scriptColor != "" {
-			t.Errorf("after close look = face %d font %q ink %q, want original script blank look", w.face, w.handFont, w.scriptColor)
+			t.Errorf("base look after close = face %d font %q ink %q, want original script blank look", w.face, w.handFont, w.scriptColor)
+		}
+		if !lookEqual(faceLookSnapshot(w), baseLook) {
+			t.Error("closing without Save changed the base widget")
 		}
 		if w.deferPersistence {
 			t.Error("close left draft mode active")
@@ -681,6 +773,7 @@ func TestSettingsFaceDraftDiscardAndPrevious(t *testing.T) {
 			saveLook:   func(p prefs) { saved = append(saved, p) },
 		}
 		st := newSettingsTester(t, w, now)
+		draft := faceDraftForTest(st)
 		st.switchTab("Face")
 		st.click("Flip clock")
 		st.settle()
@@ -689,29 +782,66 @@ func TestSettingsFaceDraftDiscardAndPrevious(t *testing.T) {
 		if len(saved) != 1 || saved[0].Face != faceFlip {
 			t.Fatalf("saved after Save = %+v, want flip", saved)
 		}
+		if w.face != faceFlip {
+			t.Fatalf("base face after Save = %d, want flip", w.face)
+		}
 		st.click("Handwritten face")
 		st.settle()
-		if w.face != faceHandwritten || len(saved) != 1 {
-			t.Fatalf("draft face = %d saved=%d, want handwritten unsaved", w.face, len(saved))
+		if draft.face != faceHandwritten || w.face != faceFlip || len(saved) != 1 {
+			t.Fatalf("draft face = %d base face = %d saved=%d, want handwritten unsaved on flip base", draft.face, w.face, len(saved))
 		}
 		st.click("Previous settings")
 		st.settle()
+		if !st.s.previousPreviewOpen {
+			t.Fatal("Previous settings did not open the preview page")
+		}
+		if draft.face != faceHandwritten || w.face != faceFlip {
+			t.Errorf("opening preview changed faces: draft=%d base=%d", draft.face, w.face)
+		}
+		if !hasLabel(st.tt, "Face: Flip clock") || !hasLabel(st.tt, "Restore previous settings") {
+			t.Error("previous preview does not show the saved baseline look and restore action")
+		}
+		st.click("Restore previous settings")
+		st.settle()
+		if st.s.previousPreviewOpen {
+			t.Error("Restore previous settings did not close the preview page")
+		}
+		if draft.face != faceFlip {
+			t.Errorf("draft face = %d after restoring previous with unsaved edits, want saved flip", draft.face)
+		}
 		if w.face != faceFlip {
-			t.Errorf("face = %d after Previous settings with unsaved edits, want saved flip", w.face)
+			t.Errorf("base face = %d after restore before Save, want flip untouched", w.face)
 		}
 		if len(saved) != 1 {
-			t.Errorf("saved records = %d after reverting unsaved edits, want 1", len(saved))
+			t.Errorf("saved records = %d after restoring draft, want 1", len(saved))
+		}
+		if st.s.hasUnsavedChanges() {
+			t.Error("draft still dirty after restoring the saved baseline look")
 		}
 		if hasLabel(st.tt, "Previewing unsaved changes") {
 			t.Error("unsaved preview hint still shown after reverting to saved look")
 		}
 		st.click("Previous settings")
 		st.settle()
-		if w.face != faceClassic {
-			t.Errorf("face = %d after Previous settings again, want remembered classic", w.face)
+		if !hasLabel(st.tt, "Face: Classic face") || !hasLabel(st.tt, "Restore previous settings") {
+			t.Error("second previous preview does not show the remembered classic look")
+		}
+		if draft.face != faceFlip {
+			t.Error("opening remembered previous preview changed the draft")
+		}
+		st.click("Restore previous settings")
+		st.settle()
+		if draft.face != faceClassic {
+			t.Errorf("draft face = %d after restoring remembered previous, want classic", draft.face)
+		}
+		if w.face != faceFlip {
+			t.Errorf("base face = %d after restoring remembered previous, want flip before Save", w.face)
 		}
 		if len(saved) != 1 {
 			t.Errorf("saved records = %d after previewing previous look, want 1", len(saved))
+		}
+		if !st.s.hasUnsavedChanges() {
+			t.Error("restored previous look should be an unsaved draft until Save")
 		}
 		if !hasLabel(st.tt, "Previewing unsaved changes") {
 			t.Error("previous look preview is not marked as unsaved")
@@ -723,6 +853,9 @@ func TestSettingsFaceDraftDiscardAndPrevious(t *testing.T) {
 		}
 		if saved[1].Previous == nil || saved[1].Previous.Face != faceFlip {
 			t.Errorf("previous after recommit = %+v, want flip", saved[1].Previous)
+		}
+		if w.face != faceClassic {
+			t.Errorf("base face = %d after Save, want classic", w.face)
 		}
 	})
 }
@@ -738,25 +871,36 @@ func TestSettingsFaceTabChinese(t *testing.T) {
 		saveLook:   func(prefs) {},
 	}
 	st := newSettingsTester(t, w, now)
-	assertSettingsLabelsInside(t, st.tt, []string{"设置", "通用", "时钟", "表盘", "背景图片", "关于"}, st.width, st.height)
+	draft := faceDraftForTest(st)
+	assertSettingsLabelsInside(t, st.tt, []string{"设置", "通用", "时钟", "表盘", "关于"}, st.width, st.height)
 	st.switchTab("表盘")
 	assertSettingsLabelsInside(t, st.tt, []string{
 		"预览", "表盘样式", "经典表盘", "手写表盘", "翻页时钟", "手写文字", "保存", "返回上一次设置",
 	}, st.width, st.height)
 	st.click("翻页时钟")
 	st.settle()
-	if w.face != faceFlip {
-		t.Fatalf("face = %d after 翻页时钟, want %d", w.face, faceFlip)
+	if draft.face != faceFlip {
+		t.Fatalf("draft face = %d after 翻页时钟, want %d", draft.face, faceFlip)
+	}
+	if w.face != faceHandwritten {
+		t.Errorf("base face = %d after draft 翻页时钟, want handwritten untouched", w.face)
 	}
 	if hasLabel(st.tt, "手写字体") {
 		t.Error("翻页时钟 page still renders 手写字体 section")
 	}
+	bringFaceLabelIntoView(st, "背景图片仅保存在当前表盘下。")
+	bringFaceLabelIntoView(st, "背景图片")
 	scrollFaceTop(st)
 	bringFaceLabelIntoView(st, "手写表盘")
 	st.click("手写表盘")
 	st.settle()
-	if w.face != faceHandwritten {
-		t.Fatalf("face = %d after 手写表盘, want %d", w.face, faceHandwritten)
+	if draft.face != faceHandwritten {
+		t.Fatalf("draft face = %d after 手写表盘, want %d", draft.face, faceHandwritten)
+	}
+	for _, label := range []string{"背景图片", "背景图片仅保存在当前表盘下。", "未设置", "选择图片…"} {
+		if hasLabel(st.tt, label) {
+			t.Errorf("手写表盘 page shows background label %q, want none", label)
+		}
 	}
 	for _, label := range []string{"手写字体", "用于手写表盘和手写文字。", "系统手写", "Caveat", "Shadows Into Light", "Indie Flower", "Sacramento", "Dancing Script", "Pacifico"} {
 		bringFaceLabelIntoView(st, label)
@@ -764,14 +908,17 @@ func TestSettingsFaceTabChinese(t *testing.T) {
 	bringFaceLabelIntoView(st, "Caveat")
 	st.click("Caveat")
 	st.settle()
-	if w.handFont != "caveat" {
-		t.Fatalf("handFont = %q after Chinese Caveat, want caveat", w.handFont)
+	if draft.handFont != "caveat" {
+		t.Fatalf("draft handFont = %q after Chinese Caveat, want caveat", draft.handFont)
+	}
+	if w.handFont != "" {
+		t.Errorf("base handFont = %q after draft Caveat, want empty", w.handFont)
 	}
 	bringFaceLabelIntoView(st, "手写文字")
 	st.click("手写文字")
 	st.settle()
-	if w.face != faceScript {
-		t.Fatalf("face = %d after 手写文字, want %d", w.face, faceScript)
+	if draft.face != faceScript {
+		t.Fatalf("draft face = %d after 手写文字, want %d", draft.face, faceScript)
 	}
 	for _, label := range []string{
 		"文字颜色", "样式", "纯色", "渐变", "液态玻璃",
@@ -782,8 +929,8 @@ func TestSettingsFaceTabChinese(t *testing.T) {
 	bringFaceLabelIntoView(st, "渐变")
 	st.click("渐变")
 	st.settle()
-	if w.scriptColor != "gradient:sunset" {
-		t.Fatalf("scriptColor = %q after 渐变, want gradient:sunset", w.scriptColor)
+	if draft.scriptColor != "gradient:sunset" {
+		t.Fatalf("draft scriptColor = %q after 渐变, want gradient:sunset", draft.scriptColor)
 	}
 	for _, label := range []string{"日落", "海洋", "极光", "糖果", "流金", "霓虹", "星河", "薄荷", "为时钟文字铺上流动的色彩。"} {
 		bringFaceLabelIntoView(st, label)
@@ -791,8 +938,8 @@ func TestSettingsFaceTabChinese(t *testing.T) {
 	bringFaceLabelIntoView(st, "液态玻璃")
 	st.click("液态玻璃")
 	st.settle()
-	if w.scriptColor != "glass:clear" {
-		t.Fatalf("scriptColor = %q after 液态玻璃, want glass:clear", w.scriptColor)
+	if draft.scriptColor != "glass:clear" {
+		t.Fatalf("draft scriptColor = %q after 液态玻璃, want glass:clear", draft.scriptColor)
 	}
 	for _, label := range []string{"清透", "磨砂", "虹彩", "让背景透过文字折射出玻璃质感。"} {
 		bringFaceLabelIntoView(st, label)
@@ -800,14 +947,17 @@ func TestSettingsFaceTabChinese(t *testing.T) {
 	bringFaceLabelIntoView(st, "纯色")
 	st.click("纯色")
 	st.settle()
-	if w.scriptColor != "" {
-		t.Fatalf("scriptColor = %q after 纯色, want empty", w.scriptColor)
+	if draft.scriptColor != "" {
+		t.Fatalf("draft scriptColor = %q after 纯色, want empty", draft.scriptColor)
 	}
 	bringFaceLabelIntoView(st, "自定义…")
 	st.click("自定义…")
 	st.settle()
-	if !w.pickerOpen {
+	if !draft.pickerOpen {
 		t.Fatal("自定义… did not open the color picker")
+	}
+	if w.pickerOpen {
+		t.Error("draft picker open mutated the base widget")
 	}
 	assertSettingsLabelsInside(t, st.tt, []string{"返回", "完成", "从屏幕吸色", "文字颜色"}, st.width, st.height)
 	for _, label := range []string{"未设置", "选择图片…", "黑白"} {
@@ -828,15 +978,19 @@ func TestSettingsFacePickerOpensAndCloses(t *testing.T) {
 		saveLook:   func(prefs) {},
 	}
 	st := newSettingsTester(t, w, now)
+	draft := faceDraftForTest(st)
 	st.switchTab("Face")
 	bringFaceLabelIntoView(st, "Custom…")
 	st.click("Custom…")
 	st.settle()
-	if !w.pickerOpen {
+	if !draft.pickerOpen {
 		t.Fatal("Custom… did not open the color picker")
 	}
-	if w.settingsTab != settingsTabFace {
-		t.Errorf("settingsTab = %d while picker open, want Face", w.settingsTab)
+	if w.pickerOpen {
+		t.Error("draft picker open mutated the base widget")
+	}
+	if draft.settingsTab != settingsTabFace {
+		t.Errorf("draft settingsTab = %d while picker open, want Face", draft.settingsTab)
 	}
 	assertSettingsLabelsInside(t, st.tt, []string{"Back", "Done", "Pick from Screen", "Text color", "Saturation and brightness", "Hue", "Opacity"}, st.width, st.height)
 	for _, label := range []string{"Face style", "Preview", "Black / White"} {
@@ -846,7 +1000,7 @@ func TestSettingsFacePickerOpensAndCloses(t *testing.T) {
 	}
 	st.click("Done")
 	st.settle()
-	if w.pickerOpen {
+	if draft.pickerOpen {
 		t.Error("Done did not close the color picker")
 	}
 	scrollFaceTop(st)
@@ -854,12 +1008,12 @@ func TestSettingsFacePickerOpensAndCloses(t *testing.T) {
 	bringFaceLabelIntoView(st, "Custom…")
 	st.click("Custom…")
 	st.settle()
-	if !w.pickerOpen {
+	if !draft.pickerOpen {
 		t.Fatal("second Custom… did not open the color picker")
 	}
 	st.click("Back")
 	st.settle()
-	if w.pickerOpen {
+	if draft.pickerOpen {
 		t.Error("Back did not close the color picker")
 	}
 	scrollFaceTop(st)
@@ -869,7 +1023,7 @@ func TestSettingsFacePickerOpensAndCloses(t *testing.T) {
 	bringFaceLabelIntoView(st, "Custom…")
 	st.click("Custom…")
 	st.settle()
-	if !w.pickerOpen {
+	if !draft.pickerOpen {
 		t.Fatal("third Custom… did not open the color picker")
 	}
 	st.switchTab("General")
@@ -879,11 +1033,325 @@ func TestSettingsFacePickerOpensAndCloses(t *testing.T) {
 	if !hasLabel(st.tt, "Appearance") {
 		t.Error("General page missing while picker open on another tab")
 	}
-	if !w.pickerOpen {
+	if !draft.pickerOpen {
 		t.Error("switching tabs cleared pickerOpen")
 	}
 	st.switchTab("Face")
 	if !hasLabel(st.tt, "Pick from Screen") {
 		t.Error("picker did not return when switching back to Face tab")
+	}
+}
+
+func TestFacePerFaceBackgroundPreview(t *testing.T) {
+	now := defaultSettingsNow()
+	fixed := func(time.Time) time.Time { return now }
+	refWidget := func(face int) *widget {
+		return &widget{
+			pinned:     defaultPinned,
+			face:       face,
+			lang:       langEN,
+			systemLang: langEN,
+			now:        fixed,
+			saveLook:   func(prefs) {},
+		}
+	}
+	refClassicRect, refClassicImg := faceReferencePreview(t, now, refWidget(faceClassic))
+	refHandRect, refHandImg := faceReferencePreview(t, now, refWidget(faceHandwritten))
+	refScriptRect, refScriptImg := faceReferencePreview(t, now, refWidget(faceScript))
+
+	var saved []prefs
+	w := &widget{
+		pinned:     defaultPinned,
+		face:       faceFlip,
+		lang:       langEN,
+		systemLang: langEN,
+		now:        fixed,
+		saveLook:   func(p prefs) { saved = append(saved, p) },
+	}
+	baseLook := faceLookSnapshot(w)
+	st := newSettingsTester(t, w, now)
+	draft := faceDraftForTest(st)
+	st.switchTab("Face")
+	st.settle()
+	preview, flipNoBg := facePreviewAtTop(t, st)
+	if draft.face != faceFlip || draft.wallpaper.Spec != "" {
+		t.Fatalf("initial draft face=%d wallpaper=%+v, want flip without background", draft.face, draft.wallpaper)
+	}
+
+	bringFaceLabelIntoView(st, "Beach sunset")
+	st.click("Beach sunset")
+	st.settle()
+	if draft.wallpaper.Spec != builtinBackgroundPrefix+"beach" || draft.background == nil {
+		t.Fatalf("draft flip wallpaper after Beach sunset = %+v background=%v", draft.wallpaper, draft.background)
+	}
+	if w.wallpaper.Spec != "" || w.background != nil || !lookEqual(faceLookSnapshot(w), baseLook) {
+		t.Error("selecting a draft background mutated the base widget")
+	}
+	_, flipBeach := facePreviewAtTop(t, st)
+	if n := faceRectDiffCount(flipNoBg, flipBeach, preview); n < 5000 {
+		t.Errorf("flip preview diff after selecting background = %d pixels, want visible background", n)
+	}
+
+	bringFaceLabelIntoView(st, "Handwritten text")
+	st.click("Handwritten text")
+	st.settle()
+	if draft.face != faceScript {
+		t.Fatalf("draft face = %d after Handwritten text, want script", draft.face)
+	}
+	if draft.wallpaper.Spec != "" || draft.background != nil {
+		t.Errorf("script draft inherited flip background: %+v", draft.wallpaper)
+	}
+	scriptRect, scriptNoBg := facePreviewAtTop(t, st)
+	if math.Abs(float64(scriptRect.X-refScriptRect.X)) > 0.5 || math.Abs(float64(scriptRect.Y-refScriptRect.Y)) > 0.5 {
+		t.Errorf("script preview rect = %+v, want reference %+v", scriptRect, refScriptRect)
+	}
+	if !rectPixelsEqual(refScriptImg, scriptNoBg, scriptRect) {
+		t.Error("script preview without its own background does not match the no-background reference")
+	}
+
+	bringFaceLabelIntoView(st, "Forest light")
+	st.click("Forest light")
+	st.settle()
+	if draft.wallpaper.Spec != builtinBackgroundPrefix+"forest" || draft.background == nil {
+		t.Fatalf("draft script wallpaper after Forest light = %+v background=%v", draft.wallpaper, draft.background)
+	}
+	_, scriptForest := facePreviewAtTop(t, st)
+	if n := faceRectDiffCount(scriptNoBg, scriptForest, preview); n < 5000 {
+		t.Errorf("script preview diff after selecting background = %d pixels, want visible background", n)
+	}
+
+	bringFaceLabelIntoView(st, "Flip clock")
+	st.click("Flip clock")
+	st.settle()
+	if draft.face != faceFlip || draft.wallpaper.Spec != builtinBackgroundPrefix+"beach" || draft.background == nil {
+		t.Fatalf("flip draft after switching back = face %d wallpaper %+v", draft.face, draft.wallpaper)
+	}
+	_, flipAgain := facePreviewAtTop(t, st)
+	if !rectPixelsEqual(flipBeach, flipAgain, preview) {
+		t.Error("flip draft background preview changed after switching Flip to Script and back")
+	}
+
+	bringFaceLabelIntoView(st, "Classic face")
+	st.click("Classic face")
+	st.settle()
+	if draft.face != faceClassic {
+		t.Fatalf("draft face = %d after Classic face, want classic", draft.face)
+	}
+	for _, label := range []string{"Background", "This background belongs to the selected face only.", "No image", "No background", "Choose Image…", "Dynamic", "Online gallery", "Online image cache"} {
+		if hasLabel(st.tt, label) {
+			t.Errorf("classic Face page shows background label %q", label)
+		}
+	}
+	if draft.setWallpaperSpec(builtinBackgroundPrefix + "beach") {
+		t.Error("classic draft accepted a background image")
+	}
+	classicRect, classicImg := facePreviewAtTop(t, st)
+	if math.Abs(float64(classicRect.X-refClassicRect.X)) > 0.5 || math.Abs(float64(classicRect.Y-refClassicRect.Y)) > 0.5 {
+		t.Errorf("classic preview rect = %+v, want reference %+v", classicRect, refClassicRect)
+	}
+	if !rectPixelsEqual(refClassicImg, classicImg, classicRect) {
+		t.Error("classic preview does not match the no-background reference")
+	}
+
+	bringFaceLabelIntoView(st, "Handwritten face")
+	st.click("Handwritten face")
+	st.settle()
+	if draft.face != faceHandwritten {
+		t.Fatalf("draft face = %d after Handwritten face, want handwritten", draft.face)
+	}
+	for _, label := range []string{"Background", "This background belongs to the selected face only.", "No image", "No background", "Choose Image…", "Dynamic", "Online gallery", "Online image cache"} {
+		if hasLabel(st.tt, label) {
+			t.Errorf("handwritten Face page shows background label %q", label)
+		}
+	}
+	if draft.setWallpaperSpec(builtinBackgroundPrefix + "beach") {
+		t.Error("handwritten draft accepted a background image")
+	}
+	handRect, handImg := facePreviewAtTop(t, st)
+	if math.Abs(float64(handRect.X-refHandRect.X)) > 0.5 || math.Abs(float64(handRect.Y-refHandRect.Y)) > 0.5 {
+		t.Errorf("handwritten preview rect = %+v, want reference %+v", handRect, refHandRect)
+	}
+	if !rectPixelsEqual(refHandImg, handImg, handRect) {
+		t.Error("handwritten preview does not match the no-background reference")
+	}
+
+	if draft.wallpapers[faceBackgroundFlip].Spec != builtinBackgroundPrefix+"beach" ||
+		draft.wallpapers[faceBackgroundScript].Spec != builtinBackgroundPrefix+"forest" {
+		t.Errorf("draft per-face wallpapers = %+v, want flip beach and script forest preserved", draft.wallpapers)
+	}
+	if len(saved) != 0 || !lookEqual(faceLookSnapshot(w), baseLook) {
+		t.Errorf("draft background edits touched base or saved before Save: saved=%+v", saved)
+	}
+	st.click("Save")
+	st.settle()
+	if len(saved) != 1 {
+		t.Fatalf("saved records = %d after Save, want 1", len(saved))
+	}
+	got := saved[0]
+	if got.Face != faceHandwritten ||
+		got.Wallpapers[faceBackgroundFlip].Spec != builtinBackgroundPrefix+"beach" ||
+		got.Wallpapers[faceBackgroundScript].Spec != builtinBackgroundPrefix+"forest" {
+		t.Errorf("saved after per-face background edits = %+v", got)
+	}
+	if w.face != faceHandwritten ||
+		w.wallpapers[faceBackgroundFlip].Spec != builtinBackgroundPrefix+"beach" ||
+		w.wallpapers[faceBackgroundScript].Spec != builtinBackgroundPrefix+"forest" {
+		t.Errorf("base after Save = face %d wallpapers %+v", w.face, w.wallpapers)
+	}
+}
+
+func TestFaceBackgroundSectionsOnlyForSupportedFaces(t *testing.T) {
+	now := defaultSettingsNow()
+	fixed := func(time.Time) time.Time { return now }
+	bgLabels := []string{
+		"Background", "This background belongs to the selected face only.",
+		"No image", "No background", "Choose Image…", "Dynamic",
+		"Online gallery", "Online image cache", "Fresh photos from the web, cached on this device.",
+	}
+	for _, face := range []int{faceClassic, faceHandwritten, faceFlip, faceScript} {
+		t.Run(faceNames[face], func(t *testing.T) {
+			w := &widget{
+				pinned:     defaultPinned,
+				face:       face,
+				lang:       langEN,
+				systemLang: langEN,
+				now:        fixed,
+				gallery:    &onlineGallery{cacheDir: t.TempDir()},
+				saveLook:   func(prefs) {},
+			}
+			st := newSettingsTester(t, w, now)
+			st.switchTab("Face")
+			st.settle()
+			supported := faceSupportsBackground(face)
+			for _, label := range bgLabels {
+				found := hasLabel(st.tt, label)
+				if supported && !found {
+					t.Errorf("face %d Face page missing background label %q", face, label)
+				}
+				if !supported && found {
+					t.Errorf("face %d Face page shows background label %q, want none", face, label)
+				}
+			}
+		})
+	}
+}
+
+func TestFaceTabSectionOrder(t *testing.T) {
+	now := defaultSettingsNow()
+	fixed := func(time.Time) time.Time { return now }
+	for _, tc := range []struct {
+		name   string
+		face   int
+		labels []string
+	}{
+		{"flip", faceFlip, []string{"Preview", "Face style", "This background belongs to the selected face only.", "Background"}},
+		{"script", faceScript, []string{"Preview", "Face style", "Handwriting", "Text color", "This background belongs to the selected face only.", "Background"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := &widget{pinned: defaultPinned, face: tc.face, lang: langEN, systemLang: langEN, now: fixed, saveLook: func(prefs) {}}
+			st := newSettingsTester(t, w, now)
+			st.switchTab("Face")
+			scrollFaceTop(st)
+			st.settle()
+			prevY := float32(-1)
+			for _, label := range tc.labels {
+				r, ok := st.tt.Find(label)
+				if !ok {
+					t.Fatalf("Face page missing %q", label)
+				}
+				if r.Y <= prevY {
+					t.Errorf("section %q at y %.1f is not below previous section at %.1f", label, r.Y, prevY)
+				}
+				prevY = r.Y
+			}
+		})
+	}
+}
+
+func TestFaceDraftEditsFrozenUntilSave(t *testing.T) {
+	now := defaultSettingsNow()
+	fixed := func(time.Time) time.Time { return now }
+	var saved []prefs
+	refreshCalls := 0
+	w := &widget{
+		pinned:     defaultPinned,
+		face:       faceClassic,
+		lang:       langEN,
+		systemLang: langEN,
+		now:        fixed,
+		saveLook:   func(p prefs) { saved = append(saved, p) },
+		refresh:    func() { refreshCalls++ },
+	}
+	baseLook := faceLookSnapshot(w)
+	mainTT := ui.NewTesterWith(w.view, 160, 160, ui.TesterOptions{Now: now})
+	mainTT.Frame()
+	settleSettings(t, mainTT)
+	clockBefore := snapshotRGBA(mainTT.Image())
+	st := newSettingsTester(t, w, now)
+	draft := faceDraftForTest(st)
+	st.switchTab("Face")
+	st.settle()
+	st.click("Flip clock")
+	st.settle()
+	bringFaceLabelIntoView(st, "Beach sunset")
+	st.click("Beach sunset")
+	st.settle()
+	bringFaceLabelIntoView(st, "Handwritten text")
+	st.click("Handwritten text")
+	st.settle()
+	bringFaceLabelIntoView(st, "Caveat")
+	st.click("Caveat")
+	st.settle()
+	bringFaceLabelIntoView(st, "Gradient")
+	st.click("Gradient")
+	st.settle()
+	bringFaceLabelIntoView(st, "Ocean")
+	st.click("Ocean")
+	st.settle()
+	st.switchTab("General")
+	st.click("Dark")
+	st.settle()
+	if draft.face != faceScript || draft.handFont != "caveat" || draft.scriptColor != "gradient:ocean" || draft.theme != "dark" {
+		t.Fatalf("draft look = face %d font %q ink %q theme %q", draft.face, draft.handFont, draft.scriptColor, draft.theme)
+	}
+	if draft.wallpapers[faceBackgroundFlip].Spec != builtinBackgroundPrefix+"beach" {
+		t.Errorf("draft flip wallpaper = %+v, want beach", draft.wallpapers[faceBackgroundFlip])
+	}
+	if w.face != faceClassic || w.theme != "" || w.handFont != "" || w.scriptColor != "" || !lookEqual(faceLookSnapshot(w), baseLook) {
+		t.Error("draft edits mutated the base widget before Save")
+	}
+	if len(saved) != 0 || refreshCalls != 0 {
+		t.Errorf("draft edits saved=%+v refreshed=%d before Save, want nothing", saved, refreshCalls)
+	}
+	assertFaceClockFrozen(t, mainTT, clockBefore, now)
+	st.click("Save")
+	st.settle()
+	if w.face != faceScript || w.theme != "dark" || w.handFont != "caveat" || w.scriptColor != "gradient:ocean" {
+		t.Errorf("base look after Save = face %d theme %q font %q ink %q", w.face, w.theme, w.handFont, w.scriptColor)
+	}
+	if len(saved) != 1 {
+		t.Fatalf("saved records = %d after Save, want 1", len(saved))
+	}
+	if refreshCalls == 0 {
+		t.Error("Save did not refresh the main clock")
+	}
+	mainTT.Frame()
+	settleSettings(t, mainTT)
+	if rectPixelsEqual(clockBefore, snapshotRGBA(mainTT.Image()), ui.Rect{X: 0, Y: 0, W: 160, H: 160}) {
+		t.Error("main clock did not update after Save")
+	}
+	st.switchTab("Face")
+	bringFaceLabelIntoView(st, "Handwritten face")
+	st.click("Handwritten face")
+	st.settle()
+	if draft.face != faceHandwritten {
+		t.Fatalf("draft face = %d before close, want handwritten", draft.face)
+	}
+	st.s.close()
+	if w.face != faceScript || w.theme != "dark" {
+		t.Errorf("base after close without Save = face %d theme %q, want saved script dark", w.face, w.theme)
+	}
+	if len(saved) != 1 {
+		t.Errorf("saved = %+v after close without Save, want only the earlier Save", saved)
 	}
 }
