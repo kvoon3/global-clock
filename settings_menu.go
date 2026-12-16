@@ -354,9 +354,13 @@ func (w *widget) settingsUpdatesSection(c *ui.Context, cardW float32) {
 				go mygo.Shell.OpenExternal(repoURL)
 			})
 		})
-		if w.openWhatsNew != nil {
+		if _, ok := changelogFor(changelogEntries, currentAppVersion()); ok {
 			ui.Row(c).Gap(10).Children(func() {
-				settingsButton(c, "settings-whatsnew", w.lang.tr("whatsnew_title"), false, w.openWhatsNew)
+				settingsButton(c, "settings-whatsnew", w.lang.tr("whatsnew_title"), false, func() {
+					if w.openWhatsNew != nil {
+						w.openWhatsNew()
+					}
+				})
 			})
 		}
 	})
@@ -458,12 +462,6 @@ func settingsIconButton(c *ui.Context, key, label string, icon *ui.SVG, onClick 
 	fg = b.AnimateColor("fg", fg, anim)
 	b.Border(1, pillBorder)
 	b.OnClick(onClick)
-	if icon == nil {
-		b.Children(func() {
-			centeredUI(c, label, 12, 600, fg)
-		})
-		return
-	}
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
 		s := float32(18)
 		p.Icon(icon, ui.Rect{X: r.X + (r.W-s)/2, Y: r.Y + (r.H-s)/2, W: s, H: s}, fg)

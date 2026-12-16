@@ -64,3 +64,13 @@ func changelogFor(entries []changelogEntry, version string) (changelogEntry, boo
 	}
 	return changelogEntry{}, false
 }
+
+func whatsNewDecision(lastSeen, current string, entries []changelogEntry) (changelogEntry, bool) {
+	if lastSeen == "" || current == "" {
+		return changelogEntry{}, false
+	}
+	if normalizeVersionTag(lastSeen) == normalizeVersionTag(current) {
+		return changelogEntry{}, false
+	}
+	return changelogFor(entries, current)
+}

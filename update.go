@@ -187,17 +187,7 @@ func (u *appUpdater) open() {
 		u.model = u.checkingModel(current)
 	}
 	u.mu.Unlock()
-	win = mygo.NewWindow(mygo.WindowOptions{
-		Title:             u.lang.tr("update_title"),
-		Width:             updWindowW,
-		Height:            updWindowH,
-		UseContentSize:    true,
-		DisableResize:     true,
-		DisableMaximize:   true,
-		DisableFullScreen: true,
-		AlwaysOnTop:       true,
-		Content:           ui.View(u.view),
-	})
+	win = mygo.NewWindow(fixedDialogOptions(u.lang.tr("update_title"), u.view))
 	u.mu.Lock()
 	u.win = win
 	u.mu.Unlock()
@@ -440,7 +430,7 @@ func availableModel(lang Lang, current string, up *mygo.Update, note string) upd
 	}
 	notes := formatNotes(up.Notes)
 	if len(notes) == 0 {
-		if entry, ok := changelogFor(changelogEntries, normalizeVersionTag(up.Version)); ok {
+		if entry, ok := changelogFor(changelogEntries, up.Version); ok {
 			notes = formatNotes(entry.Body)
 		}
 	}
@@ -535,19 +525,11 @@ func (u *appUpdater) view(c *ui.Context) {
 	m := u.snapshot()
 	root := ui.Column(c).Fill().Background(updBg).Padding(updPadY, updPadX).Gap(16)
 	root.Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(14).Children(func() {
-			if updateIconBitmap != nil {
-				ui.Image(c, updateIconBitmap).Size(58, 58).Fit(ui.Contain)
-			}
-			ui.Column(c).Gap(2).Children(func() {
-				eyebrow := "GLOBAL CLOCK"
-				if m.current != "" {
-					eyebrow = u.lang.trf("update_eyebrow_fmt", m.current)
-				}
-				ui.Text(c, eyebrow).FontSize(11).FontWeight(700).TextColor(updMuted).SingleLine()
-				ui.Text(c, m.heading).FontSize(21).FontWeight(700).TextColor(updInk).SingleLine()
-			})
-		})
+		eyebrow := "GLOBAL CLOCK"
+		if m.current != "" {
+			eyebrow = u.lang.trf("update_eyebrow_fmt", m.current)
+		}
+		updateWindowHeader(c, eyebrow, m.heading)
 		u.body(c, m)
 		u.buttons(c, m)
 	})
@@ -586,8 +568,7 @@ func (u *appUpdater) body(c *ui.Context, m updateModel) {
 			if m.date != "" {
 				ui.Text(c, m.date).FontSize(11).FontWeight(600).TextColor(updMuted)
 			}
-			notes := ui.Scroll(c).Grow(1).Width(updContentW).Background(updPanel).Radius(14).Padding(12, 16).Gap(6)
-			notes.Children(func() {
+			updateNotesPanel(c, func() {
 				if len(m.notes) == 0 {
 					ui.Text(c, u.lang.tr("update_no_notes")).FontSize(13).TextColor(updMuted)
 					return
@@ -650,6 +631,37 @@ func (u *appUpdater) buttons(c *ui.Context, m updateModel) {
 
 func (u *appUpdater) button(c *ui.Context, key, label string, primary bool, onClick func()) {
 	updateWindowButton(c, key, label, primary, onClick)
+}
+
+func fixedDialogOptions(title string, content func(*ui.Context)) mygo.WindowOptions {
+	return mygo.WindowOptions{
+		Title:             title,
+		Width:             updWindowW,
+		Height:            updWindowH,
+		UseContentSize:    true,
+		DisableResize:     true,
+		DisableMaximize:   true,
+		DisableFullScreen: true,
+		AlwaysOnTop:       true,
+		Content:           ui.View(content),
+	}
+}
+
+func updateWindowHeader(c *ui.Context, eyebrow, title string) {
+	ui.Row(c).AlignItems(ui.Center).Gap(14).Children(func() {
+		if updateIconBitmap != nil {
+			ui.Image(c, updateIconBitmap).Size(58, 58).Fit(ui.Contain)
+		}
+		ui.Column(c).Gap(2).Children(func() {
+			ui.Text(c, eyebrow).FontSize(11).FontWeight(700).TextColor(updMuted).SingleLine()
+			ui.Text(c, title).FontSize(21).FontWeight(700).TextColor(updInk).SingleLine()
+		})
+	})
+}
+
+func updateNotesPanel(c *ui.Context, body func()) {
+	panel := ui.Scroll(c).Grow(1).Width(updContentW).Background(updPanel).Radius(14).Padding(12, 16).Gap(6)
+	panel.Children(body)
 }
 
 func updateWindowButton(c *ui.Context, key, label string, primary bool, onClick func()) {

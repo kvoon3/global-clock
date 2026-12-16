@@ -1489,9 +1489,10 @@ func main() {
 			checkUpdates: update.open,
 			quit:         mygo.App.Quit,
 		})
+		whatsNewWin := &whatsNewWindow{}
 		w.openWhatsNew = func() {
-			if entry, ok := changelogFor(changelogEntries, normalizeVersionTag(currentAppVersion())); ok {
-				openWhatsNew(w.lang, entry)
+			if entry, ok := changelogFor(changelogEntries, currentAppVersion()); ok {
+				whatsNewWin.open(w.lang, entry)
 			}
 		}
 		if path != "" {
@@ -1499,11 +1500,11 @@ func main() {
 			st := loadAppState(statePath)
 			cur := currentAppVersion()
 			if entry, show := whatsNewDecision(st.LastSeenVersion, cur, changelogEntries); show {
-				openWhatsNew(w.lang, entry)
+				whatsNewWin.open(w.lang, entry)
 			}
-			if next := st; next.LastSeenVersion != cur {
-				next.LastSeenVersion = cur
-				if err := saveAppState(statePath, next); err != nil {
+			if st.LastSeenVersion != cur {
+				st.LastSeenVersion = cur
+				if err := saveAppState(statePath, st); err != nil {
 					log.Printf("global-clock: saving %s: %v", appStateFile, err)
 				}
 			}

@@ -571,11 +571,8 @@ func TestSettingsAboutTab(t *testing.T) {
 		"Settings", "General", "Clock", "Face", "About",
 		"Updates", "Version " + currentAppVersion(), "You're up to date.",
 		"Checks automatically after launch and once a day.",
-		"Check for Updates", "Open Releases", "Open GitHub repository",
+		"Check for Updates", "Open Releases", "Open GitHub repository", "What's New",
 	}, st.width, st.height)
-	if _, ok := st.tt.Find("What's New"); ok {
-		t.Error("About tab shows the What's New row without an openWhatsNew wiring")
-	}
 	for _, label := range []string{"Appearance", "No image", "No background", "Handwriting", "Time format"} {
 		if _, ok := st.tt.Find(label); ok {
 			t.Errorf("About tab shows %q, want that only on other tabs", label)
@@ -624,23 +621,21 @@ func TestGitHubButtonInAboutTab(t *testing.T) {
 	if gh.Y < updates.Y || gh.X+gh.W > float32(st.width) || gh.Y+gh.H > float32(st.height) {
 		t.Errorf("GitHub button %.1f..%.1f x %.1f..%.1f outside the Updates section bounds", gh.X, gh.X+gh.W, gh.Y, gh.Y+gh.H)
 	}
-	if _, ok := st.tt.Find("What's New"); ok {
-		t.Error("About tab shows the What's New row without an openWhatsNew wiring")
-	}
-	st.click("Open GitHub repository")
-	whatsNewCalls := 0
-	st.s.w.openWhatsNew = func() { whatsNewCalls++ }
-	st.frame()
 	wn, ok := st.tt.Find("What's New")
 	if !ok {
-		t.Fatal("About tab missing the What's New reopen button after wiring openWhatsNew")
+		t.Fatal("About tab missing the What's New reopen button")
 	}
 	if wn.Y <= gh.Y+gh.H {
 		t.Errorf("What's New button Y = %.1f, want below the button row ending at %.1f", wn.Y, gh.Y+gh.H)
 	}
+	whatsNewCalls := 0
+	st.s.w.openWhatsNew = func() { whatsNewCalls++ }
 	st.click("What's New")
 	if whatsNewCalls != 1 {
 		t.Errorf("openWhatsNew calls = %d, want 1", whatsNewCalls)
+	}
+	if githubIcon == nil {
+		t.Fatal("embedded GitHub icon did not parse")
 	}
 }
 
@@ -2075,7 +2070,7 @@ func TestSettingsRenderAllTabsAtFixedHeight(t *testing.T) {
 			w.scriptColor = "glass:prism"
 		}, append(sidebar, faceTop...)},
 		{"face-picker", func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabFace; w.pickerOpen = true }, append(sidebar, "Back", "Done", "Pick from Screen", "Saturation and brightness", "Hue", "Opacity")},
-		{"about", func(w *widget) { w.settingsTab = settingsTabAbout }, append(sidebar, "Updates", "Check for Updates", "Open Releases", "Open GitHub repository")},
+		{"about", func(w *widget) { w.settingsTab = settingsTabAbout }, append(sidebar, "Updates", "Check for Updates", "Open Releases", "Open GitHub repository", "What's New")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

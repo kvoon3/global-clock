@@ -461,8 +461,7 @@ func TestPreviousFaceFooterHoverPreview(t *testing.T) {
 	}
 }
 
-func TestPreviousFaceFooterHoverCardEnterRamp(t *testing.T) {
-	now := defaultSettingsNow()
+func newHoverCardTester(t *testing.T, now time.Time) (*settingsTester, ui.Rect) {
 	target := previousTargetPrefs(faceFlip, func(p *prefs) {
 		p.Wallpapers[faceBackgroundFlip] = wallpaperConfig{Mode: wallpaperModeSingle, Spec: builtinBackgroundPrefix + "beach"}
 	})
@@ -479,11 +478,17 @@ func TestPreviousFaceFooterHoverCardEnterRamp(t *testing.T) {
 	st := newSettingsTester(t, w, now)
 	st.tt.Move(4, 4)
 	st.frame()
-	idle := snapshotRGBA(st.tt.Image())
 	btn, ok := st.tt.Find("Previous face")
 	if !ok {
 		t.Fatal("Previous face button not found")
 	}
+	return st, btn
+}
+
+func TestPreviousFaceFooterHoverCardEnterRamp(t *testing.T) {
+	now := defaultSettingsNow()
+	st, btn := newHoverCardTester(t, now)
+	idle := snapshotRGBA(st.tt.Image())
 	card := ui.Rect{
 		X: btn.X + btn.W/2 - settingsPreviousHoverW/2,
 		Y: btn.Y - settingsPreviousHoverGap - settingsPreviousHoverCardH,
@@ -513,27 +518,8 @@ func TestPreviousFaceFooterHoverCardEnterRamp(t *testing.T) {
 
 func TestPreviousFaceFooterHoverCardExitSettlesToIdle(t *testing.T) {
 	now := defaultSettingsNow()
-	target := previousTargetPrefs(faceFlip, func(p *prefs) {
-		p.Wallpapers[faceBackgroundFlip] = wallpaperConfig{Mode: wallpaperModeSingle, Spec: builtinBackgroundPrefix + "beach"}
-	})
-	w := &widget{
-		pinned:       defaultPinned,
-		face:         faceClassic,
-		lang:         langEN,
-		pinnedPlaces: defaultPinnedPlaces(),
-		wallpapers:   defaultFaceWallpapers(),
-		now:          func(time.Time) time.Time { return now },
-		previousLook: cloneLookPtr(&target),
-		saveLook:     func(prefs) {},
-	}
-	st := newSettingsTester(t, w, now)
-	st.tt.Move(4, 4)
-	st.frame()
+	st, btn := newHoverCardTester(t, now)
 	idle := snapshotRGBA(st.tt.Image())
-	btn, ok := st.tt.Find("Previous face")
-	if !ok {
-		t.Fatal("Previous face button not found")
-	}
 	card := ui.Rect{
 		X: btn.X + btn.W/2 - settingsPreviousHoverW/2,
 		Y: btn.Y - settingsPreviousHoverGap - settingsPreviousHoverCardH,
@@ -571,27 +557,8 @@ func TestPreviousFaceFooterHoverCardExitSettlesToIdle(t *testing.T) {
 
 func TestPreviousFaceFooterHoverCardGapBand(t *testing.T) {
 	now := defaultSettingsNow()
-	target := previousTargetPrefs(faceFlip, func(p *prefs) {
-		p.Wallpapers[faceBackgroundFlip] = wallpaperConfig{Mode: wallpaperModeSingle, Spec: builtinBackgroundPrefix + "beach"}
-	})
-	w := &widget{
-		pinned:       defaultPinned,
-		face:         faceClassic,
-		lang:         langEN,
-		pinnedPlaces: defaultPinnedPlaces(),
-		wallpapers:   defaultFaceWallpapers(),
-		now:          func(time.Time) time.Time { return now },
-		previousLook: cloneLookPtr(&target),
-		saveLook:     func(prefs) {},
-	}
-	st := newSettingsTester(t, w, now)
-	st.tt.Move(4, 4)
-	st.frame()
+	st, btn := newHoverCardTester(t, now)
 	idle := snapshotRGBA(st.tt.Image())
-	btn, ok := st.tt.Find("Previous face")
-	if !ok {
-		t.Fatal("Previous face button not found")
-	}
 	st.tt.Move(btn.X+btn.W/2, btn.Y+btn.H/2)
 	st.frame()
 	st.tt.Advance(200 * time.Millisecond)
