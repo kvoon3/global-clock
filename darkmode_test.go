@@ -140,22 +140,14 @@ func TestDarkModeChineseSettingsLabels(t *testing.T) {
 		t.Fatalf("clicking 浅色: %v", err)
 	}
 	panel.tt.Frame()
-	if panel.s.w.theme != "light" || w.theme != "" {
-		t.Errorf("after 浅色: draft=%q desktop=%q, want draft light and desktop untouched", panel.s.w.theme, w.theme)
-	}
-	panel.click("保存")
-	if w.theme != "light" || w.isDark() {
-		t.Errorf("after saving 浅色: theme=%q isDark=%v, want light", w.theme, w.isDark())
+	if panel.s.w.theme != "light" || w.theme != "light" || w.isDark() {
+		t.Errorf("after 浅色: draft=%q desktop=%q isDark=%v, want immediate light", panel.s.w.theme, w.theme, w.isDark())
 	}
 	if err := panel.tt.Click("跟随系统"); err != nil {
 		t.Fatalf("clicking 跟随系统: %v", err)
 	}
 	panel.tt.Frame()
-	if panel.s.w.theme != "" || w.theme != "light" {
-		t.Errorf("after 跟随系统: draft=%q desktop=%q, want draft system and desktop still light", panel.s.w.theme, w.theme)
-	}
-	panel.click("保存")
-	if w.theme != "" || w.isDark() {
-		t.Errorf("after saving 跟随系统: theme=%q isDark=%v, want system light", w.theme, w.isDark())
+	if panel.s.w.theme != "" || w.theme != "" || w.isDark() {
+		t.Errorf("after 跟随系统: draft=%q desktop=%q isDark=%v, want immediate system", panel.s.w.theme, w.theme, w.isDark())
 	}
 }

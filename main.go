@@ -81,8 +81,10 @@ type widget struct {
 	scriptColor         string
 	pickerOpen          bool
 	zonePickerOpen      bool
-	cacheGalleryOpen    bool
 	previousPreviewOpen bool
+	faceSubTab          int
+	onlineLoadedCount   int
+	previewEpoch        time.Time
 	pickerColor         ui.Color
 	deferPersistence    bool
 	draft               bool
@@ -189,7 +191,33 @@ func languageForPref(pref string, system Lang) Lang {
 	}
 }
 
+func (w *widget) delegatedBase() *widget {
+	if !w.draft || w.settingsWin == nil || !w.settingsWin.drafting {
+		return nil
+	}
+	if b := w.settingsWin.base; b != nil && b != w {
+		return b
+	}
+	return nil
+}
+
+func (w *widget) applyImmediate(fn func(b *widget)) {
+	b := w.delegatedBase()
+	if b == nil {
+		fn(w)
+		return
+	}
+	s := w.settingsWin
+	fn(b)
+	s.syncGlobalsFromBase()
+	s.w.refreshSettings()
+}
+
 func (w *widget) setLanguagePref(pref string) {
+	if w.delegatedBase() != nil {
+		w.applyImmediate(func(b *widget) { b.setLanguagePref(pref) })
+		return
+	}
 	pref = normalizeLanguage(pref)
 	if w.langPref == pref {
 		return
@@ -204,13 +232,8 @@ func (w *widget) setLanguagePref(pref string) {
 }
 
 func (w *widget) setStartAtLogin(on bool) {
-	if w.draft {
-		if w.startAtLogin == on {
-			return
-		}
-		w.startAtLogin = on
-		w.loginErr = false
-		w.notifyChanged()
+	if w.delegatedBase() != nil {
+		w.applyImmediate(func(b *widget) { b.setStartAtLogin(on) })
 		return
 	}
 	if w.loginSet == nil {
@@ -240,6 +263,10 @@ func (w *widget) refreshLoginState() {
 }
 
 func (w *widget) setThemePreference(theme string) {
+	if w.delegatedBase() != nil {
+		w.applyImmediate(func(b *widget) { b.setThemePreference(theme) })
+		return
+	}
 	theme = normalizeTheme(theme)
 	if w.theme == theme {
 		return
@@ -250,10 +277,34 @@ func (w *widget) setThemePreference(theme string) {
 }
 
 func (w *widget) setHour12(v bool) {
+	if w.delegatedBase() != nil {
+		w.applyImmediate(func(b *widget) { b.setHour12(v) })
+		return
+	}
 	if w.hour12 == v {
 		return
 	}
 	w.hour12 = v
+	w.rememberLook()
+	w.notifyChanged()
+}
+
+func (w *widget) setZonePreference(idx int) {
+	if idx < 0 || idx >= len(clock.Places) {
+		return
+	}
+	if w.delegatedBase() != nil {
+		w.applyImmediate(func(b *widget) {
+			b.zone = idx
+			b.rememberLook()
+			b.notifyChanged()
+		})
+		return
+	}
+	if w.zone == idx {
+		return
+	}
+	w.zone = idx
 	w.rememberLook()
 	w.notifyChanged()
 }
@@ -273,16 +324,20 @@ func (w *widget) handFontFamily() string {
 }
 
 func (w *widget) setPinned(v bool) {
+	if w.delegatedBase() != nil {
+		w.applyImmediate(func(b *widget) { b.setPinned(v) })
+		return
+	}
 	if w.pinned == v {
 		return
 	}
 	w.pinned = v
-	if !w.draft && w.pin != nil {
+	if w.pin != nil {
 		go w.pin(v)
 	}
 	w.rememberLook()
 	w.notifyChanged()
-	if !w.draft && w.pinChanged != nil {
+	if w.pinChanged != nil {
 		w.pinChanged(v)
 	}
 }
@@ -305,6 +360,10 @@ func (w *widget) isPinned(id string) bool {
 }
 
 func (w *widget) togglePinned(id string) {
+	if w.delegatedBase() != nil {
+		w.applyImmediate(func(b *widget) { b.togglePinned(id) })
+		return
+	}
 	next := make([]string, 0, len(w.pinnedPlaces)+1)
 	found := false
 	for _, p := range w.pinnedPlaces {
@@ -320,6 +379,25 @@ func (w *widget) togglePinned(id string) {
 	w.pinnedPlaces = next
 	w.rememberLook()
 	w.refreshDropdown()
+}
+
+func (w *widget) faceLook() faceLook {
+	return faceLookFromPrefs(prefs{Face: w.face, Font: w.handFont, ScriptColor: w.scriptColor, Wallpapers: w.snapshotWallpapers()})
+}
+
+func (w *widget) applyFaceLook(fl faceLook) {
+	fl = normalizeFaceLook(cloneFaceLook(fl))
+	w.face = fl.Face
+	w.handFont = fl.Font
+	w.scriptColor = fl.ScriptColor
+	w.wallpapers = cloneFaceWallpapers(fl.Wallpapers)
+	cfg := defaultWallpaperConfig()
+	if key := faceBackgroundKey(w.face); key != "" {
+		cfg = w.wallpapers[key]
+	}
+	w.loadWallpaperConfig(cfg)
+	w.pickerOpen = false
+	w.previousPreviewOpen = false
 }
 
 func (w *widget) lookPrefs() prefs {
@@ -379,19 +457,30 @@ func (w *widget) quickSwitchFace(face int) {
 }
 
 func (w *widget) quickSelectZone(idx int) {
+	if idx < 0 || idx >= len(clock.Places) {
+		return
+	}
 	if s := w.activeDraft(); s != nil {
-		s.w.zone = idx
-		s.saveDraft()
+		s.base.zone = idx
+		s.base.rememberLook()
+		s.base.notifyChanged()
+		s.syncGlobalsFromBase()
+		s.w.refreshSettings()
+		return
+	}
+	if w.zone == idx {
 		return
 	}
 	w.zone = idx
 	w.rememberLook()
+	w.notifyChanged()
 }
 
 func (w *widget) quickTogglePinnedPlace(id string) {
 	if s := w.activeDraft(); s != nil {
-		s.w.togglePinned(id)
-		s.saveDraft()
+		s.base.togglePinned(id)
+		s.syncGlobalsFromBase()
+		s.w.refreshSettings()
 		return
 	}
 	w.togglePinned(id)
@@ -418,8 +507,9 @@ func (w *widget) applyLook(p prefs) {
 	w.loadWallpaperConfig(cfg)
 	w.pickerOpen = false
 	w.zonePickerOpen = false
-	w.cacheGalleryOpen = false
 	w.previousPreviewOpen = false
+	w.faceSubTab = 0
+	w.previewEpoch = time.Time{}
 	if w.tray != nil {
 		w.tray.relocalize()
 	}

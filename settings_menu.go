@@ -19,7 +19,7 @@ func (s *settingsWindow) view(c *ui.Context) {
 	s.beginDraft()
 	settingsNormalizeTab(s.w)
 	c.Root().Background(ui.Transparent)
-	root := ui.Column(c).Fill().Background(ui.RGB(0, 0, 0)).Padding(settingsPad).Gap(settingsRootGap)
+	root := ui.Column(c).Fill().Background(ui.RGB(0, 0, 0)).Padding(0, settingsPad, settingsPad, settingsPad).Gap(settingsRootGap)
 	if s.full {
 		root.Radius(0)
 	} else {
@@ -27,14 +27,12 @@ func (s *settingsWindow) view(c *ui.Context) {
 	}
 	root.Children(func() {
 		s.header(c)
-		contentW := float32(settingsContentW)
-		body := ui.Row(c).Grow(1).FillWidth().AlignItems(ui.Stretch).Gap(settingsBodyGap)
-		if s.full {
-			if winW, _ := c.Size(); winW > 0 {
-				contentW = min(float32(settingsContentW), max(float32(320), winW-2*settingsPad-settingsSidebarW-settingsBodyGap))
-			}
-			body.Justify(ui.Center)
+		winW, _ := c.Size()
+		if winW <= 0 {
+			winW = settingsWindowW
 		}
+		contentW := max(float32(240), winW-2*settingsPad-settingsSidebarW-settingsBodyGap)
+		body := ui.Row(c).Grow(1).FillWidth().AlignItems(ui.Stretch).Gap(settingsBodyGap)
 		body.Children(func() {
 			s.sidebar(c)
 			ui.Column(c).Width(contentW).Children(func() {
@@ -60,7 +58,7 @@ func (s *settingsWindow) view(c *ui.Context) {
 
 func (s *settingsWindow) header(c *ui.Context) {
 	w := s.w
-	ui.Row(c).FillWidth().Height(settingsHeaderH).AlignItems(ui.Center).Gap(8).DragWindow().Children(func() {
+	ui.Row(c).FillWidth().Height(settingsPad + settingsHeaderH).PaddingTop(settingsPad).AlignItems(ui.Center).Gap(8).DragWindow().Children(func() {
 		ui.Text(c, w.lang.tr("settings_title")).FontSize(18).FontWeight(700).TextColor(uiTextColor).SingleLine()
 		ui.Box(c).Grow(1)
 		s.windowButton(c, "settings-win-minimize", w.lang.tr("window_minimize"), false, s.minimize, func(p *ui.Painter, cx, cy float32, col ui.Color) {
@@ -185,6 +183,12 @@ func (s *settingsWindow) sidebarTabItem(c *ui.Context, id int) {
 		})
 	})
 	b.OnClick(func() {
+		if id == settingsTabAbout && w.settingsTab != settingsTabAbout {
+			if g := w.gallery; g != nil {
+				g.resetCacheRemovedNotice()
+				g.resetCacheNotice()
+			}
+		}
 		w.settingsTab = id
 		w.refreshSettings()
 	})
@@ -204,26 +208,19 @@ func (s *settingsWindow) contentBox(c *ui.Context, contentW float32) {
 				w.settingsTimezonePanel(c, contentW)
 				return
 			}
-			if w.settingsTab == settingsTabFace && w.previousPreviewOpen {
-				s.settingsPreviousPage(c, contentW)
-				return
-			}
-			if w.settingsTab == settingsTabFace && w.cacheGalleryOpen {
-				w.settingsCacheGalleryPage(c, contentW)
-				return
-			}
-			if w.settingsTab == settingsTabFace && w.pickerOpen {
-				w.settingsColorPickerPanel(c, contentW)
+			if w.settingsTab == settingsTabFace {
+				if w.previousPreviewOpen {
+					s.settingsPreviousPage(c, contentW)
+					return
+				}
+				w.settingsFacePage(c, contentW)
 				return
 			}
 			key := fmt.Sprintf("page-%d", w.settingsTab)
-			st := s.scrollState(key)
-			ui.Scroll(c).Key("settings-scroll-" + key).Fill().Gap(settingsPageGap).TrackScroll(st).Children(func() {
+			s.settingsScrollView(c, key, settingsPageGap, func() {
 				switch w.settingsTab {
 				case settingsTabClock:
 					w.settingsClockSection(c, contentW)
-				case settingsTabFace:
-					w.settingsFacePage(c, contentW)
 				case settingsTabAbout:
 					w.settingsAboutPage(c, contentW)
 				default:
@@ -293,6 +290,7 @@ func (w *widget) settingsGeneralPage(c *ui.Context, cardW float32) {
 
 func (w *widget) settingsAboutPage(c *ui.Context, cardW float32) {
 	w.settingsUpdatesSection(c, cardW)
+	w.settingsCacheSection(c, cardW)
 }
 
 func settingsSection(c *ui.Context, title string, cardW float32, children func(innerW float32)) {
@@ -305,17 +303,21 @@ func settingsSection(c *ui.Context, title string, cardW float32, children func(i
 
 func (w *widget) settingsAppearanceSection(c *ui.Context, cardW float32) {
 	settingsSection(c, w.lang.tr("settings_appearance"), cardW, func(innerW float32) {
-		ui.Row(c).Width(innerW).AlignItems(ui.Center).Gap(10).Children(func() {
-			ui.Text(c, w.lang.tr("settings_theme")).Width(84).FontSize(12.5).FontWeight(600).TextColor(uiTextColor).SingleLine()
-			settingsChoice(c, "settings-theme-system", w.lang.tr("theme_system"), w.theme == "", func() { w.setThemePreference("") })
-			settingsChoice(c, "settings-theme-light", w.lang.tr("theme_light"), w.theme == "light", func() { w.setThemePreference("light") })
-			settingsChoice(c, "settings-theme-dark", w.lang.tr("theme_dark"), w.theme == "dark", func() { w.setThemePreference("dark") })
+		labelW, gap, pad := float32(84), float32(10), float32(14)
+		if innerW < 370 {
+			labelW, gap, pad = 64, 4, 9
+		}
+		ui.Row(c).Width(innerW).AlignItems(ui.Center).Gap(gap).Children(func() {
+			ui.Text(c, w.lang.tr("settings_theme")).Width(labelW).FontSize(12.5).FontWeight(600).TextColor(uiTextColor).SingleLine()
+			settingsChoicePadded(c, "settings-theme-system", w.lang.tr("theme_system"), w.theme == "", pad, func() { w.setThemePreference("") })
+			settingsChoicePadded(c, "settings-theme-light", w.lang.tr("theme_light"), w.theme == "light", pad, func() { w.setThemePreference("light") })
+			settingsChoicePadded(c, "settings-theme-dark", w.lang.tr("theme_dark"), w.theme == "dark", pad, func() { w.setThemePreference("dark") })
 		})
-		ui.Row(c).Width(innerW).AlignItems(ui.Center).Gap(10).Children(func() {
-			ui.Text(c, w.lang.tr("settings_language")).Width(84).FontSize(12.5).FontWeight(600).TextColor(uiTextColor).SingleLine()
-			settingsChoice(c, "settings-lang-system", w.lang.tr("lang_system"), w.langPref == "", func() { w.setLanguagePref("") })
-			settingsChoice(c, "settings-lang-english", w.lang.tr("lang_english"), w.langPref == "en", func() { w.setLanguagePref("en") })
-			settingsChoice(c, "settings-lang-chinese", w.lang.tr("lang_chinese"), w.langPref == "zh-Hans", func() { w.setLanguagePref("zh-Hans") })
+		ui.Row(c).Width(innerW).AlignItems(ui.Center).Gap(gap).Children(func() {
+			ui.Text(c, w.lang.tr("settings_language")).Width(labelW).FontSize(12.5).FontWeight(600).TextColor(uiTextColor).SingleLine()
+			settingsChoicePadded(c, "settings-lang-system", w.lang.tr("lang_system"), w.langPref == "", pad, func() { w.setLanguagePref("") })
+			settingsChoicePadded(c, "settings-lang-english", w.lang.tr("lang_english"), w.langPref == "en", pad, func() { w.setLanguagePref("en") })
+			settingsChoicePadded(c, "settings-lang-chinese", w.lang.tr("lang_chinese"), w.langPref == "zh-Hans", pad, func() { w.setLanguagePref("zh-Hans") })
 		})
 	})
 }
@@ -347,7 +349,11 @@ func (w *widget) settingsUpdatesSection(c *ui.Context, cardW float32) {
 }
 
 func settingsChoice(c *ui.Context, key, label string, selected bool, onClick func()) {
-	b := ui.ButtonBase(c.Key(key)).Height(settingsChoiceH).Padding(0, 14).Radius(999)
+	settingsChoicePadded(c, key, label, selected, 14, onClick)
+}
+
+func settingsChoicePadded(c *ui.Context, key, label string, selected bool, pad float32, onClick func()) {
+	b := ui.ButtonBase(c.Key(key)).Height(settingsChoiceH).Padding(0, pad).Radius(999)
 	hovered := b.Hovered()
 	targetBg := ui.Transparent
 	targetFg := idleLabelColor

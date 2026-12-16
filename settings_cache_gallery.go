@@ -7,18 +7,20 @@ import (
 )
 
 const (
-	cacheGalleryGap     = 12
-	cacheGalleryPad     = 8
-	cacheGalleryImageH  = 84
-	cacheGalleryActionH = 28
-	cacheGalleryCardH   = cacheGalleryPad*2 + cacheGalleryImageH + 6 + cacheGalleryActionH
-	cacheGalleryCols    = 3
-	cacheGalleryBackH   = 28
-	cacheGalleryNoticeH = 16
+	cacheGalleryGap         = 12
+	cacheGalleryPad         = 8
+	cacheGalleryMinCardW    = 136
+	cacheGalleryImageAspect = 1.5
+	cacheGalleryCardGap     = 6
+	cacheGalleryActionH     = 28
+	cacheGalleryNoticeH     = 16
 )
 
-func (w *widget) settingsCacheGalleryPage(c *ui.Context, contentW float32) {
+func (w *widget) settingsCacheSection(c *ui.Context, cardW float32) {
 	g := w.gallery
+	if g == nil {
+		return
+	}
 	cached := g.cachedPhotos()
 	keep := w.inUseOnlineIDs()
 	snap := g.snapshot()
@@ -28,68 +30,65 @@ func (w *widget) settingsCacheGalleryPage(c *ui.Context, contentW float32) {
 			kept++
 		}
 	}
-	backLabel := w.lang.tr("color_back")
-	ui.Column(c).Fill().Width(contentW).Gap(10).Children(func() {
-		ui.Row(c).Width(contentW).AlignItems(ui.Center).Gap(8).Children(func() {
-			back := ui.ButtonBase(c.Key("settings-cache-back")).Height(cacheGalleryBackH).Padding(0, 10).Radius(8).Label(backLabel)
-			backBg := ui.RGBA(255, 255, 255, 0.08)
-			if back.Hovered() {
-				backBg = controlHoverBg
-				if back.Pressed() {
-					backBg = controlPressBg
-				}
-			}
-			back.Background(backBg)
-			back.Children(func() {
-				centeredUI(c, "‹ "+backLabel, 11, 600, uiTextColor)
-			})
-			back.OnClick(w.closeCacheGallery)
-			ui.Text(c, w.lang.tr("settings_background_cache_gallery")).FontSize(15).FontWeight(700).TextColor(uiTextColor).SingleLine()
-		})
-		if len(cached) > 0 {
-			countLabel := w.lang.trf("settings_background_cache_count_fmt", len(cached))
-			if len(cached) == 1 {
-				countLabel = w.lang.tr("settings_background_cache_count_one")
-			}
-			ui.Text(c, countLabel).FontSize(12).FontWeight(600).TextColor(uiTextColor).SingleLine()
+	settingsSection(c, w.lang.tr("settings_background_cache"), cardW, func(innerW float32) {
+		if len(cached) == 0 {
+			ui.Text(c, w.lang.tr("settings_background_cache_none")).FontSize(12).FontWeight(600).TextColor(idleLabelColor).SingleLine()
+		} else if len(cached) == 1 {
+			ui.Text(c, w.lang.tr("settings_background_cache_count_one")).FontSize(12).FontWeight(600).TextColor(uiTextColor).SingleLine()
+		} else {
+			ui.Text(c, w.lang.trf("settings_background_cache_count_fmt", len(cached))).FontSize(12).FontWeight(600).TextColor(uiTextColor).SingleLine()
 		}
-		ui.Row(c).Key("settings-cache-notice").Width(contentW).Height(cacheGalleryNoticeH).AlignItems(ui.Center).Children(func() {
-			if snap.removedID != "" {
-				ui.Text(c, w.lang.trf("settings_background_cache_removed_fmt", snap.removedID)).FontSize(11.5).FontWeight(600).TextColor(uiTextColor).SingleLine()
-			}
-		})
 		if kept > 0 {
+			ui.Text(c, w.lang.trf("settings_background_cache_inuse_fmt", kept)).FontSize(11.5).TextColor(idleLabelColor).SingleLine()
 			ui.Text(c, w.lang.tr("settings_background_cache_keep_hint")).FontSize(11.5).TextColor(idleLabelColor).SingleLine()
 		}
-		ui.Scroll(c).Key("settings-scroll-cache-gallery").Grow(1).Width(contentW).TrackScroll(w.settingsScroll("cache-gallery")).Children(func() {
-			if len(cached) == 0 {
-				ui.Text(c, w.lang.tr("settings_background_cache_none")).FontSize(12).FontWeight(600).TextColor(idleLabelColor).SingleLine()
+		ui.Row(c).Key("settings-cache-notice").Width(innerW).Height(cacheGalleryNoticeH).AlignItems(ui.Center).Children(func() {
+			if snap.removedID != "" {
+				ui.Text(c, w.lang.trf("settings_background_cache_removed_fmt", snap.removedID)).FontSize(11.5).FontWeight(600).TextColor(uiTextColor).SingleLine()
 				return
 			}
-			cellW := (contentW - float32(cacheGalleryCols-1)*cacheGalleryGap) / cacheGalleryCols
-			ui.Column(c).Width(contentW).Gap(cacheGalleryGap).Children(func() {
-				for i := 0; i < len(cached); i += cacheGalleryCols {
-					ui.Row(c).Width(contentW).Gap(cacheGalleryGap).AlignItems(ui.Start).Children(func() {
-						for j := i; j < i+cacheGalleryCols; j++ {
-							if j >= len(cached) {
-								ui.Box(c).Width(cellW)
-								continue
-							}
-							w.settingsCacheCard(c, g, cached[j], cellW, keep[cached[j].ID])
-						}
-					})
+			if snap.cacheNotice == 1 {
+				ui.Text(c, w.lang.tr("settings_background_cache_cleared_one")).FontSize(11.5).FontWeight(600).TextColor(uiTextColor).SingleLine()
+			} else if snap.cacheNotice >= 0 {
+				ui.Text(c, w.lang.trf("settings_background_cache_cleared_fmt", snap.cacheNotice)).FontSize(11.5).FontWeight(600).TextColor(uiTextColor).SingleLine()
+			}
+		})
+		ui.Row(c).Width(innerW).Gap(10).Children(func() {
+			settingsActionButton(c, "settings-bg-cache-clear", w.lang.tr("settings_background_cache_clear"), settingsButtonH, len(cached) > 0, w.clearGalleryCache)
+		})
+	})
+	if len(cached) == 0 {
+		return
+	}
+	cols := responsiveGridCols(cardW, cacheGalleryGap, cacheGalleryMinCardW)
+	cellW, _ := responsiveGridTile(cardW, cacheGalleryGap, cols, 1)
+	innerW := cellW - 2*cacheGalleryPad
+	imageH := innerW / cacheGalleryImageAspect
+	if imageH < 1 {
+		imageH = 1
+	}
+	cardH := 2*cacheGalleryPad + imageH + cacheGalleryCardGap + cacheGalleryActionH
+	ui.Column(c).Width(cardW).Gap(cacheGalleryGap).Children(func() {
+		for i := 0; i < len(cached); i += cols {
+			ui.Row(c).Width(cardW).Gap(cacheGalleryGap).AlignItems(ui.Start).Children(func() {
+				for j := i; j < i+cols; j++ {
+					if j >= len(cached) {
+						ui.Box(c).Width(cellW).Height(cardH)
+						continue
+					}
+					w.settingsCacheCard(c, g, cached[j], cellW, imageH, cardH, keep[cached[j].ID])
 				}
 			})
-		})
+		}
 	})
 }
 
-func (w *widget) settingsCacheCard(c *ui.Context, g *onlineGallery, entry cachedOnlinePhoto, cellW float32, inUse bool) {
+func (w *widget) settingsCacheCard(c *ui.Context, g *onlineGallery, entry cachedOnlinePhoto, cellW, imageH, cardH float32, inUse bool) {
 	innerW := cellW - 2*cacheGalleryPad
 	photoLabel := w.lang.trf("settings_background_cache_photo_fmt", entry.ID)
 	thumb := g.cacheThumb(entry.ID)
-	ui.Column(c).Key("settings-cache-card-" + entry.ID).Width(cellW).Height(cacheGalleryCardH).Background(ui.RGBA(255, 255, 255, 0.055)).Radius(12).Padding(cacheGalleryPad).Gap(6).Children(func() {
-		ui.Box(c).Key("settings-cache-image-" + entry.ID).Label(photoLabel).Width(innerW).Height(cacheGalleryImageH).Draw(func(p *ui.Painter, r ui.Rect) {
+	ui.Column(c).Key("settings-cache-card-" + entry.ID).Width(cellW).Height(cardH).Background(ui.RGBA(255, 255, 255, 0.055)).Radius(12).Padding(cacheGalleryPad).Gap(cacheGalleryCardGap).Children(func() {
+		ui.Box(c).Key("settings-cache-image-" + entry.ID).Label(photoLabel).Width(innerW).Height(imageH).Draw(func(p *ui.Painter, r ui.Rect) {
 			if thumb != nil {
 				drawRoundedBitmap(p, thumb, r)
 				return

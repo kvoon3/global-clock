@@ -22,26 +22,33 @@ A small desktop clock widget for macOS and Windows, written in pure Go with
   Liquid Glass styles that refract the background through the letters, plus
   a theme-aware black/white default, a color-space picker, and a screen
   eyedropper on Windows that magnifies the pixels around the cursor in a live
-  preview and swaps the pointer for a dropper. The Face tab in Settings shows
-  all four face styles as rendered cards with a large live preview that follows
-  the draft face, theme, 12/24-hour time, handwriting font, text ink, and the
-  selected face's own background. Previews stay inside Settings and never
-  change the desktop clock until Save.
-- Face and background design live together in the Face tab. Backgrounds are
-  per face: the Flip clock and Handwritten text faces each remember their own
-  background configuration, while the Classic analogue and Handwritten faces
-  do not show or support backgrounds. Twelve embedded Unsplash photo
-  backgrounds sit in a thumbnail grid alongside a No background tile, an
-  Online gallery of curated Picsum photos with bottom pagination loaded over
-  the network and cached on disk for offline use, and custom background images
-  (PNG, JPEG, WebP, BMP, GIF). In Rotate mode, selected pool tiles are full
-  brightness with a small check badge in the corner and unselected tiles are
-  dimmed, without a border highlight. Online thumbnails show a rising loading
-  sweep and reveal from the bottom up as they become bright and clear. The
-  cache section reports how many online images are cached, clears non-active
-  cache entries while keeping online images in use, and opens a View Cache
-  gallery page where individual cached photos can be removed with a Back
-  button returning to the face page.
+  preview and swaps the pointer for a dropper. The Face tab in Settings keeps
+  a large live preview fixed at the top while the content below scrolls,
+  follows the draft face, theme, 12/24-hour time, handwriting font, text ink,
+  and the selected face's own background, and animates live and day-cycle
+  backgrounds in the preview. Only face settings are saved with Save; every
+  other setting applies to the desktop clock immediately and persists.
+- Face and background design live together in the Face tab, with Style and
+  Background tabs in a horizontal row under the fixed preview for the Flip
+  clock and Handwritten text faces; Classic analogue and Handwritten show only
+  the Style content. The Background tab combines the per-face photo presets,
+  Dynamic live wallpapers, and the Online gallery in one scrollable page.
+  Backgrounds are per face: the two background-capable faces remember their
+  own configuration. Twelve embedded Unsplash photo backgrounds sit in a
+  responsive thumbnail grid alongside a No background tile, custom background
+  images (PNG, JPEG, WebP, BMP, GIF), the Dynamic live wallpapers, and an
+  infinite-scroll Online gallery of curated Picsum photos loaded over the
+  network and cached on disk for offline use. Grids adapt to the window width
+  by changing column counts while keeping tile proportions fixed. Online
+  pages append automatically as the list nears the bottom, with Loading more,
+  end-of-gallery, error and Retry states and no manual pager. In Rotate mode,
+  selected pool tiles are full brightness with a small check badge in the
+  corner and unselected tiles are dimmed, without a border highlight. Online
+  thumbnails show a rising loading sweep and reveal from the bottom up as they
+  become bright and clear. Online image cache management lives in the About
+  tab, where it reports how many online images are cached, clears non-active
+  cache entries while keeping online images in use, and shows a gallery of
+  cached photos with in-use badges and per-photo remove actions.
 - Procedural live wallpapers rendered by GPU shaders (with a CPU fallback):
   Aurora Flow with layered ray curtains and a water reflection, Night Drift
   with a Milky Way band, dust lanes, star fields, and meteors, Water Light
@@ -52,26 +59,32 @@ A small desktop clock widget for macOS and Windows, written in pure Go with
   1 day; animations pause while the window is hidden and refresh at 30 fps.
 - A hover toolbar with time zone, face, settings, pin on top, and close for
   quick access. Settings open as a wider borderless popup with a solid pure
-  black surface, a custom minimize, fullscreen, and close header, and a
-  fixed height of 720 px that shrinks only when the display work area is
-  smaller (480 px minimum, scrollable content). The settings window is not
-  kept on top of other windows. A single left sidebar lists General, Clock,
-  Face, and About with left-aligned labels and About pinned at the bottom;
-  the selected item carries a full-round white capsule that slides smoothly
-  between rows, including down to About. The roomy, preview-friendly pages
-  cover everything the toolbar can do: theme and language in General; a time
-  zone picker with pinned places, local time preview, time format, always on
-  top, and start with Windows in Clock; and face switching, handwriting font,
-  text ink, and per-face background design in Face. Settings edit a draft that
-  previews only inside Settings; Save applies the draft to the desktop clock
-  and writes `settings.json`, and closing without Save leaves the clock
-  unchanged. The Previous settings control shows a live thumbnail preview of
-  the settings it will restore and opens a full preview page with the rendered
-  look and summary before restoring the draft. Toolbar face, place, or pin
-  shortcuts used while settings is open commit the pending draft. Settings
-  scroll smoothly with stable scroll positions across page changes and
-  subpage navigation; dropdown menus, tabs, switches, choices, and toolbar
-  hover states transition smoothly.
+  black surface, a custom minimize, fullscreen, and close header, and the
+  header's top strip drags the window. The window is resizable by dragging its
+  edges, starts at 640×720, and keeps a minimum size of 560×480; the page
+  layout, fixed-aspect 2:1 preview, column-adaptive grids, and color picker
+  adapt to the current window size without stretching or clipping the face,
+  and the fullscreen button still restores the previous bounds. The settings
+  window is not kept on top of other windows. A single left sidebar lists
+  General, Clock, Face, and About with left-aligned labels and About pinned at
+  the bottom; the selected item carries a full-round white capsule that slides
+  smoothly between rows, including down to About. The roomy, preview-friendly
+  pages cover everything the toolbar can do: theme and language in General; a
+  time zone picker with pinned places, local time preview, time format, always
+  on top, and start with Windows in Clock; face switching, handwriting font,
+  text ink, and per-face background design in Face; and updates plus the
+  online image cache in About. Only face settings edit a draft that previews
+  inside Settings and applies on Save, writing `settings.json`; closing
+  without Save discards the face draft while immediate global settings stay
+  applied. The Previous face control opens a full preview page through click,
+  or floats a rendered mini preview above the button only while the pointer
+  hovers over it; it restores the previous face style into the face draft.
+  Toolbar place and pin shortcuts used while settings is open apply immediately
+  without disturbing the face draft, while a toolbar face choice commits the
+  face. Settings scroll containers use a custom smooth wheel glide with a
+  smaller step and stable scroll positions across page and subtab changes
+  while precise touchpad scrolling stays native; dropdown menus, tabs,
+  switches, choices, and toolbar hover states transition smoothly.
 - Stepless resizing from 130 to 800 px off the corner handle, or the mouse
   wheel. The clock starts at 130 px, its toolbar compacts to fit, and wheel
   zoom stays anchored at the top center.

@@ -159,49 +159,6 @@ func waitGallerySignal(t *testing.T, ch <-chan struct{}, what string) {
 	}
 }
 
-func scrollSettingsPane(t *testing.T, st *settingsTester, dy float32) {
-	t.Helper()
-	st.tt.Scroll(340, float32(st.height)/2, 0, dy)
-	st.frame()
-	st.frame()
-}
-
-func settingsViewport(st *settingsTester) (float32, float32) {
-	return float32(settingsPad + settingsHeaderH + settingsRootGap), float32(st.height - settingsPad - settingsFooterH)
-}
-
-func scrollSettingsBy(st *settingsTester, dy float32) {
-	st.tt.Scroll(340, float32(st.height)/2, 0, dy)
-	st.frame()
-	st.frame()
-}
-
-func scrollSettingsToTop(st *settingsTester, label string) {
-	st.t.Helper()
-	for i := 0; i < 6; i++ {
-		r, ok := st.tt.Find(label)
-		if !ok {
-			st.t.Fatalf("scroll target %q not found", label)
-		}
-		top, _ := settingsViewport(st)
-		dy := r.Y - (top + 10)
-		if math.Abs(float64(dy)) <= 1 {
-			return
-		}
-		before := r.Y
-		scrollSettingsBy(st, dy)
-		after, _ := st.tt.Find(label)
-		if math.Abs(float64(after.Y-before)) <= 1 {
-			return
-		}
-	}
-}
-
-func advanceReveal(st *settingsTester, d time.Duration) {
-	st.tt.Advance(d)
-	st.frame()
-}
-
 func TestOnlineGalleryLoadsAndRendersTiles(t *testing.T) {
 	now := defaultSettingsNow()
 	photos := galleryPhotos(12)
@@ -235,8 +192,11 @@ func TestOnlineGalleryLoadsAndRendersTiles(t *testing.T) {
 	scrollSettingsToTop(rig.st, "Online gallery")
 	assertSettingsLabelsInside(t, rig.st.tt, []string{
 		"Online gallery", "Fresh photos from the web, cached on this device.",
-		"Loading gallery…", "Photos from Picsum",
+		"Loading gallery…",
 	}, rig.st.width, rig.st.height)
+	if !hasLabel(rig.st.tt, "Photos from Picsum") {
+		t.Error("source credit missing while loading")
+	}
 	rig.st.frame()
 	rig.st.frame()
 	if got := probe.listCount(); got != 1 {
@@ -250,41 +210,55 @@ func TestOnlineGalleryLoadsAndRendersTiles(t *testing.T) {
 	for i, p := range photos {
 		labels[i] = rig.w.lang.trf("settings_background_online_by_fmt", p.Author)
 	}
-	assertSettingsLabelsInside(t, rig.st.tt, append([]string{"Online gallery", "Photos from Picsum", "Page 11", "Previous", "Next"}, labels...), rig.st.width, rig.st.height)
+	assertSettingsLabelsInside(t, rig.st.tt, []string{"Online gallery", "Fresh photos from the web, cached on this device."}, rig.st.width, rig.st.height)
+	for _, label := range labels {
+		if !hasLabel(rig.st.tt, label) {
+			t.Fatalf("online tile %q not found", label)
+		}
+	}
+	for _, label := range []string{"Page 11", "Previous", "Next"} {
+		if hasLabel(rig.st.tt, label) {
+			t.Errorf("online tab shows manual pager label %q", label)
+		}
+	}
 	if _, ok := rig.st.tt.Find("Loading gallery…"); ok {
 		t.Error("loaded gallery still shows the loading label")
 	}
+	scrollSettingsBy(rig.st, 4000)
+	rig.st.frame()
+	if _, ok := rig.st.tt.Find("Photos from Picsum"); !ok {
+		t.Error("source credit missing after scrolling to bottom")
+	}
 	innerW := float32(settingsContentW - 2*settingsSectionPadH)
-	tileW := (innerW - 2*backgroundTileGap) / 3
-	var rects [12]ui.Rect
-	for i, label := range labels {
-		r, ok := rig.st.tt.Find(label)
-		if !ok {
-			t.Fatalf("online tile %q not found", label)
+	_, tileW, tileH := wallpaperGridSize(innerW, false)
+	var rects [6]ui.Rect
+	for i := 6; i < 12; i++ {
+		r, ok := rig.st.tt.Find(labels[i])
+		top, bottom := settingsViewport(rig.st)
+		if !ok || r.H < tileH-0.5 || r.W < tileW-0.5 || r.Y < top-1 || r.Y+r.H > bottom+1 {
+			t.Fatalf("online tile %q not fully visible at bottom: %+v ok=%v viewport %.1f..%.1f", labels[i], r, ok, top, bottom)
 		}
-		rects[i] = r
-		if math.Abs(float64(r.W-tileW)) > 0.5 || math.Abs(float64(r.H-backgroundTileH)) > 0.5 {
-			t.Errorf("online tile %q size = %.1fx%.1f, want %.1fx%d", label, r.W, r.H, tileW, backgroundTileH)
+		rects[i-6] = r
+		if math.Abs(float64(r.W-tileW)) > 0.5 || math.Abs(float64(r.H-tileH)) > 0.5 {
+			t.Errorf("online tile %q size = %.1fx%.1f, want %.1fx%.1f", labels[i], r.W, r.H, tileW, tileH)
 		}
 	}
-	for row := 0; row < 4; row++ {
+	for row := 0; row < 2; row++ {
 		for col := 0; col < 3; col++ {
 			i := row*3 + col
 			if col > 0 {
 				prev := rects[i-1]
 				if math.Abs(float64(rects[i].Y-prev.Y)) > 0.5 {
-					t.Errorf("online row %d col %d y = %.1f, want %.1f", row, col, rects[i].Y, prev.Y)
+					t.Errorf("online row %d col %d y = %.1f, want %.1f", row+2, col, rects[i].Y, prev.Y)
 				}
 				if gap := rects[i].X - (prev.X + prev.W); math.Abs(float64(gap-float32(backgroundTileGap))) > 0.5 {
-					t.Errorf("online row %d gap after col %d = %.1f, want %d", row, col-1, gap, backgroundTileGap)
+					t.Errorf("online row %d gap after col %d = %.1f, want %d", row+2, col-1, gap, backgroundTileGap)
 				}
 			}
 		}
-		if row > 0 {
-			if gap := rects[row*3].Y - (rects[(row-1)*3].Y + rects[(row-1)*3].H); math.Abs(float64(gap-float32(backgroundTileGap))) > 0.5 {
-				t.Errorf("online row gap = %.1f, want %d", gap, backgroundTileGap)
-			}
-		}
+	}
+	if gap := rects[3].Y - (rects[0].Y + rects[0].H); math.Abs(float64(gap-float32(backgroundTileGap))) > 0.5 {
+		t.Errorf("online row gap = %.1f, want %d", gap, backgroundTileGap)
 	}
 	rig.pump.wait(t, "thumbnails loaded", func() bool { return len(g.snapshot().thumbs) == 12 })
 	rig.st.frame()
@@ -299,7 +273,8 @@ func TestOnlineGalleryLoadsAndRendersTiles(t *testing.T) {
 			t.Errorf("thumbnail fetch URL = %q, want /id/<id>/400/240", u)
 		}
 	}
-	r, _ := rig.st.tt.Find(labels[0])
+	r := scrollSubLabelFully(rig.st, labels[0])
+	advanceReveal(rig.st, galleryRevealDuration+100*time.Millisecond)
 	if c := pixelAt(rig.st.tt.Image(), int(r.X)+10, int(r.Y)+10); c.B < 150 || c.R > 100 {
 		t.Errorf("loaded thumbnail pixel = %v, want blue thumbnail image", c)
 	}
@@ -380,8 +355,11 @@ func TestOnlineGalleryErrorAndRetry(t *testing.T) {
 	rig.st.frame()
 	scrollSettingsToTop(rig.st, "Online gallery")
 	assertSettingsLabelsInside(t, rig.st.tt, []string{
-		"Online gallery", "Couldn't load the online gallery.", "Retry", "Photos from Picsum",
+		"Online gallery", "Couldn't load the online gallery.", "Retry",
 	}, rig.st.width, rig.st.height)
+	if !hasLabel(rig.st.tt, "Photos from Picsum") {
+		t.Error("source credit missing in error state")
+	}
 	if _, ok := rig.st.tt.Find("Loading gallery…"); ok {
 		t.Error("error state still shows the loading label")
 	}
@@ -398,7 +376,10 @@ func TestOnlineGalleryErrorAndRetry(t *testing.T) {
 	rig.st.frame()
 	scrollSettingsToTop(rig.st, "Online gallery")
 	label := rig.w.lang.trf("settings_background_online_by_fmt", photos[0].Author)
-	assertSettingsLabelsInside(t, rig.st.tt, []string{label, "Photos from Picsum"}, rig.st.width, rig.st.height)
+	assertSettingsLabelsInside(t, rig.st.tt, []string{label, "Online gallery"}, rig.st.width, rig.st.height)
+	if !hasLabel(rig.st.tt, "Photos from Picsum") {
+		t.Error("source credit missing after retry loaded")
+	}
 	if _, ok := rig.st.tt.Find("Couldn't load the online gallery."); ok {
 		t.Error("gallery error still shown after Retry succeeded")
 	}
@@ -516,7 +497,7 @@ func TestOnlineGallerySelectDownloadsCachesAndPersists(t *testing.T) {
 	if got := len(probe.fetches()); got != countBefore {
 		t.Errorf("re-clicking the selected online tile fetched %d URLs, want 0", got-countBefore)
 	}
-	scrollSettingsToTop(rig.st, "Background")
+	openBackgroundSection(rig.st)
 	assertSettingsLabelsInside(t, rig.st.tt, []string{"Background", "Online photo"}, rig.st.width, rig.st.height)
 	img := renderWidgetImage(rig.w, testSize, now)
 	if c := pixelAt(img, 160, 10); !isBackgroundGreen(c) {
@@ -766,6 +747,7 @@ func TestOnlineGalleryRotationModeTogglesPool(t *testing.T) {
 	}
 	label := rig.w.lang.trf("settings_background_online_by_fmt", photos[0].Author)
 	spec := "online:" + photos[0].ID
+	scrollSubLabelFully(rig.st, label)
 	rig.st.click(label)
 	rig.pump.wait(t, "online photo added to pool", func() bool { return wallpaperInRotationPool(d.wallpaper, spec) })
 	if d.wallpaper.Mode != wallpaperModeRotation || !reflect.DeepEqual(d.wallpaper.Pool, []string{"builtin:beach", spec}) {
@@ -785,8 +767,7 @@ func TestOnlineGalleryRotationModeTogglesPool(t *testing.T) {
 		t.Error("backgroundErr set after rotation online add")
 	}
 	rig.st.frame()
-	scrollSettingsToTop(rig.st, "Online gallery")
-	r, _ := rig.st.tt.Find(label)
+	r := scrollSubLabelFully(rig.st, label)
 	if c := pixelAt(rig.st.tt.Image(), int(math.Round(float64(r.X+r.W/2))), int(r.Y)+1); c.R >= 230 && c.G >= 230 && c.B >= 230 && c.A >= 230 {
 		t.Errorf("online tile in rotation pool edge pixel = %v, want no white outline in rotation mode", c)
 	}
@@ -799,6 +780,7 @@ func TestOnlineGalleryRotationModeTogglesPool(t *testing.T) {
 		t.Error("unselected online rotation tile shows a check badge")
 	}
 	fetchesBefore := len(probe.fetches())
+	scrollSubLabelFully(rig.st, label)
 	rig.st.click(label)
 	rig.st.frame()
 	rig.pump.run()
@@ -815,6 +797,7 @@ func TestOnlineGalleryRotationModeTogglesPool(t *testing.T) {
 	if got := len(probe.fetches()); got != fetchesBefore {
 		t.Errorf("removing online photo from pool fetched %d URLs, want 0", got-fetchesBefore)
 	}
+	scrollSubLabelFully(rig.st, label)
 	rig.st.click(label)
 	rig.pump.wait(t, "online photo re-added to pool", func() bool { return wallpaperInRotationPool(d.wallpaper, spec) })
 	if got := len(probe.fetches()); got != fetchesBefore {
@@ -869,8 +852,11 @@ func TestOnlineGalleryChineseLabels(t *testing.T) {
 	rig.st.frame()
 	scrollSettingsToTop(rig.st, "在线图库")
 	assertSettingsLabelsInside(t, rig.st.tt, []string{
-		"在线图库", "从网络加载并缓存在本机的图片。", "正在加载图库…", "图片来自 Picsum",
+		"在线图库", "从网络加载并缓存在本机的图片。", "正在加载图库…",
 	}, rig.st.width, rig.st.height)
+	if !hasLabel(rig.st.tt, "图片来自 Picsum") {
+		t.Error("Chinese source credit missing while loading")
+	}
 	close(releaseList)
 	rig.pump.wait(t, "catalog failure", func() bool { return g.snapshot().state == galleryFailed })
 	rig.st.frame()
@@ -883,7 +869,12 @@ func TestOnlineGalleryChineseLabels(t *testing.T) {
 	rig.pump.wait(t, "catalog loaded after retry", func() bool { return g.snapshot().state == galleryLoaded })
 	rig.st.frame()
 	scrollSettingsToTop(rig.st, "在线图库")
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"在线图库", "摄影：摄影师 1", "摄影：摄影师 12", "图片来自 Picsum"}, rig.st.width, rig.st.height)
+	assertSettingsLabelsInside(t, rig.st.tt, []string{"在线图库", "摄影：摄影师 1"}, rig.st.width, rig.st.height)
+	scrollSubLabelFully(rig.st, "摄影：摄影师 12")
+	if !hasLabel(rig.st.tt, "摄影：摄影师 12") || !hasLabel(rig.st.tt, "图片来自 Picsum") {
+		t.Error("Chinese last tile or source credit missing after scrolling")
+	}
+	scrollSettingsToTop(rig.st, "在线图库")
 	rig.pump.wait(t, "thumbnails loaded", func() bool { return len(g.snapshot().thumbs) == 12 })
 	rig.st.frame()
 	advanceReveal(rig.st, galleryRevealDuration+100*time.Millisecond)
@@ -915,8 +906,9 @@ func TestOnlineGalleryChineseLabels(t *testing.T) {
 	if _, ok := rig.st.tt.Find("正在下载…"); ok {
 		t.Error("Chinese downloading label still shown after download finished")
 	}
-	scrollSettingsToTop(rig.st, "背景图片")
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"背景图片", "在线图片", "无背景图"}, rig.st.width, rig.st.height)
+	openBackgroundSection(rig.st)
+	assertSettingsLabelsInside(t, rig.st.tt, []string{"背景图片", "在线图片"}, rig.st.width, rig.st.height)
+	scrollSubLabelFully(rig.st, "无背景图")
 	if _, ok := rig.st.tt.Find("未设置"); ok {
 		t.Error("Chinese panel still shows 未设置 after choosing an online photo")
 	}
@@ -926,11 +918,12 @@ func TestOnlineGalleryNilAndLazyStart(t *testing.T) {
 	now := defaultSettingsNow()
 	w := &widget{pinned: defaultPinned, face: faceFlip, lang: langEN, now: func(time.Time) time.Time { return now }}
 	st := newSettingsTester(t, w, now)
-	openBackgroundPage(st)
-	scrollSettingsToTop(st, "Background")
-	assertSettingsLabelsInside(t, st.tt, []string{"Background", "No image", "No background"}, st.width, st.height)
-	scrollSettingsToTop(st, "Choose Image…")
+	openBackgroundSection(st)
+	assertSettingsLabelsInside(t, st.tt, []string{"Background", "No image"}, st.width, st.height)
+	scrollSubLabelFully(st, "No background")
+	scrollSubLabelFully(st, "Choose Image…")
 	assertSettingsLabelsInside(t, st.tt, []string{"Choose Image…"}, st.width, st.height)
+	openBackgroundPage(st)
 	for _, label := range []string{"Online gallery", "Loading gallery…", "Photos from Picsum"} {
 		if _, ok := st.tt.Find(label); ok {
 			t.Errorf("nil gallery settings panel shows %q", label)

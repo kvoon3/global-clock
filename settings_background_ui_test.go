@@ -7,10 +7,6 @@ import (
 	"image/color"
 	"math"
 	"os"
-	"path/filepath"
-	"reflect"
-	"strconv"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -19,10 +15,10 @@ import (
 )
 
 func tileHasWhiteBadge(img image.Image, r ui.Rect) bool {
-	x0 := int(r.X + r.W - 30)
-	y0 := int(r.Y + r.H - 30)
-	x1 := int(r.X + r.W)
-	y1 := int(r.Y + r.H)
+	x0 := int(r.X + r.W - 21)
+	y0 := int(r.Y + r.H - 21)
+	x1 := int(r.X + r.W - 8)
+	y1 := int(r.Y + r.H - 8)
 	for y := y0; y < y1; y++ {
 		for x := x0; x < x1; x++ {
 			c := pixelAt(img, x, y)
@@ -52,25 +48,6 @@ func tileTopEdgeWhiteFraction(img image.Image, r ui.Rect) float32 {
 	return float32(white) / float32(total)
 }
 
-func tileMaxChannel(img image.Image, r ui.Rect, inset int) uint8 {
-	var m uint8
-	x0 := int(r.X) + inset
-	y0 := int(r.Y) + inset
-	x1 := int(r.X+r.W) - inset
-	y1 := int(r.Y+r.H) - inset
-	for y := y0; y < y1; y++ {
-		for x := x0; x < x1; x++ {
-			c := pixelAt(img, x, y)
-			for _, v := range []uint8{c.R, c.G, c.B} {
-				if v > m {
-					m = v
-				}
-			}
-		}
-	}
-	return m
-}
-
 func tileAverageBrightness(img image.Image, r ui.Rect, inset int) float32 {
 	sum, n := 0, 0
 	x0 := int(r.X) + inset
@@ -94,297 +71,147 @@ func (r *galleryRig) draft() *widget {
 	return r.st.s.w
 }
 
-func openBackgroundPage(st *settingsTester) {
+func faceSubMid(st *settingsTester) float32 {
+	return (faceSubcontentTop(st) + faceContentBottom(st)) / 2
+}
+
+func activeFaceScrollKey(st *settingsTester) string {
+	if st.s.w.effectiveFaceSubTab() == settingsFaceSubTabBG {
+		return "face-background"
+	}
+	return "face-style"
+}
+
+func activeSettingsScrollKey(st *settingsTester) string {
+	if st.s.w.settingsTab == settingsTabFace {
+		return activeFaceScrollKey(st)
+	}
+	return fmt.Sprintf("page-%d", st.s.w.settingsTab)
+}
+
+func openFaceSubtabForTest(st *settingsTester, subtab int) {
 	st.t.Helper()
 	st.s.w.settingsTab = settingsTabFace
+	st.s.w.faceSubTab = subtab
+	st.s.w.pickerOpen = false
 	st.s.w.refreshSettings()
 	st.frame()
-	st.tt.Advance(300 * time.Millisecond)
+	st.tt.Advance(260 * time.Millisecond)
 	st.frame()
 }
 
-func openBackgroundTab(t *testing.T, w *widget, now time.Time) *settingsTester {
+func openBackgroundPage(st *settingsTester) {
+	openFaceSubtabForTest(st, settingsFaceSubTabBG)
+}
+
+func openBackgroundSection(st *settingsTester) {
+	openFaceSubtabForTest(st, settingsFaceSubTabBG)
+}
+
+func openAboutTabForTest(st *settingsTester) {
+	st.t.Helper()
+	st.switchTab(st.w.lang.tr("settings_tab_about"))
+	st.frame()
+}
+
+func scrollSettingsPane(t *testing.T, st *settingsTester, dy float32) {
 	t.Helper()
-	st := newSettingsTester(t, w, now)
-	openBackgroundPage(st)
-	scrollSettingsToTop(st, st.s.w.lang.tr("settings_background"))
-	return st
-}
-
-func TestBackgroundRotationSelectionVisuals(t *testing.T) {
-	now := defaultSettingsNow()
-	open := func(pool []string) *settingsTester {
-		w := &widget{
-			pinned:    defaultPinned,
-			face:      faceFlip,
-			lang:      langEN,
-			now:       func(time.Time) time.Time { return now },
-			wallpaper: wallpaperConfig{Mode: wallpaperModeRotation, Pool: pool, IntervalMinutes: 15},
-		}
-		return openBackgroundTab(t, w, now)
-	}
-	sel := open([]string{"builtin:beach"})
-	beachR, ok := sel.tt.Find("Beach sunset")
-	if !ok {
-		t.Fatal("Beach sunset tile not found")
-	}
-	if frac := tileTopEdgeWhiteFraction(sel.tt.Image(), beachR); frac > 0.5 {
-		t.Errorf("selected rotation preset top edge white fraction = %.2f, want no white outline", frac)
-	}
-	if !tileHasWhiteBadge(sel.tt.Image(), beachR) {
-		t.Error("selected rotation preset has no corner check badge")
-	}
-	unsel := open([]string{"builtin:mountain-lake"})
-	beachUnsel, _ := unsel.tt.Find("Beach sunset")
-	if math.Abs(float64(beachUnsel.X-beachR.X)) > 1 || math.Abs(float64(beachUnsel.Y-beachR.Y)) > 1 {
-		t.Fatalf("Beach tile moved between rotation states: %+v vs %+v", beachR, beachUnsel)
-	}
-	if selMax, unselMax := tileMaxChannel(sel.tt.Image(), beachR, 4), tileMaxChannel(unsel.tt.Image(), beachUnsel, 4); unselMax > 125 {
-		t.Errorf("unselected rotation preset max channel = %d, want dimmed below 125 (selected %d)", unselMax, selMax)
-	}
-	if selAvg, unselAvg := tileAverageBrightness(sel.tt.Image(), beachR, 12), tileAverageBrightness(unsel.tt.Image(), beachUnsel, 12); selAvg < unselAvg*1.6 {
-		t.Errorf("selected preset brightness = %.1f, unselected = %.1f, want selected clearly brighter", selAvg, unselAvg)
-	}
-	if tileHasWhiteBadge(unsel.tt.Image(), beachUnsel) {
-		t.Error("unselected rotation preset shows a corner check badge")
-	}
-
-	auroraSel := open([]string{"live:aurora"})
-	scrollSettingsToTop(auroraSel, "Dynamic")
-	auroraR, ok := auroraSel.tt.Find("Aurora Flow")
-	if !ok {
-		t.Fatal("Aurora Flow tile not found")
-	}
-	if frac := tileTopEdgeWhiteFraction(auroraSel.tt.Image(), auroraR); frac > 0.5 {
-		t.Errorf("selected rotation dynamic tile top edge white fraction = %.2f, want no white outline", frac)
-	}
-	if !tileHasWhiteBadge(auroraSel.tt.Image(), auroraR) {
-		t.Error("selected rotation dynamic tile has no corner check badge")
-	}
-	dayR, ok := auroraSel.tt.Find("Day Cycle")
-	if !ok {
-		t.Fatal("Day Cycle tile not found")
-	}
-	if m := tileMaxChannel(auroraSel.tt.Image(), dayR, 4); m > 125 {
-		t.Errorf("unselected rotation dynamic tile max channel = %d, want dimmed below 125", m)
-	}
-	if tileHasWhiteBadge(auroraSel.tt.Image(), dayR) {
-		t.Error("unselected rotation dynamic tile shows a corner check badge")
-	}
-	auroraUnsel := open([]string{dayCycleSpec})
-	scrollSettingsToTop(auroraUnsel, "Dynamic")
-	auroraR2, _ := auroraUnsel.tt.Find("Aurora Flow")
-	if selAvg, unselAvg := tileAverageBrightness(auroraSel.tt.Image(), auroraR, 12), tileAverageBrightness(auroraUnsel.tt.Image(), auroraR2, 12); selAvg < unselAvg*1.6 {
-		t.Errorf("selected dynamic brightness = %.1f, unselected = %.1f, want selected clearly brighter", selAvg, unselAvg)
-	}
-	if r, ok := auroraSel.tt.Find("Aurora Flow"); ok {
-		if h := r.H; math.Abs(float64(h-backgroundLiveTileH)) > 0.5 {
-			t.Errorf("dynamic tile height = %.1f, want %d", h, backgroundLiveTileH)
-		}
-	}
-
-	single := &widget{
-		pinned: defaultPinned,
-		face:   faceFlip,
-		lang:   langEN,
-		now:    func(time.Time) time.Time { return now },
-	}
-	st := openBackgroundTab(t, single, now)
-	noneR, ok := st.tt.Find("No background")
-	if !ok {
-		t.Fatal("No background single tile not found")
-	}
-	if c := pixelAt(st.tt.Image(), int(math.Round(float64(noneR.X+noneR.W/2))), int(noneR.Y)+1); c.R < 230 || c.G < 230 || c.B < 230 || c.A < 230 {
-		t.Errorf("selected single-mode No background edge pixel = %v, want white outline", c)
-	}
-	beachSingleR, ok := st.tt.Find("Beach sunset")
-	if !ok {
-		t.Fatal("Beach sunset single tile not found")
-	}
-	st.tt.ClickAt(beachSingleR.X+beachSingleR.W/2, beachSingleR.Y+beachSingleR.H/2)
+	_, y := settingsScrollPoint(st)
+	st.tt.Scroll(faceScrollX, y, 0, dy)
 	st.frame()
-	if st.s.w.wallpaper.Spec != "builtin:beach" {
-		t.Fatalf("clicking single-mode preset draft spec = %q, want builtin:beach", st.s.w.wallpaper.Spec)
+	st.frame()
+}
+
+func settingsViewport(st *settingsTester) (float32, float32) {
+	if st.s.w.settingsTab == settingsTabFace {
+		return faceSubcontentTop(st), faceContentBottom(st)
 	}
-	if single.wallpaper.Spec == "builtin:beach" {
-		t.Error("preset click modified the desktop widget before Save")
+	return faceContentTop(), faceContentBottom(st)
+}
+
+func settingsScrollPoint(st *settingsTester) (float32, float32) {
+	top, bottom := settingsViewport(st)
+	return faceScrollX, (top + bottom) / 2
+}
+
+func scrollSettingsBy(st *settingsTester, dy float32) {
+	_, y := settingsScrollPoint(st)
+	st.tt.Scroll(faceScrollX, y, 0, dy)
+	st.tt.Frame()
+}
+
+func scrollSettingsToTop(st *settingsTester, label string) {
+	st.t.Helper()
+	key := activeSettingsScrollKey(st)
+	state := st.s.scrollState(key)
+	for i := 0; i < 8 && state.Y > 0; i++ {
+		scrollSettingsBy(st, -state.Y-100)
 	}
-	if frac := tileTopEdgeWhiteFraction(st.tt.Image(), beachSingleR); frac < 0.9 {
-		t.Errorf("selected single-mode preset top edge white fraction = %.2f, want white outline", frac)
-	}
-	if c := pixelAt(st.tt.Image(), int(math.Round(float64(noneR.X+noneR.W/2))), int(noneR.Y)+1); c.R > 120 || c.G > 120 || c.B > 120 {
-		t.Errorf("unselected single-mode No background edge pixel = %v, want no outline", c)
+	top, bottom := settingsViewport(st)
+	for i := 0; i < 16; i++ {
+		r, ok := st.tt.Find(label)
+		if !ok {
+			return
+		}
+		if r.H > 0 && r.W > 0 && r.Y >= top-1 && r.Y+r.H <= bottom+1 {
+			return
+		}
+		dy := float32(160)
+		if r.H > 0 && r.Y < top {
+			dy = -160
+		} else if r.H == 0 && r.Y <= top+1 {
+			dy = -160
+		}
+		scrollSettingsBy(st, dy)
 	}
 }
 
-func TestBackgroundRotationOnlineTileSelectionVisuals(t *testing.T) {
-	now := defaultSettingsNow()
-	photos := galleryPhotos(3)
-	solid := testGalleryPNG(t, 20, 14, color.RGBA{R: 220, G: 180, B: 60, A: 255})
-	g := &onlineGallery{
-		list:     func(page int) ([]onlinePhoto, error) { return photos, nil },
-		fetch:    func(url string) ([]byte, error) { return solid, nil },
-		cacheDir: t.TempDir(),
-	}
-	rig := newGalleryRig(t, g, langEN, now)
-	rig.draft().wallpaper = wallpaperConfig{Mode: wallpaperModeRotation, Pool: []string{"online:" + photos[0].ID, "builtin:beach"}, IntervalMinutes: 15}
-	openBackgroundPage(rig.st)
-	rig.pump.wait(t, "catalog loaded", func() bool { return g.snapshot().state == galleryLoaded })
-	rig.st.frame()
-	rig.pump.wait(t, "thumbnails loaded", func() bool { return len(g.snapshot().thumbs) == 3 })
-	rig.st.frame()
-	advanceReveal(rig.st, galleryRevealDuration+100*time.Millisecond)
-	scrollSettingsToTop(rig.st, "Online gallery")
-	labels := make([]string, len(photos))
-	for i, p := range photos {
-		labels[i] = rig.w.lang.trf("settings_background_online_by_fmt", p.Author)
-	}
-	selR, ok := rig.st.tt.Find(labels[0])
-	if !ok {
-		t.Fatalf("online tile %q not found", labels[0])
-	}
-	if frac := tileTopEdgeWhiteFraction(rig.st.tt.Image(), selR); frac > 0.5 {
-		t.Errorf("selected rotation online tile top edge white fraction = %.2f, want no white outline", frac)
-	}
-	if !tileHasWhiteBadge(rig.st.tt.Image(), selR) {
-		t.Error("selected rotation online tile has no corner check badge")
-	}
-	unselR, ok := rig.st.tt.Find(labels[1])
-	if !ok {
-		t.Fatalf("online tile %q not found", labels[1])
-	}
-	if tileHasWhiteBadge(rig.st.tt.Image(), unselR) {
-		t.Error("unselected rotation online tile shows a corner check badge")
-	}
-	selAvg := tileAverageBrightness(rig.st.tt.Image(), selR, 12)
-	unselAvg := tileAverageBrightness(rig.st.tt.Image(), unselR, 12)
-	if selAvg < unselAvg*2 {
-		t.Errorf("selected rotation online brightness = %.1f, unselected = %.1f, want selected full and unselected dimmed", selAvg, unselAvg)
-	}
-	if unselMax := tileMaxChannel(rig.st.tt.Image(), unselR, 4); unselMax > 125 {
-		t.Errorf("unselected rotation online tile max channel = %d, want dimmed below 125", unselMax)
-	}
+func advanceReveal(st *settingsTester, d time.Duration) {
+	st.tt.Advance(d)
+	st.frame()
 }
 
-func TestOnlineTileLoadingSweepAndReveal(t *testing.T) {
-	now := defaultSettingsNow()
-	photos := galleryPhotos(3)
-	yellow := color.RGBA{R: 240, G: 200, B: 40, A: 255}
-	thumb := testGalleryPNG(t, 20, 14, yellow)
-	release := make(chan struct{})
-	var once sync.Once
-	g := &onlineGallery{
-		list: func(page int) ([]onlinePhoto, error) { return photos, nil },
-		fetch: func(url string) ([]byte, error) {
-			once.Do(func() {})
-			<-release
-			return thumb, nil
-		},
-		cacheDir: t.TempDir(),
+func scrollSubLabelFully(st *settingsTester, label string) ui.Rect {
+	st.t.Helper()
+	top, bottom := settingsViewport(st)
+	visible := bottom - top
+	coarse := min(float32(140), max(float32(24), visible*0.35))
+	fine := min(float32(16), max(float32(6), visible*0.12))
+	for i := 0; i < 120; i++ {
+		r, ok := st.tt.Find(label)
+		if !ok {
+			st.t.Fatalf("label %q not found in active subtab", label)
+		}
+		if r.H > 0 && r.W > 0 && r.Y > top+0.5 && r.Y+r.H < bottom-0.5 {
+			return r
+		}
+		dy := fine
+		switch {
+		case r.H == 0 && r.Y <= top+1:
+			dy = -coarse
+		case r.H == 0:
+			dy = coarse
+		case r.Y <= top+0.5:
+			dy = -fine
+		case r.Y+r.H >= bottom-0.5:
+			dy = fine
+		default:
+			dy = fine
+		}
+		scrollSettingsBy(st, dy)
 	}
-	rig := newGalleryRig(t, g, langEN, now)
-	openBackgroundPage(rig.st)
-	rig.pump.wait(t, "catalog loaded", func() bool { return g.snapshot().state == galleryLoaded })
-	rig.st.frame()
-	scrollSettingsToTop(rig.st, "Online gallery")
-	label := rig.w.lang.trf("settings_background_online_by_fmt", photos[0].Author)
-	r, ok := rig.st.tt.Find(label)
+	r, ok := st.tt.Find(label)
 	if !ok {
-		t.Fatalf("online tile %q not found", label)
+		st.t.Fatalf("label %q not found", label)
 	}
-	if !rig.st.tt.FramePending() {
-		t.Error("loading tile did not request animation frames")
-	}
-	sampleLoading := func() [6]int {
-		img := rig.st.tt.Image()
-		var out [6]int
-		pts := [][2]int{
-			{int(r.X) + 16, int(r.Y) + 16},
-			{int(r.X) + 16, int(r.Y) + int(r.H) - 16},
-			{int(r.X) + int(r.W) - 16, int(r.Y) + 16},
-			{int(r.X) + int(r.W) - 16, int(r.Y) + int(r.H) - 16},
-			{int(r.X) + int(r.W/2), int(r.Y) + 12},
-			{int(r.X) + int(r.W/2), int(r.Y) + int(r.H) - 12},
-		}
-		for i, pt := range pts {
-			c := pixelAt(img, pt[0], pt[1])
-			out[i] = (int(c.R) + int(c.G) + int(c.B)) / 3
-			dr, db := int(c.R)-int(c.B), int(c.B)-int(c.R)
-			if dr > 25 || db > 25 {
-				t.Errorf("loading tile pixel %d = %v, want neutral loading state, not thumbnail colors", i, c)
-			}
-		}
-		return out
-	}
-	first := sampleLoading()
-	rig.st.tt.Advance(300 * time.Millisecond)
-	rig.st.frame()
-	second := sampleLoading()
-	if first == second {
-		t.Error("loading sweep did not change tile pixels over 300ms")
-	}
-	rig.st.tt.Advance(300 * time.Millisecond)
-	rig.st.frame()
-	third := sampleLoading()
-	if first == third || second == third {
-		t.Error("loading sweep animation stalled between frames")
-	}
-	if len(g.snapshot().thumbs) != 0 {
-		t.Fatalf("thumbs loaded before fetch release: %d", len(g.snapshot().thumbs))
-	}
-	close(release)
-	rig.pump.wait(t, "thumbnails loaded", func() bool { return len(g.snapshot().thumbs) == 3 })
-	rig.st.frame()
-	scrollSettingsToTop(rig.st, "Online gallery")
-	r, _ = rig.st.tt.Find(label)
-	cx := int(r.X + r.W/2)
-	topY := int(r.Y) + 14
-	bottomY := int(r.Y+r.H) - 14
-	startTop := pixelAt(rig.st.tt.Image(), cx, topY)
-	startBottom := pixelAt(rig.st.tt.Image(), cx, bottomY)
-	if int(startTop.R)+int(startTop.G)+int(startTop.B) > 350 || int(startBottom.R)+int(startBottom.G)+int(startBottom.B) > 350 {
-		t.Errorf("reveal start pixels top=%v bottom=%v, want dim image before clearing", startTop, startBottom)
-	}
-	if !rig.st.tt.FramePending() {
-		t.Error("reveal did not request animation frames")
-	}
-	rig.st.tt.Advance(300 * time.Millisecond)
-	rig.st.frame()
-	midTop := pixelAt(rig.st.tt.Image(), cx, topY)
-	midBottom := pixelAt(rig.st.tt.Image(), cx, bottomY)
-	if int(midBottom.R)+int(midBottom.G)+int(midBottom.B) <= int(midTop.R)+int(midTop.G)+int(midTop.B)+150 {
-		t.Errorf("mid-reveal top=%v bottom=%v, want bottom cleared brighter than top", midTop, midBottom)
-	}
-	if !rig.st.tt.FramePending() {
-		t.Error("mid-reveal stopped requesting animation frames")
-	}
-	rebuildTopBefore := pixelAt(rig.st.tt.Image(), cx, topY)
-	rebuildBottomBefore := pixelAt(rig.st.tt.Image(), cx, bottomY)
-	rig.st.frame()
-	rebuildTopAfter := pixelAt(rig.st.tt.Image(), cx, topY)
-	rebuildBottomAfter := pixelAt(rig.st.tt.Image(), cx, bottomY)
-	if rebuildTopAfter != rebuildTopBefore || rebuildBottomAfter != rebuildBottomBefore {
-		t.Errorf("rebuild restarted reveal: top %v -> %v, bottom %v -> %v", rebuildTopBefore, rebuildTopAfter, rebuildBottomBefore, rebuildBottomAfter)
-	}
-	rig.st.tt.Advance(400 * time.Millisecond)
-	rig.st.frame()
-	if rig.st.tt.FramePending() {
-		t.Error("settled tile still requests animation frames")
-	}
-	finalTop := pixelAt(rig.st.tt.Image(), cx, topY)
-	finalBottom := pixelAt(rig.st.tt.Image(), cx, bottomY)
-	for _, c := range []color.RGBA{finalTop, finalBottom} {
-		if c.R < 220 || c.G < 175 || c.B > 80 {
-			t.Errorf("final revealed pixel = %v, want clear yellow thumbnail", c)
-		}
-	}
+	return r
 }
 
 func pagedGalleryPhotos(page int) []onlinePhoto {
 	base := (page - 1) * 100
 	return []onlinePhoto{
-		{ID: strconv.Itoa(base + 10), Author: "P" + strconv.Itoa(page) + " A"},
-		{ID: strconv.Itoa(base + 11), Author: "P" + strconv.Itoa(page) + " B"},
+		{ID: fmt.Sprintf("%d", base+10), Author: fmt.Sprintf("P%d A", page)},
+		{ID: fmt.Sprintf("%d", base+11), Author: fmt.Sprintf("P%d B", page)},
 	}
 }
 
@@ -417,817 +244,11 @@ func loadGalleryPageForTest(t *testing.T, rig *galleryRig, g *onlineGallery, pum
 	advanceReveal(rig.st, galleryRevealDuration+100*time.Millisecond)
 }
 
-func TestOnlineGalleryPaginationNextPrev(t *testing.T) {
-	now := defaultSettingsNow()
-	rec := &pageRecorder{}
-	solid := testGalleryPNG(t, 20, 14, color.RGBA{R: 30, G: 90, B: 210, A: 255})
-	g := &onlineGallery{
-		list: func(page int) ([]onlinePhoto, error) {
-			rec.record(page)
-			return pagedGalleryPhotos(page), nil
-		},
-		fetch:    func(url string) ([]byte, error) { return solid, nil },
-		cacheDir: t.TempDir(),
-	}
-	rig := newGalleryRig(t, g, langEN, now)
-	openBackgroundPage(rig.st)
-	loadGalleryPageForTest(t, rig, g, rig.pump, 11)
-	if !reflect.DeepEqual(rec.all(), []int{11}) {
-		t.Fatalf("requested pages after open = %v, want [11]", rec.all())
-	}
-	scrollSettingsToTop(rig.st, "Online gallery")
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"Page 11", "Previous", "Next", "Photo by P11 A", "Photo by P11 B"}, rig.st.width, rig.st.height)
-	rig.st.click("Next")
-	loadGalleryPageForTest(t, rig, g, rig.pump, 12)
-	if !reflect.DeepEqual(rec.all(), []int{11, 12}) {
-		t.Fatalf("requested pages after Next = %v, want [11 12]", rec.all())
-	}
-	scrollSettingsToTop(rig.st, "Online gallery")
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"Page 12", "Previous", "Next", "Photo by P12 A", "Photo by P12 B"}, rig.st.width, rig.st.height)
-	if _, ok := rig.st.tt.Find("Photo by P11 A"); ok {
-		t.Error("page 11 tiles still shown on page 12")
-	}
-	rig.st.click("Previous")
-	loadGalleryPageForTest(t, rig, g, rig.pump, 11)
-	if !reflect.DeepEqual(rec.all(), []int{11, 12, 11}) {
-		t.Fatalf("requested pages after Previous = %v, want [11 12 11]", rec.all())
-	}
-	scrollSettingsToTop(rig.st, "Online gallery")
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"Page 11", "Photo by P11 A"}, rig.st.width, rig.st.height)
-	if _, ok := rig.st.tt.Find("Photo by P12 A"); ok {
-		t.Error("page 12 tiles still shown after returning to page 11")
-	}
-	rig.st.click("Previous")
-	loadGalleryPageForTest(t, rig, g, rig.pump, 10)
-	if !reflect.DeepEqual(rec.all(), []int{11, 12, 11, 10}) {
-		t.Fatalf("requested pages after second Previous = %v, want [11 12 11 10]", rec.all())
-	}
-	scrollSettingsToTop(rig.st, "Online gallery")
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"Page 10", "Photo by P10 A"}, rig.st.width, rig.st.height)
-}
-
-func TestOnlineGalleryPrevDisabledOnPageOne(t *testing.T) {
-	now := defaultSettingsNow()
-	rec := &pageRecorder{}
-	solid := testGalleryPNG(t, 20, 14, color.RGBA{R: 30, G: 90, B: 210, A: 255})
-	bmp, err := ui.DecodeBitmapScaled(solid, onlineThumbMaxSide)
-	if err != nil {
-		t.Fatal(err)
-	}
-	photos := pagedGalleryPhotos(1)
-	g := &onlineGallery{
-		state:    galleryLoaded,
-		page:     1,
-		photos:   photos,
-		thumbs:   map[string]*ui.Bitmap{photos[0].ID: bmp, photos[1].ID: bmp},
-		list:     func(page int) ([]onlinePhoto, error) { rec.record(page); return pagedGalleryPhotos(page), nil },
-		fetch:    func(url string) ([]byte, error) { return solid, nil },
-		cacheDir: t.TempDir(),
-	}
-	rig := newGalleryRig(t, g, langEN, now)
-	openBackgroundPage(rig.st)
-	rig.st.frame()
-	advanceReveal(rig.st, galleryRevealDuration+100*time.Millisecond)
-	scrollSettingsToTop(rig.st, "Online gallery")
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"Page 1", "Previous", "Next", "Photo by P1 A"}, rig.st.width, rig.st.height)
-	prevR, _ := rig.st.tt.Find("Previous")
-	rig.st.tt.ClickAt(prevR.X+prevR.W/2, prevR.Y+prevR.H/2)
-	rig.st.frame()
-	rig.pump.run()
-	if got := rec.all(); len(got) != 0 || g.snapshot().page != 1 {
-		t.Errorf("Previous at page 1 requested %v, page = %d, want no request", got, g.snapshot().page)
-	}
-	rig.st.click("Next")
-	rig.pump.wait(t, "page 2 loaded", func() bool {
-		snap := g.snapshot()
-		return snap.state == galleryLoaded && snap.page == 2
-	})
-	if !reflect.DeepEqual(rec.all(), []int{2}) {
-		t.Errorf("Next from page 1 requested %v, want [2]", rec.all())
-	}
-}
-
-func TestOnlineGalleryEmptyNextPage(t *testing.T) {
-	now := defaultSettingsNow()
-	rec := &pageRecorder{}
-	solid := testGalleryPNG(t, 20, 14, color.RGBA{R: 30, G: 90, B: 210, A: 255})
-	g := &onlineGallery{
-		list: func(page int) ([]onlinePhoto, error) {
-			rec.record(page)
-			if page == 12 {
-				return nil, nil
-			}
-			return pagedGalleryPhotos(page), nil
-		},
-		fetch:    func(url string) ([]byte, error) { return solid, nil },
-		cacheDir: t.TempDir(),
-	}
-	rig := newGalleryRig(t, g, langEN, now)
-	openBackgroundPage(rig.st)
-	loadGalleryPageForTest(t, rig, g, rig.pump, 11)
-	scrollSettingsToTop(rig.st, "Online gallery")
-	rig.st.click("Next")
-	rig.pump.wait(t, "empty next page handled", func() bool {
-		snap := g.snapshot()
-		return snap.state == galleryLoaded && snap.atEnd && snap.page == 11 && len(rec.all()) == 2
-	})
-	rig.st.frame()
-	scrollSettingsToTop(rig.st, "Online gallery")
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"Page 11", "No more photos.", "Photo by P11 A", "Photo by P11 B"}, rig.st.width, rig.st.height)
-	if snap := g.snapshot(); snap.state != galleryLoaded || len(snap.photos) != 2 || snap.page != 11 {
-		t.Errorf("after empty next page: snapshot = %+v, want loaded page 11 with 2 photos", snap)
-	}
-	if _, ok := rig.st.tt.Find("Couldn't load the online gallery."); ok {
-		t.Error("empty next page showed an error")
-	}
-	nextR, _ := rig.st.tt.Find("Next")
-	rig.st.tt.ClickAt(nextR.X+nextR.W/2, nextR.Y+nextR.H/2)
-	rig.st.frame()
-	rig.pump.run()
-	if !reflect.DeepEqual(rec.all(), []int{11, 12}) {
-		t.Errorf("clicking disabled Next at end requested %v, want no new request", rec.all())
-	}
-	scrollSettingsToTop(rig.st, "Online gallery")
-	rig.st.click("Previous")
-	loadGalleryPageForTest(t, rig, g, rig.pump, 10)
-	scrollSettingsToTop(rig.st, "Online gallery")
-	if _, ok := rig.st.tt.Find("No more photos."); ok {
-		t.Error("end-of-gallery message still shown after moving to previous page")
-	}
-	rig.st.click("Next")
-	loadGalleryPageForTest(t, rig, g, rig.pump, 11)
-	if !reflect.DeepEqual(rec.all(), []int{11, 12, 10, 11}) {
-		t.Errorf("requested pages = %v, want [11 12 10 11]", rec.all())
-	}
-}
-
-func TestOnlineGalleryNextPageErrorAndRetry(t *testing.T) {
-	now := defaultSettingsNow()
-	rec := &pageRecorder{}
-	solid := testGalleryPNG(t, 20, 14, color.RGBA{R: 30, G: 90, B: 210, A: 255})
-	var mu sync.Mutex
-	page12Calls := 0
-	g := &onlineGallery{
-		list: func(page int) ([]onlinePhoto, error) {
-			rec.record(page)
-			if page == 12 {
-				mu.Lock()
-				page12Calls++
-				n := page12Calls
-				mu.Unlock()
-				if n == 1 {
-					return nil, errors.New("offline")
-				}
-			}
-			return pagedGalleryPhotos(page), nil
-		},
-		fetch:    func(url string) ([]byte, error) { return solid, nil },
-		cacheDir: t.TempDir(),
-	}
-	rig := newGalleryRig(t, g, langEN, now)
-	openBackgroundPage(rig.st)
-	loadGalleryPageForTest(t, rig, g, rig.pump, 11)
-	scrollSettingsToTop(rig.st, "Online gallery")
-	rig.st.click("Next")
-	rig.pump.wait(t, "page 12 failure", func() bool {
-		snap := g.snapshot()
-		return snap.state == galleryFailed && snap.page == 12 && len(rec.all()) == 2
-	})
-	rig.st.frame()
-	scrollSettingsToTop(rig.st, "Online gallery")
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"Page 12", "Couldn't load the online gallery.", "Retry"}, rig.st.width, rig.st.height)
-	if _, ok := rig.st.tt.Find("Photo by P11 A"); ok {
-		t.Error("failed page load still shows old tiles")
-	}
-	rig.st.click("Retry")
-	loadGalleryPageForTest(t, rig, g, rig.pump, 12)
-	if !reflect.DeepEqual(rec.all(), []int{11, 12, 12}) {
-		t.Errorf("requested pages after retry = %v, want [11 12 12]", rec.all())
-	}
-	scrollSettingsToTop(rig.st, "Online gallery")
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"Page 12", "Photo by P12 A", "Photo by P12 B"}, rig.st.width, rig.st.height)
-	if _, ok := rig.st.tt.Find("Couldn't load the online gallery."); ok {
-		t.Error("gallery error still shown after retry succeeded")
-	}
-}
-
-func TestOnlineGalleryStalePageResultIgnored(t *testing.T) {
-	g := &onlineGallery{
-		list:  func(page int) ([]onlinePhoto, error) { return nil, nil },
-		fetch: func(string) ([]byte, error) { return nil, nil },
-	}
-	epoch, page, ok := g.beginCatalog(false)
-	if !ok || page != 11 {
-		t.Fatalf("initial beginCatalog = (%d, %d, %v), want page 11", epoch, page, ok)
-	}
-	photos11 := pagedGalleryPhotos(11)
-	if !g.finishCatalog(epoch, photos11, nil) {
-		t.Fatal("initial catalog was not accepted")
-	}
-	nextEpoch, nextPage, ok := g.beginStepPage(1)
-	if !ok || nextPage != 12 {
-		t.Fatalf("beginStepPage(1) = (%d, %d, %v), want page 12", nextEpoch, nextPage, ok)
-	}
-	if _, _, ok := g.beginStepPage(1); ok {
-		t.Error("beginStepPage started a page load while one is in flight")
-	}
-	if g.finishCatalog(epoch, pagedGalleryPhotos(11), nil) {
-		t.Error("stale page result was accepted")
-	}
-	if snap := g.snapshot(); snap.state != galleryLoading || snap.page != 12 || len(snap.photos) != 2 || snap.photos[0].Author != "P11 A" {
-		t.Errorf("after stale page result: snapshot = %+v, want loading page 12 keeping old photos", snap)
-	}
-	photos12 := pagedGalleryPhotos(12)
-	if !g.finishCatalog(nextEpoch, photos12, nil) {
-		t.Fatal("current page result was ignored")
-	}
-	if snap := g.snapshot(); snap.state != galleryLoaded || snap.page != 12 || len(snap.photos) != 2 || snap.photos[0].Author != "P12 A" {
-		t.Errorf("after page load: snapshot = %+v, want loaded page 12", snap)
-	}
-}
-
-func TestOnlineGalleryChinesePagination(t *testing.T) {
-	now := defaultSettingsNow()
-	rec := &pageRecorder{}
-	solid := testGalleryPNG(t, 20, 14, color.RGBA{R: 30, G: 90, B: 210, A: 255})
-	photosZH := func(page int) []onlinePhoto {
-		base := (page - 1) * 100
-		return []onlinePhoto{
-			{ID: strconv.Itoa(base + 10), Author: "页" + strconv.Itoa(page) + "甲"},
-			{ID: strconv.Itoa(base + 11), Author: "页" + strconv.Itoa(page) + "乙"},
-		}
-	}
-	g := &onlineGallery{
-		list: func(page int) ([]onlinePhoto, error) {
-			rec.record(page)
-			if page == 12 {
-				return nil, nil
-			}
-			return photosZH(page), nil
-		},
-		fetch:    func(url string) ([]byte, error) { return solid, nil },
-		cacheDir: t.TempDir(),
-	}
-	rig := newGalleryRig(t, g, langZH, now)
-	openBackgroundPage(rig.st)
-	rig.pump.wait(t, "catalog loaded", func() bool { return g.snapshot().state == galleryLoaded })
-	rig.st.frame()
-	rig.pump.wait(t, "thumbnails loaded", func() bool { return len(g.snapshot().thumbs) == 2 })
-	rig.st.frame()
-	advanceReveal(rig.st, galleryRevealDuration+100*time.Millisecond)
-	scrollSettingsToTop(rig.st, "在线图库")
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"第 11 页", "上一页", "下一页", "摄影：页11甲", "摄影：页11乙"}, rig.st.width, rig.st.height)
-	rig.st.click("下一页")
-	rig.pump.wait(t, "empty next page", func() bool {
-		snap := g.snapshot()
-		return snap.state == galleryLoaded && snap.atEnd && snap.page == 11 && len(rec.all()) == 2
-	})
-	rig.st.frame()
-	scrollSettingsToTop(rig.st, "在线图库")
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"第 11 页", "没有更多图片。", "摄影：页11甲"}, rig.st.width, rig.st.height)
-	nextR, _ := rig.st.tt.Find("下一页")
-	rig.st.tt.ClickAt(nextR.X+nextR.W/2, nextR.Y+nextR.H/2)
-	rig.st.frame()
-	rig.pump.run()
-	if !reflect.DeepEqual(rec.all(), []int{11, 12}) {
-		t.Errorf("Chinese disabled 下一页 requested %v, want no new request", rec.all())
-	}
-	scrollSettingsToTop(rig.st, "在线图库")
-	rig.st.click("上一页")
-	rig.pump.wait(t, "previous page loaded", func() bool {
-		snap := g.snapshot()
-		return snap.state == galleryLoaded && snap.page == 10
-	})
-	if !reflect.DeepEqual(rec.all(), []int{11, 12, 10}) {
-		t.Errorf("Chinese 上一页 requested %v, want [11 12 10]", rec.all())
-	}
-	rig.st.frame()
-	scrollSettingsToTop(rig.st, "在线图库")
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"第 10 页", "摄影：页10甲"}, rig.st.width, rig.st.height)
-	if _, ok := rig.st.tt.Find("没有更多图片。"); ok {
-		t.Error("Chinese empty message still shown after 上一页")
-	}
-}
-
-func TestOnlineCacheListingAndClearing(t *testing.T) {
-	dir := t.TempDir()
-	green := testGalleryPNG(t, 8, 8, color.RGBA{R: 20, G: 200, B: 90, A: 255})
-	for _, id := range []string{"10", "11"} {
-		if err := writeGalleryCache(dir, id, green); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, name := range []string{"notes.txt", "abc.img", "12.img.bak", ".gallery-123.tmp"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte("keep"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := os.Mkdir(filepath.Join(dir, "20.img"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	g := &onlineGallery{cacheDir: dir}
-	if ids := g.cachedOnlineIDs(); !reflect.DeepEqual(ids, []string{"10", "11"}) {
-		t.Errorf("cachedOnlineIDs = %v, want [10 11]", ids)
-	}
-	if got := g.cachedOnlineCount(); got != 2 {
-		t.Errorf("cachedOnlineCount = %d, want 2", got)
-	}
-	removed, err := g.clearOnlineCache(map[string]bool{"10": true})
-	if err != nil || removed != 1 {
-		t.Errorf("clearOnlineCache keep 10 = (%d, %v), want (1, nil)", removed, err)
-	}
-	if g.cachedOnlineCount() != 1 {
-		t.Errorf("cachedOnlineCount after clear = %d, want 1", g.cachedOnlineCount())
-	}
-	if _, err := os.Stat(galleryCachePath(dir, "10")); err != nil {
-		t.Errorf("kept cache file removed: %v", err)
-	}
-	if _, err := os.Stat(galleryCachePath(dir, "11")); !os.IsNotExist(err) {
-		t.Errorf("cleared cache file still exists: %v", err)
-	}
-	for _, name := range []string{"notes.txt", "abc.img", "12.img.bak", ".gallery-123.tmp"} {
-		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
-			t.Errorf("unrelated file %q removed: %v", name, err)
-		}
-	}
-	if st, err := os.Stat(filepath.Join(dir, "20.img")); err != nil || !st.IsDir() {
-		t.Errorf("numeric directory touched: %v", err)
-	}
-	if snap := g.snapshot(); snap.cacheNotice != 1 {
-		t.Errorf("cache notice = %d, want 1", snap.cacheNotice)
-	}
-	removed, err = g.clearOnlineCache(nil)
-	if err != nil || removed != 1 || g.cachedOnlineCount() != 0 {
-		t.Errorf("clear remaining = (%d, %v) count %d, want (1, nil) count 0", removed, err, g.cachedOnlineCount())
-	}
-	removed, err = g.clearOnlineCache(nil)
-	if err != nil || removed != 0 {
-		t.Errorf("clear empty = (%d, %v), want (0, nil)", removed, err)
-	}
-	var nilG *onlineGallery
-	if nilG.cachedOnlineCount() != 0 || nilG.cachedOnlineIDs() != nil {
-		t.Error("nil gallery cache queries should be empty")
-	}
-	if removed, err := nilG.clearOnlineCache(nil); removed != 0 || err != nil {
-		t.Errorf("nil gallery clear = (%d, %v), want (0, nil)", removed, err)
-	}
-	empty := &onlineGallery{}
-	if empty.cachedOnlineCount() != 0 {
-		t.Error("gallery without cache dir reported cached images")
-	}
-	if removed, err := empty.clearOnlineCache(nil); removed != 0 || err != nil {
-		t.Errorf("gallery without cache dir clear = (%d, %v), want (0, nil)", removed, err)
-	}
-	missing := &onlineGallery{cacheDir: filepath.Join(dir, "missing")}
-	if missing.cachedOnlineCount() != 0 {
-		t.Error("missing cache dir reported cached images")
-	}
-	if removed, err := missing.clearOnlineCache(nil); removed != 0 || err != nil {
-		t.Errorf("missing cache dir clear = (%d, %v), want (0, nil)", removed, err)
-	}
-}
-
-func TestBackgroundCacheSectionSingleMode(t *testing.T) {
-	now := defaultSettingsNow()
-	dir := t.TempDir()
-	full := testGalleryPNG(t, 32, 20, color.RGBA{R: 0, G: 200, B: 0, A: 255})
-	thumb := testGalleryPNG(t, 20, 14, color.RGBA{R: 30, G: 90, B: 210, A: 255})
-	for _, id := range []string{"10", "11", "12"} {
-		if err := writeGalleryCache(dir, id, full); err != nil {
-			t.Fatal(err)
-		}
-	}
-	unrelated := filepath.Join(dir, "keep.txt")
-	if err := os.WriteFile(unrelated, []byte("stay"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	photos := galleryPhotos(3)
-	g := &onlineGallery{
-		list: func(page int) ([]onlinePhoto, error) {
-			if page == 12 {
-				return pagedGalleryPhotos(12), nil
-			}
-			return photos, nil
-		},
-		fetch: func(url string) ([]byte, error) {
-			if strings.HasSuffix(url, "/400/240") {
-				return thumb, nil
-			}
-			return full, nil
-		},
-		cacheDir: dir,
-	}
-	rig := newGalleryRig(t, g, langEN, now)
-	d := rig.draft()
-	d.wallpaper = wallpaperConfig{Mode: wallpaperModeSingle, Spec: "online:11"}
-	bmp, err := ui.DecodeBitmapScaled(thumb, onlineThumbMaxSide)
-	if err != nil {
-		t.Fatal(err)
-	}
-	d.backgroundCache = map[string]*ui.Bitmap{"online:10": bmp, "online:11": bmp, "builtin:beach": bmp}
-	openBackgroundPage(rig.st)
-	rig.pump.wait(t, "catalog loaded", func() bool { return g.snapshot().state == galleryLoaded })
-	rig.st.frame()
-	scrollSettingsToTop(rig.st, "Online image cache")
-	assertSettingsLabelsInside(t, rig.st.tt, []string{
-		"Online image cache", "3 cached online images", "1 in use, kept when clearing", "Clear Image Cache", "View Cache",
-	}, rig.st.width, rig.st.height)
-	if _, ok := rig.st.tt.Find("No cached online images."); ok {
-		t.Error("non-empty cache showed the empty label")
-	}
-	rig.st.click("Clear Image Cache")
-	scrollSettingsToTop(rig.st, "Online image cache")
-	assertSettingsLabelsInside(t, rig.st.tt, []string{
-		"Online image cache", "1 cached online image", "1 in use, kept when clearing", "Cleared 2 cached images.", "Clear Image Cache", "View Cache",
-	}, rig.st.width, rig.st.height)
-	if _, ok := rig.st.tt.Find("3 cached online images"); ok {
-		t.Error("cache count did not update after clearing")
-	}
-	if _, err := os.Stat(galleryCachePath(dir, "11")); err != nil {
-		t.Errorf("active online cache file 11 removed: %v", err)
-	}
-	for _, id := range []string{"10", "12"} {
-		if _, err := os.Stat(galleryCachePath(dir, id)); !os.IsNotExist(err) {
-			t.Errorf("inactive cache file %s still exists: %v", id, err)
-		}
-	}
-	if data, err := os.ReadFile(unrelated); err != nil || string(data) != "stay" {
-		t.Errorf("unrelated cache-dir file changed: %q, %v", data, err)
-	}
-	if _, ok := d.backgroundCache["online:10"]; ok {
-		t.Error("removed online image stayed in backgroundCache")
-	}
-	if _, ok := d.backgroundCache["online:11"]; !ok {
-		t.Error("in-use online image dropped from backgroundCache")
-	}
-	if _, ok := d.backgroundCache["builtin:beach"]; !ok {
-		t.Error("non-online backgroundCache entry removed")
-	}
-	if snap := g.snapshot(); snap.cacheNotice != 2 {
-		t.Errorf("cache notice = %d, want 2", snap.cacheNotice)
-	}
-	scrollSettingsToTop(rig.st, "Online gallery")
-	rig.st.click("Next")
-	rig.pump.wait(t, "page 12 loaded", func() bool {
-		snap := g.snapshot()
-		return snap.state == galleryLoaded && snap.page == 12
-	})
-	if snap := g.snapshot(); snap.cacheNotice != -1 {
-		t.Errorf("cache notice after page change = %d, want cleared", snap.cacheNotice)
-	}
-	rig.st.frame()
-	scrollSettingsToTop(rig.st, "Online image cache")
-	if _, ok := rig.st.tt.Find("Cleared 2 cached images."); ok {
-		t.Error("cleared notice still shown after page change")
-	}
-}
-
-func TestBackgroundCacheKeepsRotationPoolOnlineImages(t *testing.T) {
-	now := defaultSettingsNow()
-	dir := t.TempDir()
-	full := testGalleryPNG(t, 32, 20, color.RGBA{R: 0, G: 200, B: 0, A: 255})
-	thumb := testGalleryPNG(t, 20, 14, color.RGBA{R: 30, G: 90, B: 210, A: 255})
-	for _, id := range []string{"10", "11", "12"} {
-		if err := writeGalleryCache(dir, id, full); err != nil {
-			t.Fatal(err)
-		}
-	}
-	photos := galleryPhotos(3)
-	g := &onlineGallery{
-		list: func(page int) ([]onlinePhoto, error) { return photos, nil },
-		fetch: func(url string) ([]byte, error) {
-			if strings.HasSuffix(url, "/400/240") {
-				return thumb, nil
-			}
-			return full, nil
-		},
-		cacheDir: dir,
-	}
-	rig := newGalleryRig(t, g, langEN, now)
-	rig.draft().wallpaper = wallpaperConfig{
-		Mode:            wallpaperModeRotation,
-		Pool:            []string{"online:10", "online:11", "builtin:beach"},
-		IntervalMinutes: 15,
-	}
-	openBackgroundPage(rig.st)
-	rig.pump.wait(t, "catalog loaded", func() bool { return g.snapshot().state == galleryLoaded })
-	rig.st.frame()
-	scrollSettingsToTop(rig.st, "Online image cache")
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"3 cached online images", "2 in use, kept when clearing"}, rig.st.width, rig.st.height)
-	rig.st.click("Clear Image Cache")
-	scrollSettingsToTop(rig.st, "Online image cache")
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"2 cached online images", "2 in use, kept when clearing", "Cleared 1 cached image."}, rig.st.width, rig.st.height)
-	for _, id := range []string{"10", "11"} {
-		if _, err := os.Stat(galleryCachePath(dir, id)); err != nil {
-			t.Errorf("rotation pool online cache file %s removed: %v", id, err)
-		}
-	}
-	if _, err := os.Stat(galleryCachePath(dir, "12")); !os.IsNotExist(err) {
-		t.Errorf("unused cache file 12 still exists: %v", err)
-	}
-}
-
-func TestBackgroundCacheEmptyAndErrorState(t *testing.T) {
-	now := defaultSettingsNow()
-	dir := t.TempDir()
-	probe := &galleryProbe{}
-	g := &onlineGallery{
-		list: func(page int) ([]onlinePhoto, error) {
-			probe.addList()
-			return nil, errors.New("offline")
-		},
-		fetch:    func(url string) ([]byte, error) { return nil, errors.New("offline") },
-		cacheDir: dir,
-	}
-	rig := newGalleryRig(t, g, langEN, now)
-	openBackgroundPage(rig.st)
-	rig.pump.wait(t, "catalog failure", func() bool { return g.snapshot().state == galleryFailed })
-	rig.st.frame()
-	scrollSettingsToTop(rig.st, "Online image cache")
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"Online image cache", "No cached online images.", "Clear Image Cache"}, rig.st.width, rig.st.height)
-	btnR, _ := rig.st.tt.Find("Clear Image Cache")
-	rig.st.tt.ClickAt(btnR.X+btnR.W/2, btnR.Y+btnR.H/2)
-	rig.st.frame()
-	rig.pump.run()
-	if _, ok := rig.st.tt.Find("Cleared 0 cached images."); ok {
-		t.Error("disabled Clear Image Cache button ran an action")
-	}
-	if snap := g.snapshot(); snap.cacheNotice != -1 {
-		t.Errorf("disabled clear set cache notice %d", snap.cacheNotice)
-	}
-	full := testGalleryPNG(t, 32, 20, color.RGBA{R: 0, G: 200, B: 0, A: 255})
-	if err := writeGalleryCache(dir, "10", full); err != nil {
-		t.Fatal(err)
-	}
-	rig.draft().refreshSettings()
-	rig.st.frame()
-	scrollSettingsToTop(rig.st, "Online image cache")
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"1 cached online image", "Clear Image Cache"}, rig.st.width, rig.st.height)
-	if _, ok := rig.st.tt.Find("No cached online images."); ok {
-		t.Error("cache with one file showed the empty label")
-	}
-	rig.st.click("Clear Image Cache")
-	scrollSettingsToTop(rig.st, "Online image cache")
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"No cached online images.", "Cleared 1 cached image."}, rig.st.width, rig.st.height)
-	if g.cachedOnlineCount() != 0 {
-		t.Errorf("cached count after clearing = %d, want 0", g.cachedOnlineCount())
-	}
-}
-
-func TestBackgroundCacheChineseAndNilGallery(t *testing.T) {
-	now := defaultSettingsNow()
-	dir := t.TempDir()
-	full := testGalleryPNG(t, 32, 20, color.RGBA{R: 0, G: 200, B: 0, A: 255})
-	thumb := testGalleryPNG(t, 20, 14, color.RGBA{R: 30, G: 90, B: 210, A: 255})
-	for _, id := range []string{"10", "11"} {
-		if err := writeGalleryCache(dir, id, full); err != nil {
-			t.Fatal(err)
-		}
-	}
-	photos := galleryPhotos(2)
-	g := &onlineGallery{
-		list: func(page int) ([]onlinePhoto, error) { return photos, nil },
-		fetch: func(url string) ([]byte, error) {
-			if strings.HasSuffix(url, "/400/240") {
-				return thumb, nil
-			}
-			return full, nil
-		},
-		cacheDir: dir,
-	}
-	rig := newGalleryRig(t, g, langZH, now)
-	rig.draft().wallpaper = wallpaperConfig{Mode: wallpaperModeSingle, Spec: "online:10"}
-	openBackgroundPage(rig.st)
-	rig.pump.wait(t, "catalog loaded", func() bool { return g.snapshot().state == galleryLoaded })
-	rig.st.frame()
-	scrollSettingsToTop(rig.st, "在线图片缓存")
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"在线图片缓存", "已缓存 2 张在线图片", "1 张正在使用，清理时保留", "清除图片缓存", "查看缓存"}, rig.st.width, rig.st.height)
-	rig.st.click("清除图片缓存")
-	scrollSettingsToTop(rig.st, "在线图片缓存")
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"已缓存 1 张在线图片", "1 张正在使用，清理时保留", "已清理 1 张缓存图片。"}, rig.st.width, rig.st.height)
-	if _, err := os.Stat(galleryCachePath(dir, "10")); err != nil {
-		t.Errorf("Chinese in-use online cache file removed: %v", err)
-	}
-	nilW := &widget{pinned: defaultPinned, face: faceFlip, lang: langEN, now: func(time.Time) time.Time { return now }}
-	st := newSettingsTester(t, nilW, now)
-	openBackgroundPage(st)
-	for _, label := range []string{"Online image cache", "No cached online images.", "Clear Image Cache", "View Cache"} {
-		if _, ok := st.tt.Find(label); ok {
-			t.Errorf("nil gallery background panel shows %q", label)
-		}
-	}
-	if got := nilW.inUseOnlineIDs(); len(got) != 0 {
-		t.Errorf("nil widget inUseOnlineIDs = %v, want empty", got)
-	}
-}
-
-func TestOnlineGalleryDownloadSurvivesPageSwitch(t *testing.T) {
-	now := defaultSettingsNow()
-	rec := &pageRecorder{}
-	solid := testGalleryPNG(t, 20, 14, color.RGBA{R: 30, G: 90, B: 210, A: 255})
-	green := testGalleryPNG(t, 32, 20, color.RGBA{R: 0, G: 200, B: 0, A: 255})
-	fullStarted := make(chan struct{})
-	releaseFull := make(chan struct{})
-	var once sync.Once
-	dir := t.TempDir()
-	g := &onlineGallery{
-		list: func(page int) ([]onlinePhoto, error) {
-			rec.record(page)
-			return pagedGalleryPhotos(page), nil
-		},
-		fetch: func(url string) ([]byte, error) {
-			if strings.HasSuffix(url, "/400/240") {
-				return solid, nil
-			}
-			once.Do(func() { close(fullStarted) })
-			<-releaseFull
-			return green, nil
-		},
-		cacheDir: dir,
-	}
-	rig := newGalleryRig(t, g, langEN, now)
-	openBackgroundPage(rig.st)
-	loadGalleryPageForTest(t, rig, g, rig.pump, 11)
-	scrollSettingsToTop(rig.st, "Online gallery")
-	label := rig.w.lang.trf("settings_background_online_by_fmt", pagedGalleryPhotos(11)[0].Author)
-	rig.st.click(label)
-	waitGallerySignal(t, fullStarted, "full image download")
-	if snap := g.snapshot(); snap.downloading != pagedGalleryPhotos(11)[0].ID {
-		t.Fatalf("downloading = %q, want %s", snap.downloading, pagedGalleryPhotos(11)[0].ID)
-	}
-	scrollSettingsToTop(rig.st, "Online gallery")
-	rig.st.click("Next")
-	loadGalleryPageForTest(t, rig, g, rig.pump, 12)
-	if !reflect.DeepEqual(rec.all(), []int{11, 12}) {
-		t.Fatalf("requested pages = %v, want [11 12]", rec.all())
-	}
-	close(releaseFull)
-	spec := "online:" + pagedGalleryPhotos(11)[0].ID
-	d := rig.draft()
-	rig.pump.wait(t, "download applied after page switch", func() bool { return d.wallpaper.Spec == spec })
-	if d.background == nil || d.backgroundErr || d.backgroundSpec != spec {
-		t.Errorf("after page-switch download: background=%v spec=%q err=%v", d.background != nil, d.backgroundSpec, d.backgroundErr)
-	}
-	if rig.w.wallpaper.Spec == spec {
-		t.Error("page-switch download modified the desktop widget before Save")
-	}
-	if snap := g.snapshot(); snap.downloading != "" || snap.downloadErr {
-		t.Errorf("snapshot after download = %+v, want idle", snap)
-	}
-	if _, err := os.Stat(galleryCachePath(dir, pagedGalleryPhotos(11)[0].ID)); err != nil {
-		t.Errorf("downloaded photo was not cached: %v", err)
-	}
-}
-
-func TestCacheClearKeepsDownloadingOnlineImage(t *testing.T) {
-	dir := t.TempDir()
-	full := testGalleryPNG(t, 8, 8, color.RGBA{R: 0, G: 200, B: 0, A: 255})
-	for _, id := range []string{"10", "11", "12"} {
-		if err := writeGalleryCache(dir, id, full); err != nil {
-			t.Fatal(err)
-		}
-	}
-	g := &onlineGallery{
-		cacheDir: dir,
-		fetch:    func(url string) ([]byte, error) { return nil, errors.New("offline") },
-	}
-	seq, _, ok := g.beginDownload("11")
-	if !ok {
-		t.Fatal("beginDownload failed")
-	}
-	w := &widget{face: faceFlip, wallpaper: wallpaperConfig{Mode: wallpaperModeSingle, Spec: "online:10"}, gallery: g}
-	keep := w.inUseOnlineIDs()
-	if !keep["10"] || !keep["11"] || keep["12"] {
-		t.Fatalf("inUseOnlineIDs = %v, want 10 (active) and 11 (downloading) kept", keep)
-	}
-	removed, err := g.clearOnlineCache(keep)
-	if err != nil || removed != 1 {
-		t.Fatalf("clearOnlineCache = (%d, %v), want (1, nil)", removed, err)
-	}
-	for _, id := range []string{"10", "11"} {
-		if _, err := os.Stat(galleryCachePath(dir, id)); err != nil {
-			t.Errorf("kept cache file %s removed: %v", id, err)
-		}
-	}
-	if _, err := os.Stat(galleryCachePath(dir, "12")); !os.IsNotExist(err) {
-		t.Errorf("unused cache file 12 still exists: %v", err)
-	}
-	g.finishDownload(seq, nil)
-}
-
-func TestBackgroundDraftPreviewSaveAndPrevious(t *testing.T) {
-	now := defaultSettingsNow()
-	saved := []prefs{}
-	w := &widget{
-		pinned:   defaultPinned,
-		face:     faceFlip,
-		lang:     langEN,
-		now:      func(time.Time) time.Time { return now },
-		saveLook: func(p prefs) { saved = append(saved, p) },
-		refresh:  func() {},
-	}
-	st := newSettingsTester(t, w, now)
-	openBackgroundPage(st)
-	scrollSettingsToTop(st, "Background")
-	st.click("Beach sunset")
-	d := st.s.w
-	if d.wallpaper.Spec != "builtin:beach" || d.background == nil {
-		t.Fatalf("after Beach preview draft spec = %q", d.wallpaper.Spec)
-	}
-	if w.wallpaper.Spec != "" || w.background != nil {
-		t.Fatalf("desktop widget changed before Save: spec=%q background=%v", w.wallpaper.Spec, w.background != nil)
-	}
-	if len(saved) != 0 {
-		t.Fatalf("clicking inside settings saved immediately: %+v", saved)
-	}
-	if _, ok := st.tt.Find("Previewing unsaved changes"); !ok {
-		t.Error("unsaved preview indicator not shown")
-	}
-	st.click("Save")
-	if len(saved) != 1 || saved[0].Wallpapers[faceBackgroundFlip].Spec != "builtin:beach" {
-		t.Fatalf("saved after Save = %+v, want builtin:beach", saved)
-	}
-	if w.wallpaper.Spec != "builtin:beach" || w.background == nil {
-		t.Fatalf("after Save desktop spec = %q background=%v, want committed builtin:beach", w.wallpaper.Spec, w.background != nil)
-	}
-	scrollSettingsToTop(st, "Background")
-	st.click("Starry peak")
-	if d.wallpaper.Spec != "builtin:night-peak" {
-		t.Fatalf("after Starry preview draft spec = %q", d.wallpaper.Spec)
-	}
-	if w.wallpaper.Spec != "builtin:beach" {
-		t.Fatalf("desktop widget changed on Starry preview: spec = %q, want builtin:beach", w.wallpaper.Spec)
-	}
-	st.click("Previous settings")
-	if w.wallpaper.Spec != "builtin:beach" {
-		t.Errorf("Previous settings changed saved desktop spec %q, want builtin:beach", w.wallpaper.Spec)
-	}
-	if len(saved) != 1 {
-		t.Errorf("Previous settings persisted changes: %+v", saved)
-	}
-}
-
-func TestBackgroundLooseLayoutMetrics(t *testing.T) {
-	now := defaultSettingsNow()
-	w := &widget{pinned: defaultPinned, face: faceFlip, lang: langEN, now: func(time.Time) time.Time { return now }}
-	st := openBackgroundTab(t, w, now)
-	innerW := float32(settingsContentW - 2*settingsSectionPadH)
-	tileW := (innerW - 2*backgroundTileGap) / 3
-	for _, label := range []string{"No background", "Mountain dusk", "Beach sunset", "Forest light"} {
-		r, ok := st.tt.Find(label)
-		if !ok {
-			t.Fatalf("tile %q not found", label)
-		}
-		if math.Abs(float64(r.H-backgroundTileH)) > 0.5 || math.Abs(float64(r.W-tileW)) > 0.5 {
-			t.Errorf("tile %q size = %.1fx%.1f, want %.1fx%d", label, r.W, r.H, tileW, backgroundTileH)
-		}
-	}
-	noneR, _ := st.tt.Find("No background")
-	mountainR, _ := st.tt.Find("Mountain dusk")
-	beachR, _ := st.tt.Find("Beach sunset")
-	if gap := mountainR.X - (noneR.X + noneR.W); math.Abs(float64(gap-float32(backgroundTileGap))) > 0.5 {
-		t.Errorf("static tile horizontal gap = %.1f, want %d", gap, backgroundTileGap)
-	}
-	if gap := beachR.X - (mountainR.X + mountainR.W); math.Abs(float64(gap-float32(backgroundTileGap))) > 0.5 {
-		t.Errorf("static tile second horizontal gap = %.1f, want %d", gap, backgroundTileGap)
-	}
-	forestR, _ := st.tt.Find("Forest light")
-	if gap := forestR.Y - (noneR.Y + noneR.H); math.Abs(float64(gap-float32(backgroundTileGap))) > 0.5 {
-		t.Errorf("static tile vertical gap = %.1f, want %d", gap, backgroundTileGap)
-	}
-	scrollSettingsToTop(st, "Lone streetlight")
-	if r, ok := st.tt.Find("Lone streetlight"); !ok {
-		t.Fatal("tile Lone streetlight not found")
-	} else if math.Abs(float64(r.H-backgroundTileH)) > 0.5 || math.Abs(float64(r.W-tileW)) > 0.5 {
-		t.Errorf("tile Lone streetlight size = %.1fx%.1f, want %.1fx%d", r.W, r.H, tileW, backgroundTileH)
-	}
-	scrollSettingsToTop(st, "Dynamic")
-	liveW := (innerW - float32(backgroundTileGap)) / 2
-	for _, label := range []string{"Aurora Flow", "Night Drift", "Water Light", "Day Cycle"} {
-		r, ok := st.tt.Find(label)
-		if !ok {
-			t.Fatalf("dynamic tile %q not found", label)
-		}
-		if math.Abs(float64(r.H-backgroundLiveTileH)) > 0.5 || math.Abs(float64(r.W-liveW)) > 0.5 {
-			t.Errorf("dynamic tile %q size = %.1fx%.1f, want %.1fx%d", label, r.W, r.H, liveW, backgroundLiveTileH)
-		}
-	}
-	auroraR, _ := st.tt.Find("Aurora Flow")
-	starsR, _ := st.tt.Find("Night Drift")
-	if gap := starsR.X - (auroraR.X + auroraR.W); math.Abs(float64(gap-float32(backgroundTileGap))) > 0.5 {
-		t.Errorf("dynamic tile horizontal gap = %.1f, want %d", gap, backgroundTileGap)
-	}
-	waterR, _ := st.tt.Find("Water Light")
-	if gap := waterR.Y - (auroraR.Y + auroraR.H); math.Abs(float64(gap-float32(backgroundTileGap))) > 0.5 {
-		t.Errorf("dynamic tile vertical gap = %.1f, want %d", gap, backgroundTileGap)
-	}
-}
-
 func galleryPagePhotos(page, n int) []onlinePhoto {
 	base := (page - 1) * 100
 	photos := make([]onlinePhoto, n)
 	for i := range photos {
-		photos[i] = onlinePhoto{ID: strconv.Itoa(base + 10 + i), Author: fmt.Sprintf("P%d %d", page, i+1)}
+		photos[i] = onlinePhoto{ID: fmt.Sprintf("%d", base+10+i), Author: fmt.Sprintf("P%d %d", page, i+1)}
 	}
 	return photos
 }
@@ -1242,832 +263,932 @@ func skeletonPixelIsPlaceholder(c color.RGBA) bool {
 	return c.A >= 240 && hi-lo <= 8 && c.R >= 24
 }
 
-func TestOnlineGalleryPaginationLayoutHeightAndScrollAnchor(t *testing.T) {
+func reflectDeepEqualInts(a, b []int) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func newBackgroundRig(t *testing.T, g *onlineGallery, lang Lang, now time.Time, setup func(*widget)) *galleryRig {
+	t.Helper()
+	rig := &galleryRig{t: t, now: now, pump: &testMainPump{}}
+	rig.w = &widget{
+		pinned:       defaultPinned,
+		pinnedPlaces: defaultPinnedPlaces(),
+		face:         faceFlip,
+		lang:         lang,
+		systemLang:   lang,
+		wallpapers:   defaultFaceWallpapers(),
+		gallery:      g,
+		now:          func(time.Time) time.Time { return now },
+		onMain:       rig.pump.post,
+		saveLook:     func(prefs) {},
+		refresh:      func() {},
+	}
+	if setup != nil {
+		setup(rig.w)
+	}
+	rig.st = newSettingsTester(t, rig.w, now)
+	return rig
+}
+
+func TestBackgroundRotationSelectionVisuals(t *testing.T) {
 	now := defaultSettingsNow()
-	thumb := testGalleryPNG(t, 20, 14, color.RGBA{R: 30, G: 90, B: 210, A: 255})
-	started11, release11 := make(chan struct{}), make(chan struct{})
-	started12, release12 := make(chan struct{}), make(chan struct{})
-	started13, release13 := make(chan struct{}), make(chan struct{})
-	var page13Calls sync.Mutex
-	page13Count := 0
+	fixed := func(time.Time) time.Time { return now }
+	open := func(rotate bool, spec string, pool []string) *settingsTester {
+		w := &widget{
+			pinned:       defaultPinned,
+			pinnedPlaces: defaultPinnedPlaces(),
+			face:         faceFlip,
+			lang:         langEN,
+			systemLang:   langEN,
+			wallpapers:   defaultFaceWallpapers(),
+			now:          fixed,
+			saveLook:     func(prefs) {},
+		}
+		if rotate {
+			w.wallpapers[faceBackgroundFlip] = wallpaperConfig{Mode: wallpaperModeRotation, Pool: pool, IntervalMinutes: 15}
+		} else {
+			w.wallpapers[faceBackgroundFlip] = wallpaperConfig{Mode: wallpaperModeSingle, Spec: spec}
+		}
+		w.wallpaper = w.wallpapers[faceBackgroundFlip]
+		st := newSettingsTester(t, w, now)
+		openBackgroundSection(st)
+		st.settle()
+		return st
+	}
+	rot := open(true, "", []string{builtinBackgroundPrefix + "beach"})
+	beach := scrollSubLabelFully(rot, "Beach sunset")
+	mountain := scrollSubLabelFully(rot, "Mountain dusk")
+	if math.Abs(float64(beach.Y-mountain.Y)) > 0.5 {
+		t.Fatalf("rotation test tiles not on one row: beach=%+v mountain=%+v", beach, mountain)
+	}
+	img := snapshotRGBA(rot.tt.Image())
+	if !tileHasWhiteBadge(img, beach) {
+		t.Error("selected rotation tile missing check badge")
+	}
+	if tileHasWhiteBadge(img, mountain) {
+		t.Error("unselected rotation tile shows check badge")
+	}
+	if f := tileTopEdgeWhiteFraction(img, beach); f > 0.2 {
+		t.Errorf("selected rotation tile top edge white fraction = %.2f, want no border highlight", f)
+	}
+	if b, bf := tileAverageBrightness(img, beach, 6), tileAverageBrightness(img, mountain, 6); b < bf-5 {
+		t.Errorf("selected rotation tile brightness %.1f below unselected %.1f, want selected brighter", b, bf)
+	}
+	single := open(false, "", []string{""})
+	snone := scrollSubLabelFully(single, "No background")
+	smountain := scrollSubLabelFully(single, "Mountain dusk")
+	if math.Abs(float64(snone.Y-smountain.Y)) > 0.5 {
+		t.Fatalf("single test tiles not on one row: none=%+v mountain=%+v", snone, smountain)
+	}
+	simg := snapshotRGBA(single.tt.Image())
+	if f := tileTopEdgeWhiteFraction(simg, snone); f < 0.3 {
+		t.Errorf("selected single tile top edge white fraction = %.2f, want visible border highlight", f)
+	}
+	if f := tileTopEdgeWhiteFraction(simg, smountain); f > 0.15 {
+		t.Errorf("unselected single tile top edge white fraction = %.2f, want no border", f)
+	}
+	if tileHasWhiteBadge(simg, snone) {
+		t.Error("single mode selected tile shows rotation check badge")
+	}
+}
+
+func TestBackgroundNoneTileAndDraftIsolation(t *testing.T) {
+	now := defaultSettingsNow()
+	fixed := func(time.Time) time.Time { return now }
+	var saved []prefs
+	w := &widget{
+		pinned:       defaultPinned,
+		pinnedPlaces: defaultPinnedPlaces(),
+		face:         faceFlip,
+		lang:         langEN,
+		systemLang:   langEN,
+		wallpapers:   defaultFaceWallpapers(),
+		now:          fixed,
+		saveLook:     func(p prefs) { saved = append(saved, p) },
+	}
+	st := newSettingsTester(t, w, now)
+	draft := faceDraftForTest(st)
+	openBackgroundSection(st)
+	st.settle()
+	st.click("Beach sunset")
+	st.settle()
+	if draft.wallpaper.Spec != builtinBackgroundPrefix+"beach" || w.wallpaper.Spec != "" {
+		t.Fatalf("after Beach sunset: draft=%+v base=%+v", draft.wallpaper, w.wallpaper)
+	}
+	scrollSettingsToTop(st, "No background")
+	st.click("No background")
+	st.settle()
+	if draft.wallpaper.Spec != "" || draft.wallpaper.Mode != wallpaperModeSingle {
+		t.Errorf("after No background: draft wallpaper=%+v, want single empty", draft.wallpaper)
+	}
+	if len(saved) != 0 {
+		t.Errorf("draft background selection persisted before Save: %+v", saved)
+	}
+	scrollSettingsToTop(st, "Beach sunset")
+	st.click("Beach sunset")
+	st.settle()
+	st.click("Save")
+	st.settle()
+	if len(saved) != 1 || saved[0].Wallpapers[faceBackgroundFlip].Spec != builtinBackgroundPrefix+"beach" {
+		t.Fatalf("Save persisted %+v, want flip beach", saved)
+	}
+	if w.wallpaper.Spec != builtinBackgroundPrefix+"beach" {
+		t.Errorf("base wallpaper after Save = %+v", w.wallpaper)
+	}
+	scrollSettingsToTop(st, "Rotate")
+	st.click("Rotate")
+	st.frame()
+	if draft.wallpaper.Mode != wallpaperModeRotation {
+		t.Errorf("Rotate did not switch draft mode: %+v", draft.wallpaper)
+	}
+	if !hasLabel(st.tt, "Every") {
+		t.Error("rotation interval row missing after switching to Rotate")
+	}
+	st.click("15 min")
+	st.frame()
+	if draft.wallpaper.IntervalMinutes != 15 {
+		t.Errorf("interval draft = %d, want 15", draft.wallpaper.IntervalMinutes)
+	}
+	st.click("Single")
+	st.frame()
+	if draft.wallpaper.Mode != wallpaperModeSingle {
+		t.Errorf("Single did not restore mode: %+v", draft.wallpaper)
+	}
+	if len(saved) != 1 {
+		t.Errorf("mode changes persisted before Save: %+v", saved)
+	}
+}
+
+func TestDynamicTabSelectsAnimatedWallpaperDraft(t *testing.T) {
+	now := defaultSettingsNow()
+	fixed := func(time.Time) time.Time { return now }
+	var saved []prefs
+	w := &widget{
+		pinned:       defaultPinned,
+		pinnedPlaces: defaultPinnedPlaces(),
+		face:         faceFlip,
+		lang:         langEN,
+		systemLang:   langEN,
+		wallpapers:   defaultFaceWallpapers(),
+		now:          fixed,
+		saveLook:     func(p prefs) { saved = append(saved, p) },
+	}
+	st := newSettingsTester(t, w, now)
+	draft := faceDraftForTest(st)
+	openFaceSubtabForTest(st, settingsFaceSubTabStyle)
+	preview, before := facePreviewAtTop(t, st)
+	selectFaceSubtab(t, st, "Background")
+	for _, label := range []string{"Aurora Flow", "Night Drift", "Water Light", "Day Cycle"} {
+		scrollSubLabelFully(st, label)
+		if !hasLabel(st.tt, label) {
+			t.Errorf("Background tab missing dynamic %q", label)
+		}
+	}
+	scrollSubLabelFully(st, "Aurora Flow")
+	st.click("Aurora Flow")
+	st.settle()
+	if draft.wallpaper.Spec != "live:aurora" || w.wallpaper.Spec != "" {
+		t.Fatalf("after Aurora Flow: draft=%+v base=%+v", draft.wallpaper, w.wallpaper)
+	}
+	if len(saved) != 0 {
+		t.Errorf("dynamic draft persisted before Save: %+v", saved)
+	}
+	stState := draft.facePreviewStateAt(now, false)
+	if !stState.bg.dynamic || stState.bg.spec != "live:aurora" {
+		t.Errorf("draft preview background = %+v, want dynamic live:aurora", stState.bg)
+	}
+	r, after := facePreviewAtTop(t, st)
+	if n := faceRectDiffCount(before, after, preview); n < 500 {
+		t.Errorf("preview diff after selecting Aurora Flow = %d, want visible live background", n)
+	}
+	if r.Y != preview.Y {
+		t.Errorf("preview moved while selecting dynamic wallpaper: %.1f -> %.1f", preview.Y, r.Y)
+	}
+	st.click("Save")
+	st.settle()
+	if len(saved) != 1 || saved[0].Wallpapers[faceBackgroundFlip].Spec != "live:aurora" || w.wallpaper.Spec != "live:aurora" {
+		t.Errorf("after Save: saved=%+v base=%+v", saved, w.wallpaper)
+	}
+}
+
+func TestOnlineInfiniteScrollAppendsPagesWithoutJumping(t *testing.T) {
+	now := defaultSettingsNow()
 	rec := &pageRecorder{}
+	solid := testGalleryPNG(t, 20, 14, color.RGBA{R: 30, G: 90, B: 210, A: 255})
 	g := &onlineGallery{
 		list: func(page int) ([]onlinePhoto, error) {
 			rec.record(page)
 			switch page {
 			case 11:
-				close(started11)
-				<-release11
 				return galleryPagePhotos(11, 12), nil
 			case 12:
-				close(started12)
-				<-release12
-				return galleryPagePhotos(12, 9), nil
-			case 13:
-				page13Calls.Lock()
-				n := page13Count
-				page13Count++
-				page13Calls.Unlock()
-				if n == 0 {
-					close(started13)
-					<-release13
-					return nil, errors.New("offline")
-				}
+				return galleryPagePhotos(12, 12), nil
+			default:
 				return nil, nil
 			}
-			return nil, nil
 		},
-		fetch:    func(url string) ([]byte, error) { return thumb, nil },
+		fetch:    func(url string) ([]byte, error) { return solid, nil },
 		cacheDir: t.TempDir(),
 	}
 	rig := newGalleryRig(t, g, langEN, now)
 	openBackgroundPage(rig.st)
-	waitGallerySignal(t, started11, "page 11 list fetch")
-	rig.st.frame()
-	scrollSettingsToTop(rig.st, "Online gallery")
-	state := rig.st.s.scrollState("page-2")
-	scrollY := state.Y
-	if scrollY <= 0 {
-		t.Fatalf("Face page scroll Y = %.1f after scrolling to Online gallery, want > 0", scrollY)
-	}
-	if !rig.st.tt.FramePending() {
-		t.Error("loading skeleton did not request animation frames")
-	}
-	nextR, ok := rig.st.tt.Find("Next")
-	if !ok {
-		t.Fatal("Next label not found while loading")
-	}
-	pagerY := nextR.Y
-	creditR, ok := rig.st.tt.Find("Photos from Picsum")
-	if !ok {
-		t.Fatal("Photos from Picsum label not found while loading")
-	}
-	creditY := creditR.Y
-	prevR, _ := rig.st.tt.Find("Previous")
-	pageR, ok := rig.st.tt.Find("Page 11")
-	if !ok {
-		t.Fatal("Page 11 label not found while loading")
-	}
-	if _, ok := rig.st.tt.Find("‹ Previous"); !ok {
-		t.Error("Previous button missing its chevron label")
-	}
-	if _, ok := rig.st.tt.Find("Next ›"); !ok {
-		t.Error("Next button missing its chevron label")
-	}
-	if math.Abs(float64((prevR.X+nextR.X+nextR.W)/2-(pageR.X+pageR.W/2))) > 1.5 {
-		t.Errorf("page indicator center %.1f not centered between pager buttons (%.1f)", pageR.X+pageR.W/2, (prevR.X+nextR.X+nextR.W)/2)
-	}
-	if !(nextR.Y < creditY) {
-		t.Errorf("pager Y %.1f not above source credit Y %.1f", nextR.Y, creditY)
-	}
-	gridTop := pagerY - float32(settingsSectionGap) - float32(backgroundOnlineGridH)
-	innerLeft := float32(settingsPad + settingsSidebarW + settingsBodyGap + settingsSectionPadH)
-	innerW := float32(settingsContentW - 2*settingsSectionPadH)
-	tileW := (innerW - 2*backgroundTileGap) / 3
-	img := rig.st.tt.Image()
-	for row := 0; row < backgroundOnlineGridRows; row++ {
-		for col := 0; col < backgroundOnlineGridCols; col++ {
-			x := int(innerLeft + float32(col)*(tileW+backgroundTileGap) + tileW/2)
-			y := int(gridTop + float32(row)*(backgroundTileH+backgroundTileGap) + backgroundTileH/2)
-			c := pixelAt(img, x, y)
-			if !skeletonPixelIsPlaceholder(c) {
-				t.Errorf("loading skeleton row %d col %d pixel at (%d,%d) = %v, want neutral placeholder", row, col, x, y, c)
-			}
-		}
-	}
-	if c := pixelAt(img, int(innerLeft+tileW+backgroundTileGap/2), int(gridTop+backgroundTileH/2)); c.R > 20 || c.G > 20 || c.B > 20 {
-		t.Errorf("gap between skeleton columns pixel = %v, want plain section background", c)
-	}
-	if c := pixelAt(img, int(innerLeft+tileW/2), int(gridTop+backgroundTileH+backgroundTileGap/2)); c.R > 20 || c.G > 20 || c.B > 20 {
-		t.Errorf("gap between skeleton rows pixel = %v, want plain section background", c)
-	}
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"Loading gallery…", "Page 11", "Previous", "Next", "Photos from Picsum"}, rig.st.width, rig.st.height)
-	checkAnchored := func(stage string) {
-		t.Helper()
-		if math.Abs(float64(state.Y-scrollY)) > 0.5 {
-			t.Errorf("%s: Face scroll Y = %.1f, want %.1f", stage, state.Y, scrollY)
-		}
-		r, ok := rig.st.tt.Find("Next")
-		if !ok {
-			t.Fatalf("%s: Next label not found", stage)
-		}
-		if math.Abs(float64(r.Y-pagerY)) > 0.5 {
-			t.Errorf("%s: pager Y = %.1f, want %.1f", stage, r.Y, pagerY)
-		}
-		c, ok := rig.st.tt.Find("Photos from Picsum")
-		if !ok {
-			t.Fatalf("%s: source credit not found", stage)
-		}
-		if math.Abs(float64(c.Y-creditY)) > 0.5 {
-			t.Errorf("%s: source credit Y = %.1f, want %.1f", stage, c.Y, creditY)
-		}
-	}
-	release11 <- struct{}{}
 	rig.pump.wait(t, "page 11 loaded", func() bool {
 		snap := g.snapshot()
-		return snap.state == galleryLoaded && snap.page == 11
+		return snap.state == galleryLoaded && snap.page == 11 && len(snap.photos) == 12
 	})
 	rig.st.frame()
 	rig.pump.wait(t, "page 11 thumbs", func() bool { return len(g.snapshot().thumbs) == 12 })
 	rig.st.frame()
 	advanceReveal(rig.st, galleryRevealDuration+100*time.Millisecond)
-	checkAnchored("page 11 loaded")
-	lastTile, ok := rig.st.tt.Find(galleryPhotoLabel(rig.draft(), "P11 12"))
-	if !ok {
-		t.Fatal("page 11 last tile label not found")
-	}
-	nextR, _ = rig.st.tt.Find("Next")
-	if nextR.Y <= lastTile.Y+lastTile.H {
-		t.Errorf("pager Y %.1f not below last tile bottom %.1f", nextR.Y, lastTile.Y+lastTile.H)
-	}
-	tileTop := lastTile.Y - float32(3*(backgroundTileH+backgroundTileGap))
-	rig.st.click("Next")
-	waitGallerySignal(t, started12, "page 12 list fetch")
-	rig.st.frame()
-	checkAnchored("page 12 loading")
-	if _, ok := rig.st.tt.Find("Page 12"); !ok {
-		t.Error("Page 12 label not shown while loading next page")
-	}
-	if _, ok := rig.st.tt.Find(galleryPhotoLabel(rig.draft(), "P11 1")); ok {
-		t.Error("page 11 tile still shown while page 12 loading")
-	}
-	for _, label := range []string{"Previous", "Next"} {
-		r, ok := rig.st.tt.Find(label)
-		if !ok {
-			t.Fatalf("%s label missing while loading", label)
+	for _, label := range []string{"Previous", "Next", "Page 11"} {
+		if hasLabel(rig.st.tt, label) {
+			t.Errorf("online tab still shows manual pager label %q", label)
 		}
-		rig.st.tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	}
+	if _, ok := rig.st.tt.Find("Online gallery"); !ok {
+		t.Fatal("Online gallery heading missing")
+	}
+	if _, ok := rig.st.tt.Find(galleryPhotoLabel(rig.draft(), "P11 1")); !ok {
+		t.Fatal("first page 11 tile missing")
+	}
+	if !reflectDeepEqualInts(rec.all(), []int{11}) {
+		t.Fatalf("requested pages after initial load = %v, want [11]", rec.all())
+	}
+	onlineState := rig.st.s.scrollState("face-background")
+	if onlineState.MaxY < 100 {
+		t.Fatalf("online scroll MaxY = %.1f, want scrollable grid", onlineState.MaxY)
+	}
+	scrollSettingsBy(rig.st, 4000)
+	rig.st.frame()
+	if onlineState.Y <= 0 {
+		t.Fatalf("online scroll Y = %.1f after scrolling to bottom, want > 0", onlineState.Y)
+	}
+	rig.pump.wait(t, "page 12 requested and loaded", func() bool {
+		snap := g.snapshot()
+		return snap.state == galleryLoaded && snap.page == 12 && len(snap.photos) == 24 && !snap.loadingMore
+	})
+	rig.st.frame()
+	if !reflectDeepEqualInts(rec.all(), []int{11, 12}) {
+		t.Fatalf("requested pages after auto load = %v, want [11 12]", rec.all())
+	}
+	if onlineState.Y <= 0 {
+		t.Error("scroll jumped to top after appending page 12")
+	}
+	if onlineState.MaxY <= 0 {
+		t.Fatal("online content did not grow after appending")
+	}
+	beforeY := onlineState.Y
+	rig.pump.wait(t, "page 12 thumbs", func() bool { return len(g.snapshot().thumbs) == 24 })
+	rig.st.frame()
+	if math.Abs(float64(onlineState.Y-beforeY)) > 0.5 {
+		t.Errorf("scroll Y changed from %.1f to %.1f after page 12 append/thumbs", beforeY, onlineState.Y)
+	}
+	scrollSettingsBy(rig.st, 4000)
+	rig.st.frame()
+	if _, ok := rig.st.tt.Find(galleryPhotoLabel(rig.draft(), "P12 12")); !ok {
+		t.Fatal("last appended page 12 tile missing after scrolling")
+	}
+	rig.pump.wait(t, "page 13 empty", func() bool {
+		snap := g.snapshot()
+		return snap.atEnd && len(snap.photos) == 24
+	})
+	if !reflectDeepEqualInts(rec.all(), []int{11, 12, 13}) {
+		t.Fatalf("requested pages after reaching end = %v, want [11 12 13]", rec.all())
 	}
 	rig.st.frame()
-	rig.pump.run()
-	if snap := g.snapshot(); snap.state != galleryLoading || snap.page != 12 {
-		t.Errorf("clicking disabled pager while loading changed snapshot: %+v", snap)
+	scrollSettingsBy(rig.st, 4000)
+	rig.st.frame()
+	if _, ok := rig.st.tt.Find("No more photos."); !ok {
+		t.Error("end-of-gallery footer not shown")
 	}
-	if got := rec.all(); !reflect.DeepEqual(got, []int{11, 12}) {
-		t.Errorf("requested pages after disabled clicks = %v, want [11 12]", got)
+	rig.st.frame()
+	rig.st.frame()
+	if !reflectDeepEqualInts(rec.all(), []int{11, 12, 13}) {
+		t.Errorf("end of gallery requested more pages: %v", rec.all())
+	}
+}
+
+func TestOnlineInfiniteScrollShowsLoadingMoreAndHandlesErrorRetry(t *testing.T) {
+	now := defaultSettingsNow()
+	rec := &pageRecorder{}
+	solid := testGalleryPNG(t, 20, 14, color.RGBA{R: 30, G: 90, B: 210, A: 255})
+	started12, release12 := make(chan struct{}), make(chan struct{})
+	var mu sync.Mutex
+	page12Calls := 0
+	g := &onlineGallery{
+		list: func(page int) ([]onlinePhoto, error) {
+			rec.record(page)
+			switch page {
+			case 11:
+				return galleryPagePhotos(11, 12), nil
+			case 12:
+				mu.Lock()
+				page12Calls++
+				n := page12Calls
+				mu.Unlock()
+				if n == 1 {
+					close(started12)
+					<-release12
+					return nil, errors.New("offline")
+				}
+				return galleryPagePhotos(12, 12), nil
+			default:
+				return nil, nil
+			}
+		},
+		fetch:    func(url string) ([]byte, error) { return solid, nil },
+		cacheDir: t.TempDir(),
+	}
+	rig := newGalleryRig(t, g, langEN, now)
+	openBackgroundPage(rig.st)
+	rig.pump.wait(t, "page 11 loaded", func() bool { return g.snapshot().page == 11 && g.snapshot().state == galleryLoaded })
+	rig.st.frame()
+	scrollSettingsBy(rig.st, 4000)
+	rig.st.frame()
+	waitGallerySignal(t, started12, "page 12 fetch start")
+	rig.st.frame()
+	if _, ok := rig.st.tt.Find("Loading more…"); !ok {
+		t.Error("Loading more footer not shown while appending")
+	}
+	if snap := g.snapshot(); !snap.loadingMore || snap.state != galleryLoaded || len(snap.photos) != 12 {
+		t.Errorf("while loading more: %+v", snap)
+	}
+	if _, ok := rig.st.tt.Find(galleryPhotoLabel(rig.draft(), "P11 12")); !ok {
+		t.Error("existing photo removed while loading more")
 	}
 	release12 <- struct{}{}
-	rig.pump.wait(t, "page 12 loaded", func() bool {
-		snap := g.snapshot()
-		return snap.state == galleryLoaded && snap.page == 12
-	})
+	rig.pump.wait(t, "page 12 failure", func() bool { return g.snapshot().loadMoreErr })
 	rig.st.frame()
-	checkAnchored("page 12 loaded")
-	first12, ok := rig.st.tt.Find(galleryPhotoLabel(rig.draft(), "P12 1"))
-	if !ok {
-		t.Fatal("page 12 first tile label not found")
-	}
-	if math.Abs(float64(first12.Y-tileTop)) > 0.5 {
-		t.Errorf("page 12 first tile Y = %.1f, want %.1f unchanged from page 11", first12.Y, tileTop)
-	}
-	if _, ok := rig.st.tt.Find(galleryPhotoLabel(rig.draft(), "P12 9")); !ok {
-		t.Error("page 12 short-page last tile missing")
-	}
-	if _, ok := rig.st.tt.Find(galleryPhotoLabel(rig.draft(), "P12 10")); ok {
-		t.Error("page 12 rendered a tenth tile")
-	}
-	rig.st.click("Next")
-	waitGallerySignal(t, started13, "page 13 list fetch")
+	scrollSettingsBy(rig.st, 4000)
 	rig.st.frame()
-	checkAnchored("page 13 loading")
-	release13 <- struct{}{}
-	rig.pump.wait(t, "page 13 failed", func() bool { return g.snapshot().state == galleryFailed })
+	if _, ok := rig.st.tt.Find("Couldn't load the online gallery."); !ok {
+		t.Error("load-more error text missing")
+	}
+	if _, ok := rig.st.tt.Find("Retry"); !ok {
+		t.Error("load-more Retry button missing")
+	}
+	if snap := g.snapshot(); snap.state != galleryLoaded || len(snap.photos) != 12 || snap.loadingMore || !snap.loadMoreErr {
+		t.Errorf("after load-more failure: %+v", snap)
+	}
 	rig.st.frame()
-	checkAnchored("page 13 failed")
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"Page 13", "Couldn't load the online gallery.", "Retry"}, rig.st.width, rig.st.height)
-	if _, ok := rig.st.tt.Find(galleryPhotoLabel(rig.draft(), "P12 1")); ok {
-		t.Error("failed page 13 still shows page 12 tiles")
+	rig.st.frame()
+	if got := rec.all(); !reflectDeepEqualInts(got, []int{11, 12}) {
+		t.Errorf("failed load-more retried automatically: %v", got)
 	}
 	rig.st.click("Retry")
-	rig.pump.wait(t, "empty page 13 handled", func() bool {
+	rig.pump.wait(t, "page 12 retry loaded", func() bool {
 		snap := g.snapshot()
-		return snap.state == galleryLoaded && snap.atEnd && snap.page == 12 && len(snap.photos) == 9
+		return snap.state == galleryLoaded && snap.page == 12 && len(snap.photos) == 24 && !snap.loadMoreErr && !snap.loadingMore
 	})
 	rig.st.frame()
-	checkAnchored("empty next page")
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"Page 12", "No more photos.", "Photos from Picsum"}, rig.st.width, rig.st.height)
+	if !reflectDeepEqualInts(rec.all(), []int{11, 12, 12}) {
+		t.Errorf("requested pages after retry = %v, want [11 12 12]", rec.all())
+	}
+	scrollSettingsBy(rig.st, 4000)
+	rig.st.frame()
 	if _, ok := rig.st.tt.Find("Couldn't load the online gallery."); ok {
-		t.Error("error still shown after retry returned an empty page")
+		t.Error("load-more error still shown after retry succeeded")
 	}
-	if _, ok := rig.st.tt.Find(galleryPhotoLabel(rig.draft(), "P12 9")); !ok {
-		t.Error("short final page tiles not kept after empty next page")
-	}
-}
-
-func TestSettingsSmoothWheelAndProgrammaticScroll(t *testing.T) {
-	now := defaultSettingsNow()
-	w := &widget{pinned: defaultPinned, face: faceFlip, lang: langEN, now: func(time.Time) time.Time { return now }}
-	st := newSettingsTester(t, w, now)
-	openBackgroundPage(st)
-	state := st.s.scrollState("page-2")
-	if state.Y != 0 {
-		t.Fatalf("initial Face scroll Y = %.1f, want 0", state.Y)
-	}
-	if state.MaxY < 300 {
-		t.Fatalf("Face page MaxY = %.1f, want > 300 for scroll test", state.MaxY)
-	}
-	x, y := faceScrollX, faceScrollY
-	st.tt.Move(x, y)
-	st.tt.Wheel(x, y, 0, 240)
-	if state.Y != 0 {
-		t.Errorf("wheel jumped immediately to Y = %.1f, want smooth glide from 0", state.Y)
-	}
-	st.tt.Advance(25 * time.Millisecond)
-	st.tt.Frame()
-	early := state.Y
-	if early <= 0 || early >= 240 {
-		t.Fatalf("wheel early frame Y = %.1f, want intermediate between 0 and 240", early)
-	}
-	st.s.w.refreshSettings()
-	st.tt.Advance(25 * time.Millisecond)
-	st.tt.Frame()
-	later := state.Y
-	if later <= early || later >= 240 {
-		t.Fatalf("wheel frame after rebuild Y = %.1f, want advancing past %.1f below 240", later, early)
-	}
-	st.tt.Advance(400 * time.Millisecond)
-	st.tt.Frame()
-	settled := state.Y
-	if math.Abs(float64(settled-240)) > 1 {
-		t.Fatalf("wheel settled Y = %.1f, want 240", settled)
-	}
-	st.s.smoothScrollTo("page-2", 0)
-	if !state.Scrolling() {
-		t.Error("smoothScrollTo did not start a smooth scroll")
-	}
-	st.frame()
-	st.tt.Advance(30 * time.Millisecond)
-	st.tt.Frame()
-	prog := state.Y
-	if prog <= 0 || prog >= settled {
-		t.Fatalf("smoothScrollTo frame Y = %.1f, want intermediate between 0 and %.1f", prog, settled)
-	}
-	st.s.w.refreshSettings()
-	st.tt.Frame()
-	if math.Abs(float64(state.Y-prog)) > 0.5 {
-		t.Errorf("rebuild during smooth scroll changed Y from %.1f to %.1f", prog, state.Y)
-	}
-	st.tt.Advance(600 * time.Millisecond)
-	st.tt.Frame()
-	if math.Abs(float64(state.Y)) > 1 {
-		t.Errorf("smoothScrollTo settled Y = %.1f, want 0", state.Y)
+	if _, ok := rig.st.tt.Find(galleryPhotoLabel(rig.draft(), "P12 12")); !ok {
+		t.Error("retried page 12 tiles missing")
 	}
 }
 
-func TestFaceBackgroundVisibilityByFace(t *testing.T) {
+func TestOnlineInitialFailureRetryAndEmptyState(t *testing.T) {
 	now := defaultSettingsNow()
-	hidden := []string{
-		"Background", "No image", "No background", "Choose Image…", "Dynamic",
-		"Online gallery", "Online image cache", "View Cache",
-		"This background belongs to the selected face only.",
-	}
-	for _, face := range []int{faceClassic, faceHandwritten} {
-		probe := &galleryProbe{}
-		g := &onlineGallery{
-			list: func(page int) ([]onlinePhoto, error) { probe.addList(); return galleryPhotos(3), nil },
-			fetch: func(url string) ([]byte, error) {
-				probe.addFetch(url)
-				return testGalleryPNG(t, 8, 8, color.RGBA{R: 10, G: 20, B: 30, A: 255}), nil
-			},
-			cacheDir: t.TempDir(),
-		}
-		w := &widget{pinned: defaultPinned, face: face, lang: langEN, now: func(time.Time) time.Time { return now }, gallery: g}
-		st := newSettingsTester(t, w, now)
-		openBackgroundPage(st)
-		scrollSettingsBy(st, -5000)
-		st.tt.Advance(300 * time.Millisecond)
-		st.frame()
-		for _, label := range hidden {
-			if _, ok := st.tt.Find(label); ok {
-				t.Errorf("face %d shows background control %q", face, label)
-			}
-		}
-		if probe.listCount() != 0 || len(probe.fetches()) != 0 {
-			t.Errorf("face %d started online gallery before supported face: list=%d fetches=%v", face, probe.listCount(), probe.fetches())
-		}
-	}
-	for _, face := range []int{faceFlip, faceScript} {
-		w := &widget{pinned: defaultPinned, face: face, lang: langEN, now: func(time.Time) time.Time { return now }}
-		st := newSettingsTester(t, w, now)
-		openBackgroundPage(st)
-		scrollSettingsToTop(st, "Background")
-		assertSettingsLabelsInside(t, st.tt, []string{
-			"Background", "This background belongs to the selected face only.", "No image", "No background",
-		}, st.width, st.height)
-		scrollSettingsToTop(st, "Dynamic")
-		assertSettingsLabelsInside(t, st.tt, []string{"Dynamic", "Aurora Flow"}, st.width, st.height)
-	}
-	probe := &galleryProbe{}
+	rec := &pageRecorder{}
+	solid := testGalleryPNG(t, 20, 14, color.RGBA{R: 30, G: 90, B: 210, A: 255})
+	var mu sync.Mutex
+	fail := true
 	g := &onlineGallery{
-		list: func(page int) ([]onlinePhoto, error) { probe.addList(); return galleryPhotos(3), nil },
+		list: func(page int) ([]onlinePhoto, error) {
+			rec.record(page)
+			mu.Lock()
+			f := fail
+			mu.Unlock()
+			if f {
+				return nil, errors.New("offline")
+			}
+			return galleryPagePhotos(11, 12), nil
+		},
+		fetch:    func(url string) ([]byte, error) { return solid, nil },
+		cacheDir: t.TempDir(),
+	}
+	rig := newGalleryRig(t, g, langEN, now)
+	openBackgroundPage(rig.st)
+	rig.pump.wait(t, "initial failure", func() bool { return g.snapshot().state == galleryFailed })
+	rig.st.frame()
+	for _, label := range []string{"Couldn't load the online gallery.", "Retry"} {
+		scrollSettingsToTop(rig.st, label)
+		if _, ok := rig.st.tt.Find(label); !ok {
+			t.Errorf("initial failure missing %q", label)
+		}
+	}
+	if _, ok := rig.st.tt.Find("No more photos."); ok {
+		t.Error("failed initial load showed end state")
+	}
+	mu.Lock()
+	fail = false
+	mu.Unlock()
+	scrollSettingsToTop(rig.st, "Retry")
+	rig.st.click("Retry")
+	rig.pump.wait(t, "retry loaded", func() bool { return g.snapshot().state == galleryLoaded && len(g.snapshot().photos) == 12 })
+	rig.st.frame()
+	if !reflectDeepEqualInts(rec.all(), []int{11, 11}) {
+		t.Errorf("requested pages = %v, want [11 11]", rec.all())
+	}
+	scrollSettingsToTop(rig.st, galleryPhotoLabel(rig.draft(), "P11 1"))
+	if _, ok := rig.st.tt.Find(galleryPhotoLabel(rig.draft(), "P11 1")); !ok {
+		t.Error("retried initial gallery tiles missing")
+	}
+
+	rec2 := &pageRecorder{}
+	g2 := &onlineGallery{
+		list:     func(page int) ([]onlinePhoto, error) { rec2.record(page); return nil, nil },
+		fetch:    func(url string) ([]byte, error) { return solid, nil },
+		cacheDir: t.TempDir(),
+	}
+	rig2 := newGalleryRig(t, g2, langEN, now)
+	openBackgroundPage(rig2.st)
+	rig2.pump.wait(t, "empty gallery", func() bool { return g2.snapshot().state == galleryLoaded && g2.snapshot().atEnd })
+	rig2.st.frame()
+	scrollSettingsToTop(rig2.st, "No more photos.")
+	if _, ok := rig2.st.tt.Find("No more photos."); !ok {
+		t.Error("empty gallery missing end message")
+	}
+	if _, ok := rig2.st.tt.Find("Retry"); ok {
+		t.Error("empty gallery showed Retry")
+	}
+	if _, ok := rig2.st.tt.Find("Previous"); ok {
+		t.Error("empty gallery showed manual pager")
+	}
+}
+
+func TestOnlineSkeletonAndStaleAppendResult(t *testing.T) {
+	now := defaultSettingsNow()
+	started, release := make(chan struct{}), make(chan struct{})
+	g := &onlineGallery{
+		list: func(page int) ([]onlinePhoto, error) {
+			if page == 11 {
+				close(started)
+				<-release
+				return galleryPagePhotos(11, 12), nil
+			}
+			return nil, nil
+		},
+		fetch:    func(url string) ([]byte, error) { return nil, nil },
+		cacheDir: t.TempDir(),
+	}
+	rig := newGalleryRig(t, g, langEN, now)
+	openBackgroundPage(rig.st)
+	waitGallerySignal(t, started, "page 11 start")
+	scrollSettingsToTop(rig.st, "Loading gallery…")
+	rig.st.frame()
+	if !hasLabel(rig.st.tt, "Loading gallery…") {
+		t.Error("loading status missing while initial gallery loads")
+	}
+	if !rig.st.tt.FramePending() {
+		t.Error("loading skeleton did not request animation frames")
+	}
+	release <- struct{}{}
+	rig.pump.wait(t, "page 11 loaded", func() bool { return g.snapshot().state == galleryLoaded })
+
+	g2 := &onlineGallery{
+		list:     func(int) ([]onlinePhoto, error) { return nil, nil },
+		fetch:    func(string) ([]byte, error) { return nil, nil },
+		cacheDir: t.TempDir(),
+	}
+	epoch, page, ok := g2.beginCatalog(false)
+	if !ok || page != 11 {
+		t.Fatalf("beginCatalog = (%d,%d,%v), want 11", epoch, page, ok)
+	}
+	if !g2.finishCatalog(epoch, galleryPagePhotos(11, 12), nil) {
+		t.Fatal("initial catalog not accepted")
+	}
+	nextEpoch, nextPage, ok := g2.beginNextPage()
+	if !ok || nextPage != 12 {
+		t.Fatalf("beginNextPage = (%d,%d,%v), want 12", nextEpoch, nextPage, ok)
+	}
+	if _, _, ok := g2.beginNextPage(); ok {
+		t.Error("beginNextPage started duplicate load while loading more")
+	}
+	if g2.finishCatalog(epoch, galleryPagePhotos(11, 12), nil) {
+		t.Error("stale initial epoch accepted during append")
+	}
+	if snap := g2.snapshot(); snap.state != galleryLoaded || !snap.loadingMore || len(snap.photos) != 12 {
+		t.Errorf("after stale result: %+v, want loaded with 12 while loading more", snap)
+	}
+	if !g2.finishCatalog(nextEpoch, galleryPagePhotos(12, 5), nil) {
+		t.Fatal("append result not accepted")
+	}
+	if snap := g2.snapshot(); snap.loadingMore || snap.page != 12 || len(snap.photos) != 17 {
+		t.Errorf("after append: loadingMore=%v page=%d photos=%d, want false/12/17", snap.loadingMore, snap.page, len(snap.photos))
+	}
+}
+
+func TestOnlineChineseInfiniteScroll(t *testing.T) {
+	now := defaultSettingsNow()
+	solid := testGalleryPNG(t, 20, 14, color.RGBA{R: 30, G: 90, B: 210, A: 255})
+	started, release := make(chan struct{}), make(chan struct{})
+	g := &onlineGallery{
+		list: func(page int) ([]onlinePhoto, error) {
+			switch page {
+			case 11:
+				return galleryPagePhotos(11, 12), nil
+			case 12:
+				close(started)
+				<-release
+				return nil, nil
+			default:
+				return nil, nil
+			}
+		},
+		fetch:    func(url string) ([]byte, error) { return solid, nil },
+		cacheDir: t.TempDir(),
+	}
+	rig := newGalleryRig(t, g, langZH, now)
+	openBackgroundPage(rig.st)
+	rig.pump.wait(t, "page 11 loaded", func() bool { return g.snapshot().page == 11 && g.snapshot().state == galleryLoaded })
+	rig.st.frame()
+	scrollSettingsToTop(rig.st, "在线图库")
+	if _, ok := rig.st.tt.Find("在线图库"); !ok {
+		t.Fatal("Chinese online heading missing")
+	}
+	if _, ok := rig.st.tt.Find("摄影：P11 1"); !ok {
+		t.Fatal("Chinese page 11 tile missing")
+	}
+	for _, label := range []string{"上一页", "下一页", "第 11 页"} {
+		if hasLabel(rig.st.tt, label) {
+			t.Errorf("Chinese online tab shows manual pager %q", label)
+		}
+	}
+	scrollSettingsBy(rig.st, 4000)
+	rig.st.frame()
+	waitGallerySignal(t, started, "Chinese page 12 fetch start")
+	rig.st.frame()
+	if _, ok := rig.st.tt.Find("正在加载更多…"); !ok {
+		t.Error("Chinese loading-more footer missing")
+	}
+	release <- struct{}{}
+	rig.pump.wait(t, "Chinese end", func() bool { return g.snapshot().atEnd })
+	rig.st.frame()
+	scrollSettingsBy(rig.st, 4000)
+	rig.st.frame()
+	if _, ok := rig.st.tt.Find("没有更多图片。"); !ok {
+		t.Error("Chinese end-of-gallery message missing")
+	}
+	if _, ok := rig.st.tt.Find("摄影：P11 12"); !ok {
+		t.Error("Chinese existing tiles missing after end")
+	}
+}
+
+func TestOnlineTileLoadingSweepAndReveal(t *testing.T) {
+	now := defaultSettingsNow()
+	yellow := testGalleryPNG(t, 20, 14, color.RGBA{R: 244, G: 208, B: 38, A: 255})
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	g := &onlineGallery{
+		list: func(page int) ([]onlinePhoto, error) {
+			if page != 11 {
+				return nil, nil
+			}
+			return galleryPagePhotos(11, 2), nil
+		},
 		fetch: func(url string) ([]byte, error) {
-			probe.addFetch(url)
-			return testGalleryPNG(t, 8, 8, color.RGBA{R: 10, G: 20, B: 30, A: 255}), nil
+			once.Do(func() { close(started) })
+			<-release
+			return yellow, nil
 		},
 		cacheDir: t.TempDir(),
 	}
-	w := &widget{pinned: defaultPinned, face: faceClassic, lang: langEN, now: func(time.Time) time.Time { return now }, gallery: g}
-	st := newSettingsTester(t, w, now)
-	openBackgroundPage(st)
-	if probe.listCount() != 0 {
-		t.Fatal("classic face started online gallery")
+	rig := newGalleryRig(t, g, langEN, now)
+	openBackgroundPage(rig.st)
+	rig.pump.wait(t, "page loaded", func() bool { return g.snapshot().state == galleryLoaded })
+	rig.st.frame()
+	waitGallerySignal(t, started, "thumbnail fetch start")
+	rig.st.frame()
+	if _, ok := rig.st.tt.Find(galleryPhotoLabel(rig.draft(), "P11 1")); !ok {
+		t.Fatal("photo tile label not found while thumbnail loads")
 	}
-	st.s.w.setFaceDraft(faceFlip)
-	st.tt.Advance(300 * time.Millisecond)
-	st.frame()
-	scrollSettingsBy(st, -5000)
-	scrollSettingsToTop(st, "Background")
-	if _, ok := st.tt.Find("This background belongs to the selected face only."); !ok {
-		t.Error("switching classic to flip did not reveal background hint")
+	close(release)
+	rig.pump.wait(t, "thumbs loaded", func() bool { return len(g.snapshot().thumbs) == 2 })
+	rig.st.frame()
+	if _, ok := rig.st.tt.Find(galleryPhotoLabel(rig.draft(), "P11 1")); !ok {
+		t.Fatal("photo tile disappeared after thumbnail load")
 	}
-	if _, ok := st.tt.Find("Choose Image…"); !ok {
-		t.Error("switching classic to flip did not reveal background controls")
-	}
-	deadline := time.Now().Add(2 * time.Second)
-	for probe.listCount() == 0 && time.Now().Before(deadline) {
-		st.frame()
-		time.Sleep(2 * time.Millisecond)
-	}
-	if probe.listCount() != 1 {
-		t.Errorf("catalog list calls after switching to flip = %d, want 1", probe.listCount())
-	}
-}
-
-func TestFaceBackgroundPerFaceDraftRemembered(t *testing.T) {
-	now := defaultSettingsNow()
-	var saved []prefs
-	w := &widget{
-		pinned:   defaultPinned,
-		face:     faceFlip,
-		lang:     langEN,
-		now:      func(time.Time) time.Time { return now },
-		saveLook: func(p prefs) { saved = append(saved, p) },
-	}
-	st := newSettingsTester(t, w, now)
-	openBackgroundPage(st)
-	scrollSettingsToTop(st, "Background")
-	d := st.s.w
-	if _, ok := st.tt.Find("This background belongs to the selected face only."); !ok {
-		t.Error("flip Face page missing per-face background hint")
-	}
-	st.click("Beach sunset")
-	if d.wallpaper.Spec != "builtin:beach" {
-		t.Fatalf("flip draft spec = %q, want builtin:beach", d.wallpaper.Spec)
-	}
-	if w.wallpaper.Spec != "" {
-		t.Fatalf("desktop spec changed before Save = %q, want empty", w.wallpaper.Spec)
-	}
-	if len(saved) != 0 {
-		t.Fatalf("saved before Save = %+v", saved)
-	}
-	scrollSettingsBy(st, -5000)
-	st.click("Handwritten text")
-	if d.face != faceScript {
-		t.Fatalf("draft face = %d after Handwritten text, want script", d.face)
-	}
-	if d.wallpaper.Spec != "" {
-		t.Fatalf("script draft picked up flip background: %+v", d.wallpaper)
-	}
-	if w.face != faceFlip {
-		t.Fatalf("desktop face = %d before Save, want flip", w.face)
-	}
-	scrollSettingsToTop(st, "Background")
-	st.click("Starry peak")
-	if d.wallpaper.Spec != "builtin:night-peak" {
-		t.Fatalf("script draft spec = %q, want builtin:night-peak", d.wallpaper.Spec)
-	}
-	wps := d.snapshotWallpapers()
-	if wps[faceBackgroundFlip].Spec != "builtin:beach" || wps[faceBackgroundScript].Spec != "builtin:night-peak" {
-		t.Fatalf("per-face draft wallpapers = %+v, want flip beach and script night-peak", wps)
-	}
-	if len(saved) != 0 {
-		t.Fatalf("saved before Save = %+v", saved)
-	}
-	scrollSettingsBy(st, -5000)
-	st.click("Flip clock")
-	if d.face != faceFlip || d.wallpaper.Spec != "builtin:beach" {
-		t.Fatalf("flip draft after switching back = face %d spec %q, want flip beach", d.face, d.wallpaper.Spec)
-	}
-	scrollSettingsToTop(st, "Background")
-	if got := countSettingsText(st.tt, "Beach sunset"); got != 2 {
-		t.Errorf("Beach sunset labels after returning to flip = %d, want status and tile", got)
-	}
-	st.click("Save")
-	if len(saved) != 1 {
-		t.Fatalf("saved after Save = %+v, want one record", saved)
-	}
-	got := saved[0].Wallpapers
-	if got[faceBackgroundFlip].Spec != "builtin:beach" || got[faceBackgroundScript].Spec != "builtin:night-peak" {
-		t.Errorf("saved wallpapers = %+v, want flip beach and script night-peak", got)
-	}
-	if w.wallpaper.Spec != "builtin:beach" || w.face != faceFlip {
-		t.Errorf("desktop after Save = face %d spec %q, want flip beach", w.face, w.wallpaper.Spec)
-	}
-	baseWps := w.snapshotWallpapers()
-	if baseWps[faceBackgroundFlip].Spec != "builtin:beach" || baseWps[faceBackgroundScript].Spec != "builtin:night-peak" {
-		t.Errorf("desktop wallpapers after Save = %+v, want both faces remembered", baseWps)
+	advanceReveal(rig.st, galleryRevealDuration+100*time.Millisecond)
+	tile := scrollSubLabelFully(rig.st, galleryPhotoLabel(rig.draft(), "P11 1"))
+	advanceReveal(rig.st, galleryRevealDuration+100*time.Millisecond)
+	img := snapshotRGBA(rig.st.tt.Image())
+	cx, cy := int(tile.X+tile.W/2), int(tile.Y+tile.H-18)
+	c := pixelAt(img, cx, cy)
+	if c.R < 200 || c.G < 160 || c.B > 100 {
+		t.Errorf("revealed thumbnail pixel = %v, want yellow image at (%d,%d) tile=%+v", c, cx, cy, tile)
 	}
 }
 
-func writeCachedPNG(t *testing.T, dir, id string, c color.RGBA) {
+func cacheTestPhotos(t *testing.T, dir string, ids ...string) {
 	t.Helper()
-	if err := writeGalleryCache(dir, id, testGalleryPNG(t, 24, 16, c)); err != nil {
-		t.Fatal(err)
+	colors := []color.RGBA{
+		{R: 210, G: 80, B: 70, A: 255},
+		{R: 70, G: 160, B: 210, A: 255},
+		{R: 80, G: 190, B: 110, A: 255},
+		{R: 220, G: 180, B: 60, A: 255},
 	}
-}
-
-func colorClose(a, b color.RGBA, tol int) bool {
-	diff := func(x, y uint8) int {
-		if x > y {
-			return int(x - y)
+	for i, id := range ids {
+		png := testGalleryPNG(t, 24, 16, colors[i%len(colors)])
+		if err := writeGalleryCache(dir, id, png); err != nil {
+			t.Fatalf("writeGalleryCache %s: %v", id, err)
 		}
-		return int(y - x)
 	}
-	return diff(a.R, b.R) <= tol && diff(a.G, b.G) <= tol && diff(a.B, b.B) <= tol && a.A >= 240
 }
 
-func TestCacheGalleryShowsImagesDeletesAndProtectsInUse(t *testing.T) {
+func openCacheTabForRig(t *testing.T, rig *galleryRig) {
+	t.Helper()
+	openAboutTabForTest(rig.st)
+	rig.st.frame()
+}
+
+func TestCacheTabListsDeletesKeepsInUseAndClears(t *testing.T) {
 	now := defaultSettingsNow()
 	dir := t.TempDir()
-	colors := map[string]color.RGBA{
-		"10": {R: 0, G: 200, B: 0, A: 255},
-		"11": {R: 220, G: 40, B: 40, A: 255},
-		"12": {R: 40, G: 80, B: 220, A: 255},
-		"13": {R: 230, G: 200, B: 40, A: 255},
-		"14": {R: 180, G: 60, B: 210, A: 255},
-		"15": {R: 20, G: 190, B: 200, A: 255},
-		"16": {R: 240, G: 120, B: 40, A: 255},
-	}
-	for id, c := range colors {
-		writeCachedPNG(t, dir, id, c)
-	}
-	unrelated := filepath.Join(dir, "notes.txt")
-	if err := os.WriteFile(unrelated, []byte("stay"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	photos := galleryPhotos(3)
-	thumb := testGalleryPNG(t, 20, 14, color.RGBA{R: 30, G: 90, B: 210, A: 255})
-	probe := &galleryProbe{}
-	g := &onlineGallery{
-		list: func(page int) ([]onlinePhoto, error) {
-			probe.addList()
-			return photos, nil
-		},
-		fetch: func(url string) ([]byte, error) {
-			probe.addFetch(url)
-			return thumb, nil
-		},
-		cacheDir: dir,
-	}
-	rig := newGalleryRig(t, g, langEN, now)
-	d := rig.draft()
-	d.face = faceFlip
-	d.wallpaper = wallpaperConfig{Mode: wallpaperModeSingle, Spec: "online:10"}
-	wps := d.ensureWallpapers()
-	wps[faceBackgroundFlip] = d.wallpaper
-	wps[faceBackgroundScript] = wallpaperConfig{Mode: wallpaperModeRotation, Pool: []string{"online:11"}, IntervalMinutes: 15}
-	d.wallpapers = wps
-	rig.st.s.baseline = normalizePrefs(prefs{Wallpapers: faceWallpapers{
-		faceBackgroundFlip:   {Mode: wallpaperModeSingle, Spec: "online:12"},
-		faceBackgroundScript: defaultWallpaperConfig(),
-	}})
-	rig.w.wallpapers = faceWallpapers{
-		faceBackgroundFlip:   {Mode: wallpaperModeSingle, Spec: "online:13"},
-		faceBackgroundScript: defaultWallpaperConfig(),
-	}
-	rig.w.wallpaper = rig.w.wallpapers[faceBackgroundFlip]
-	bmp, err := ui.DecodeBitmapScaled(thumb, onlineThumbMaxSide)
-	if err != nil {
-		t.Fatal(err)
-	}
-	d.backgroundCache = map[string]*ui.Bitmap{"online:15": bmp, "online:10": bmp}
-	rig.w.backgroundCache = map[string]*ui.Bitmap{"online:15": bmp, "online:10": bmp}
-	seq, _, ok := g.beginDownload("14")
-	if !ok {
-		t.Fatal("beginDownload(14) failed")
-	}
-	defer g.finishDownload(seq, nil)
-	openBackgroundPage(rig.st)
-	rig.pump.wait(t, "catalog loaded", func() bool { return g.snapshot().state == galleryLoaded })
-	rig.st.frame()
-	rig.pump.wait(t, "thumbnails loaded", func() bool { return len(g.snapshot().thumbs) == 3 })
-	rig.st.frame()
-	advanceReveal(rig.st, galleryRevealDuration+100*time.Millisecond)
-	scrollSettingsToTop(rig.st, "Online image cache")
-	viewR, ok := rig.st.tt.Find("View Cache")
-	if !ok {
-		t.Fatal("View Cache button not found in cache section")
-	}
-	clearR, ok := rig.st.tt.Find("Clear Image Cache")
-	if !ok {
-		t.Fatal("Clear Image Cache button not found in cache section")
-	}
-	if viewR.Y > clearR.Y+clearR.H || clearR.Y > viewR.Y+viewR.H {
-		t.Errorf("View Cache rect %+v not beside Clear Image Cache rect %+v", viewR, clearR)
-	}
-	faceState := rig.st.s.scrollState("page-2")
-	faceY := faceState.Y
-	if faceY <= 0 {
-		t.Fatalf("Face scroll Y = %.1f before opening cache gallery, want > 0", faceY)
-	}
-	fetchesBefore := len(probe.fetches())
-	listsBefore := probe.listCount()
-	rig.st.click("View Cache")
-	rig.st.frame()
-	if !d.cacheGalleryOpen {
-		t.Fatal("View Cache did not open the cache gallery page")
-	}
-	assertSettingsLabelsInside(t, rig.st.tt, []string{
-		"Back", "Cached online images", "7 cached online images",
-		"Images in use can't be removed.",
-	}, rig.st.width, rig.st.height)
-	if _, ok := rig.st.tt.Find("Online gallery"); ok {
-		t.Error("Face page online gallery still shown on cache gallery page")
-	}
-	if len(probe.fetches()) != fetchesBefore || probe.listCount() != listsBefore {
-		t.Errorf("opening cache gallery used network: list %d->%d fetches %d->%d", listsBefore, probe.listCount(), fetchesBefore, len(probe.fetches()))
-	}
-	if got := countSettingsText(rig.st.tt, "In use"); got != 5 {
-		t.Errorf("In use badges = %d, want 5", got)
-	}
-	img := rig.st.tt.Image()
-	for id, want := range colors {
-		photoLabel := rig.draft().lang.trf("settings_background_cache_photo_fmt", id)
-		r, ok := rig.st.tt.Find(photoLabel)
-		if !ok {
-			t.Fatalf("cached photo label %q not found", photoLabel)
-		}
-		if math.Abs(float64(r.H-cacheGalleryImageH)) > 0.5 {
-			t.Errorf("cached photo %s image height = %.1f, want %d", id, r.H, cacheGalleryImageH)
-		}
-		c := pixelAt(img, int(r.X+r.W/2), int(r.Y+r.H/2))
-		if !colorClose(c, want, 6) {
-			t.Errorf("cached photo %s pixel = %v, want %v", id, c, want)
-		}
-	}
-	protected := []string{"10", "11", "12", "13", "14"}
-	for _, id := range protected {
-		label := rig.draft().lang.trf("settings_background_cache_delete_fmt", id)
-		if _, ok := rig.st.tt.Find(label); ok {
-			t.Errorf("protected cached photo %s has a delete button", id)
-		}
-	}
-	for _, id := range []string{"15", "16"} {
-		label := rig.draft().lang.trf("settings_background_cache_delete_fmt", id)
+	cacheTestPhotos(t, dir, "10", "11", "12", "13")
+	g := &onlineGallery{cacheDir: dir, list: func(int) ([]onlinePhoto, error) { return nil, nil }, fetch: func(string) ([]byte, error) { return nil, nil }}
+	rig := newBackgroundRig(t, g, langEN, now, func(w *widget) {
+		w.wallpapers[faceBackgroundFlip] = wallpaperConfig{Mode: wallpaperModeSingle, Spec: "online:11"}
+		w.wallpaper = w.wallpapers[faceBackgroundFlip]
+	})
+	openCacheTabForRig(t, rig)
+	for _, label := range []string{"Online image cache", "4 cached online images", "1 in use, kept when clearing", "Images in use can't be removed.", "Clear Image Cache"} {
+		scrollSettingsToTop(rig.st, label)
 		if _, ok := rig.st.tt.Find(label); !ok {
-			t.Errorf("removable cached photo %s missing delete button %q", id, label)
+			t.Errorf("cache tab missing %q", label)
 		}
 	}
-	if g.cacheThumb("16") == nil {
-		t.Error("cacheThumb(16) nil after rendering gallery card")
+	if hasLabel(rig.st.tt, "View Cache") || hasLabel(rig.st.tt, "Back") {
+		t.Error("cache tab shows subpage navigation")
 	}
-	if g.cacheThumb("15") == nil {
-		t.Error("cacheThumb(15) nil after rendering gallery card")
-	}
-	delete15 := rig.draft().lang.trf("settings_background_cache_delete_fmt", "15")
-	rig.st.click(delete15)
-	rig.st.frame()
-	if _, err := os.Stat(galleryCachePath(dir, "15")); !os.IsNotExist(err) {
-		t.Errorf("deleted cache file 15 still exists: %v", err)
-	}
-	for _, id := range append(append([]string{}, protected...), "16") {
-		if _, err := os.Stat(galleryCachePath(dir, id)); err != nil {
-			t.Errorf("cache file %s removed unexpectedly: %v", id, err)
+	if _, ok := rig.st.tt.Find("Photo #10"); !ok {
+		scrollSettingsToTop(rig.st, "Photo #10")
+		if _, ok := rig.st.tt.Find("Photo #10"); !ok {
+			t.Fatal("cached image 10 not shown")
 		}
 	}
-	if g.cacheThumb("15") != nil {
-		t.Error("deleted image thumb still returned by cacheThumb")
+	scrollSettingsToTop(rig.st, "In use")
+	if _, ok := rig.st.tt.Find("In use"); !ok {
+		t.Error("in-use badge missing for online:11")
 	}
-	if _, ok := d.backgroundCache["online:15"]; ok {
-		t.Error("deleted online:15 still in draft backgroundCache")
+	if hasLabel(rig.st.tt, "Remove cached photo 11") {
+		t.Error("in-use photo has delete button")
 	}
-	if _, ok := rig.w.backgroundCache["online:15"]; ok {
-		t.Error("deleted online:15 still in desktop backgroundCache")
-	}
-	if _, ok := d.backgroundCache["online:10"]; !ok {
-		t.Error("in-use online:10 dropped from draft backgroundCache")
-	}
-	if _, ok := rig.w.backgroundCache["online:10"]; !ok {
-		t.Error("in-use online:10 dropped from desktop backgroundCache")
-	}
-	if got := g.cachedOnlineCount(); got != 6 {
-		t.Errorf("cachedOnlineCount after delete = %d, want 6", got)
-	}
-	assertSettingsLabelsInside(t, rig.st.tt, []string{
-		"Back", "Cached online images", "6 cached online images", "Removed cached photo #15.",
-		"Images in use can't be removed.",
-	}, rig.st.width, rig.st.height)
-	if got := countSettingsText(rig.st.tt, "In use"); got != 5 {
-		t.Errorf("In use badges after delete = %d, want 5", got)
-	}
-	if _, ok := rig.st.tt.Find(rig.draft().lang.trf("settings_background_cache_photo_fmt", "15")); ok {
-		t.Error("deleted photo #15 still shown in gallery")
-	}
-	if _, ok := rig.st.tt.Find(rig.draft().lang.trf("settings_background_cache_photo_fmt", "16")); !ok {
-		t.Error("remaining photo #16 missing after delete")
-	}
-	if _, ok := rig.st.tt.Find(rig.draft().lang.trf("settings_background_cache_delete_fmt", "16")); !ok {
-		t.Error("remaining photo #16 lost its delete button after delete")
-	}
-	if len(probe.fetches()) != fetchesBefore || probe.listCount() != listsBefore {
-		t.Errorf("deleting cached image used network: list %d->%d fetches %d->%d", listsBefore, probe.listCount(), fetchesBefore, len(probe.fetches()))
-	}
-	rig.st.click("Back")
+	scrollSettingsToTop(rig.st, "Remove cached photo 10")
+	rig.st.click("Remove cached photo 10")
 	rig.st.frame()
-	if d.cacheGalleryOpen {
-		t.Error("Back did not close the cache gallery page")
+	if _, err := os.Stat(galleryCachePath(dir, "10")); !os.IsNotExist(err) {
+		t.Errorf("cached file 10 still exists after delete: %v", err)
 	}
-	if math.Abs(float64(faceState.Y-faceY)) > 0.5 {
-		t.Errorf("Face scroll Y after Back = %.1f, want %.1f", faceState.Y, faceY)
+	scrollSettingsToTop(rig.st, "Removed cached photo #10.")
+	if _, ok := rig.st.tt.Find("Removed cached photo #10."); !ok {
+		t.Error("removed notice missing after delete")
 	}
-	assertSettingsLabelsInside(t, rig.st.tt, []string{
-		"Online image cache", "6 cached online images", "5 in use, kept when clearing",
-		"Clear Image Cache", "View Cache",
-	}, rig.st.width, rig.st.height)
-	backViewR, ok := rig.st.tt.Find("View Cache")
-	if !ok {
-		t.Fatal("View Cache not found after returning to Face page")
+	if _, ok := rig.st.tt.Find("Photo #10"); ok {
+		t.Error("deleted photo card still shown")
 	}
-	if math.Abs(float64(backViewR.Y-viewR.Y)) > 0.5 {
-		t.Errorf("View Cache Y after Back = %.1f, want %.1f (no scroll jump)", backViewR.Y, viewR.Y)
+	scrollSettingsToTop(rig.st, "3 cached online images")
+	if _, ok := rig.st.tt.Find("3 cached online images"); !ok {
+		t.Error("cache count not updated after delete")
 	}
-	if len(probe.fetches()) != fetchesBefore || probe.listCount() != listsBefore {
-		t.Errorf("returning to Face page used network: list %d->%d fetches %d->%d", listsBefore, probe.listCount(), fetchesBefore, len(probe.fetches()))
+	if _, err := os.Stat(galleryCachePath(dir, "11")); err != nil {
+		t.Errorf("in-use file 11 removed: %v", err)
 	}
-	if data, err := os.ReadFile(unrelated); err != nil || string(data) != "stay" {
-		t.Errorf("unrelated cache-dir file changed: %q, %v", data, err)
+	scrollSettingsToTop(rig.st, "Clear Image Cache")
+	rig.st.click("Clear Image Cache")
+	rig.st.frame()
+	if _, err := os.Stat(galleryCachePath(dir, "11")); err != nil {
+		t.Errorf("in-use file 11 removed by clear: %v", err)
+	}
+	for _, id := range []string{"12", "13"} {
+		if _, err := os.Stat(galleryCachePath(dir, id)); !os.IsNotExist(err) {
+			t.Errorf("non-in-use file %s still exists after clear: %v", id, err)
+		}
+	}
+	scrollSettingsToTop(rig.st, "Cleared 2 cached images.")
+	if _, ok := rig.st.tt.Find("Cleared 2 cached images."); !ok {
+		t.Error("cleared notice not shown")
+	}
+	scrollSettingsToTop(rig.st, "1 cached online image")
+	if _, ok := rig.st.tt.Find("1 cached online image"); !ok {
+		t.Error("cache count not updated after clear")
+	}
+	if _, ok := rig.st.tt.Find("Photo #11"); !ok {
+		t.Error("in-use cached photo 11 missing after clear")
 	}
 }
 
-func TestCacheGalleryScrollStaysStableAcrossDelete(t *testing.T) {
+func TestCacheTabScrollStableAcrossDeleteAndEmptyStates(t *testing.T) {
 	now := defaultSettingsNow()
 	dir := t.TempDir()
-	for i := 0; i < 15; i++ {
-		id := strconv.Itoa(10 + i)
-		writeCachedPNG(t, dir, id, color.RGBA{R: uint8(20 + i*12), G: 100, B: 180, A: 255})
+	ids := []string{"21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32"}
+	cacheTestPhotos(t, dir, ids...)
+	g := &onlineGallery{cacheDir: dir, list: func(int) ([]onlinePhoto, error) { return nil, nil }, fetch: func(string) ([]byte, error) { return nil, nil }}
+	rig := newBackgroundRig(t, g, langEN, now, nil)
+	openCacheTabForRig(t, rig)
+	state := rig.st.s.scrollState(fmt.Sprintf("page-%d", settingsTabAbout))
+	if state.MaxY < 120 {
+		t.Fatalf("cache scroll MaxY = %.1f, want scrollable cache gallery", state.MaxY)
 	}
-	g := &onlineGallery{
-		list:     func(page int) ([]onlinePhoto, error) { return nil, errors.New("offline") },
-		fetch:    func(url string) ([]byte, error) { return nil, errors.New("offline") },
-		cacheDir: dir,
-	}
-	rig := newGalleryRig(t, g, langEN, now)
-	openBackgroundPage(rig.st)
-	rig.pump.wait(t, "catalog failed", func() bool { return g.snapshot().state == galleryFailed })
+	scrollSettingsBy(rig.st, 140)
 	rig.st.frame()
-	scrollSettingsToTop(rig.st, "Online image cache")
-	rig.st.click("View Cache")
+	scrollY := state.Y
+	if scrollY <= 0 {
+		t.Fatalf("cache scroll Y = %.1f, want > 0", scrollY)
+	}
+	target := ""
+	for _, id := range ids {
+		r, ok := rig.st.tt.Find("Remove cached photo " + id)
+		top, bottom := settingsViewport(rig.st)
+		if ok && r.H > 0 && r.Y >= top && r.Y+r.H <= bottom {
+			target = id
+			break
+		}
+	}
+	if target == "" {
+		t.Fatal("no visible cache delete button after scroll")
+	}
+	rig.st.click("Remove cached photo " + target)
 	rig.st.frame()
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"Back", "Cached online images", "15 cached online images"}, rig.st.width, rig.st.height)
-	scroll := rig.st.s.scrollState("cache-gallery")
-	if scroll.MaxY <= 0 {
-		t.Fatalf("cache gallery MaxY = %.1f, want scrollable grid", scroll.MaxY)
+	if math.Abs(float64(state.Y-scrollY)) > 0.5 {
+		t.Errorf("cache scroll Y moved from %.1f to %.1f after delete", scrollY, state.Y)
 	}
-	x, y := faceScrollX, faceScrollY
-	rig.st.tt.Move(x, y)
-	rig.st.tt.Wheel(x, y, 0, 120)
-	rig.st.tt.Advance(400 * time.Millisecond)
-	rig.st.frame()
-	yBefore := scroll.Y
-	if yBefore <= 0 || yBefore >= scroll.MaxY {
-		t.Fatalf("cache gallery wheel Y = %.1f, want between 0 and MaxY %.1f", yBefore, scroll.MaxY)
-	}
-	deleteLabel := rig.draft().lang.trf("settings_background_cache_delete_fmt", "14")
-	if _, ok := rig.st.tt.Find(deleteLabel); !ok {
-		t.Fatalf("delete label %q not found after wheel scroll", deleteLabel)
-	}
-	rig.st.click(deleteLabel)
-	rig.st.frame()
-	if _, err := os.Stat(galleryCachePath(dir, "14")); !os.IsNotExist(err) {
-		t.Errorf("deleted cache file 14 still exists: %v", err)
-	}
-	if got := g.cachedOnlineCount(); got != 14 {
-		t.Errorf("cached count after delete = %d, want 14", got)
-	}
-	if got := scroll.Y; math.Abs(float64(got-yBefore)) > 0.5 {
-		t.Errorf("cache gallery scroll Y after delete = %.1f, want %.1f", got, yBefore)
-	}
-	assertSettingsLabelsInside(t, rig.st.tt, []string{
-		"Back", "Cached online images", "14 cached online images", "Removed cached photo #14.",
-	}, rig.st.width, rig.st.height)
-}
-
-func TestCacheGalleryChineseAndEmpty(t *testing.T) {
-	now := defaultSettingsNow()
-	dir := t.TempDir()
-	writeCachedPNG(t, dir, "10", color.RGBA{R: 20, G: 180, B: 60, A: 255})
-	writeCachedPNG(t, dir, "11", color.RGBA{R: 200, G: 60, B: 40, A: 255})
-	photos := galleryPhotos(2)
-	thumb := testGalleryPNG(t, 20, 14, color.RGBA{R: 30, G: 90, B: 210, A: 255})
-	probe := &galleryProbe{}
-	g := &onlineGallery{
-		list: func(page int) ([]onlinePhoto, error) {
-			probe.addList()
-			return photos, nil
-		},
-		fetch: func(url string) ([]byte, error) {
-			probe.addFetch(url)
-			return thumb, nil
-		},
-		cacheDir: dir,
-	}
-	rig := newGalleryRig(t, g, langZH, now)
-	rig.draft().wallpaper = wallpaperConfig{Mode: wallpaperModeSingle, Spec: "online:10"}
-	openBackgroundPage(rig.st)
-	rig.pump.wait(t, "catalog loaded", func() bool { return g.snapshot().state == galleryLoaded })
-	rig.st.frame()
-	rig.pump.wait(t, "thumbnails loaded", func() bool { return len(g.snapshot().thumbs) == 2 })
-	rig.st.frame()
-	advanceReveal(rig.st, galleryRevealDuration+100*time.Millisecond)
-	scrollSettingsToTop(rig.st, "在线图片缓存")
-	fetchesBefore := len(probe.fetches())
-	listsBefore := probe.listCount()
-	rig.st.click("查看缓存")
-	rig.st.frame()
-	assertSettingsLabelsInside(t, rig.st.tt, []string{
-		"返回", "已缓存的在线图片", "已缓存 2 张在线图片",
-		"正在使用的图片无法移除。", "图片 #10", "图片 #11", "使用中",
-	}, rig.st.width, rig.st.height)
-	if got := countSettingsText(rig.st.tt, "使用中"); got != 1 {
-		t.Errorf("Chinese In use badges = %d, want 1", got)
-	}
-	if _, ok := rig.st.tt.Find("移除缓存的图片 10"); ok {
-		t.Error("Chinese in-use photo 10 has a delete button")
-	}
-	if _, ok := rig.st.tt.Find("移除缓存的图片 11"); !ok {
-		t.Fatal("Chinese removable photo 11 missing delete button")
-	}
-	if len(probe.fetches()) != fetchesBefore || probe.listCount() != listsBefore {
-		t.Errorf("Chinese cache gallery used network: list %d->%d fetches %d->%d", listsBefore, probe.listCount(), fetchesBefore, len(probe.fetches()))
-	}
-	rig.st.click("移除缓存的图片 11")
-	rig.st.frame()
-	if _, err := os.Stat(galleryCachePath(dir, "11")); !os.IsNotExist(err) {
-		t.Errorf("Chinese deleted cache file 11 still exists: %v", err)
-	}
-	if _, err := os.Stat(galleryCachePath(dir, "10")); err != nil {
-		t.Errorf("Chinese in-use cache file 10 removed: %v", err)
-	}
-	assertSettingsLabelsInside(t, rig.st.tt, []string{
-		"返回", "已缓存的在线图片", "已缓存 1 张在线图片", "已移除缓存的图片 #11。",
-		"正在使用的图片无法移除。", "图片 #10",
-	}, rig.st.width, rig.st.height)
-	if _, ok := rig.st.tt.Find("图片 #11"); ok {
-		t.Error("Chinese deleted photo #11 still shown")
-	}
-	rig.st.click("返回")
-	rig.st.frame()
-	if rig.draft().cacheGalleryOpen {
-		t.Error("Chinese Back did not close cache gallery")
-	}
-	assertSettingsLabelsInside(t, rig.st.tt, []string{"在线图片缓存", "已缓存 1 张在线图片", "查看缓存"}, rig.st.width, rig.st.height)
-	if len(probe.fetches()) != fetchesBefore || probe.listCount() != listsBefore {
-		t.Errorf("Chinese Back used network: list %d->%d fetches %d->%d", listsBefore, probe.listCount(), fetchesBefore, len(probe.fetches()))
+	if _, err := os.Stat(galleryCachePath(dir, target)); !os.IsNotExist(err) {
+		t.Errorf("deleted cache %s still exists", target)
 	}
 
-	emptyProbe := &galleryProbe{}
 	emptyDir := t.TempDir()
-	eg := &onlineGallery{
-		list: func(page int) ([]onlinePhoto, error) {
-			emptyProbe.addList()
-			return nil, errors.New("offline")
+	g2 := &onlineGallery{cacheDir: emptyDir}
+	rig2 := newBackgroundRig(t, g2, langEN, now, nil)
+	openCacheTabForRig(t, rig2)
+	if _, ok := rig2.st.tt.Find("No cached online images."); !ok {
+		t.Error("empty cache message missing")
+	}
+	if _, ok := rig2.st.tt.Find("Clear Image Cache"); !ok {
+		t.Error("Clear Image Cache button missing when empty")
+	}
+	if hasLabel(rig2.st.tt, "Photo #10") {
+		t.Error("empty cache shows photo cards")
+	}
+
+	singleDir := t.TempDir()
+	cacheTestPhotos(t, singleDir, "41")
+	g3 := &onlineGallery{cacheDir: singleDir}
+	rig3 := newBackgroundRig(t, g3, langZH, now, nil)
+	openCacheTabForRig(t, rig3)
+	rig3.st.frame()
+	for _, label := range []string{"在线图片缓存", "已缓存 1 张在线图片", "清除图片缓存", "图片 #41", "移除缓存的图片 41"} {
+		scrollSettingsToTop(rig3.st, label)
+		if _, ok := rig3.st.tt.Find(label); !ok {
+			t.Errorf("Chinese cache tab missing %q", label)
+		}
+	}
+	if hasLabel(rig3.st.tt, "查看缓存") || hasLabel(rig3.st.tt, "返回") {
+		t.Error("Chinese cache tab shows subpage navigation")
+	}
+	scrollSettingsToTop(rig3.st, "移除缓存的图片 41")
+	rig3.st.click("移除缓存的图片 41")
+	rig3.st.frame()
+	scrollSettingsToTop(rig3.st, "已移除缓存的图片 #41。")
+	if _, ok := rig3.st.tt.Find("已移除缓存的图片 #41。"); !ok {
+		t.Error("Chinese removed notice missing")
+	}
+	scrollSettingsToTop(rig3.st, "暂无在线图片缓存。")
+	if _, ok := rig3.st.tt.Find("暂无在线图片缓存。"); !ok {
+		t.Error("Chinese empty cache message missing after delete")
+	}
+}
+
+func TestBackgroundCacheKeepsOnlineImagesAcrossFaces(t *testing.T) {
+	now := defaultSettingsNow()
+	dir := t.TempDir()
+	cacheTestPhotos(t, dir, "51", "52", "53")
+	g := &onlineGallery{cacheDir: dir}
+	w := &widget{
+		pinned:       defaultPinned,
+		pinnedPlaces: defaultPinnedPlaces(),
+		face:         faceFlip,
+		lang:         langEN,
+		systemLang:   langEN,
+		gallery:      g,
+		wallpapers: faceWallpapers{
+			faceBackgroundFlip:   {Mode: wallpaperModeRotation, Pool: []string{"online:51", "builtin:beach"}, IntervalMinutes: 15},
+			faceBackgroundScript: {Mode: wallpaperModeSingle, Spec: "online:52"},
 		},
-		fetch: func(url string) ([]byte, error) {
-			emptyProbe.addFetch(url)
-			return nil, errors.New("offline")
-		},
-		cacheDir: emptyDir,
+		wallpaper:       wallpaperConfig{Mode: wallpaperModeRotation, Pool: []string{"online:51", "builtin:beach"}, IntervalMinutes: 15},
+		backgroundCache: map[string]*ui.Bitmap{},
+		now:             func(time.Time) time.Time { return now },
+		saveLook:        func(prefs) {},
 	}
-	erig := newGalleryRig(t, eg, langEN, now)
-	openBackgroundPage(erig.st)
-	erig.pump.wait(t, "empty catalog failed", func() bool { return eg.snapshot().state == galleryFailed })
-	erig.st.frame()
-	scrollSettingsToTop(erig.st, "Online image cache")
-	assertSettingsLabelsInside(t, erig.st.tt, []string{"Online image cache", "No cached online images.", "View Cache"}, erig.st.width, erig.st.height)
-	emptyFetches := len(emptyProbe.fetches())
-	emptyLists := emptyProbe.listCount()
-	erig.st.click("View Cache")
-	erig.st.frame()
-	if !erig.draft().cacheGalleryOpen {
-		t.Fatal("View Cache did not open the empty cache gallery")
+	st := newSettingsTester(t, w, now)
+	openAboutTabForTest(st)
+	draft := st.s.w
+	draft.clearGalleryCache()
+	for _, id := range []string{"51", "52"} {
+		if _, err := os.Stat(galleryCachePath(dir, id)); err != nil {
+			t.Errorf("in-use cache file %s removed: %v", id, err)
+		}
 	}
-	assertSettingsLabelsInside(t, erig.st.tt, []string{"Back", "Cached online images", "No cached online images."}, erig.st.width, erig.st.height)
-	if _, ok := erig.st.tt.Find("Images in use can't be removed."); ok {
-		t.Error("empty cache gallery shows in-use hint")
+	if _, err := os.Stat(galleryCachePath(dir, "53")); !os.IsNotExist(err) {
+		t.Errorf("unused cache file 53 still exists: %v", err)
 	}
-	if _, ok := erig.st.tt.Find("Clear Image Cache"); ok {
-		t.Error("empty cache gallery shows Face page Clear Image Cache button")
+	if snap := g.snapshot(); snap.cacheNotice != 1 {
+		t.Errorf("cache notice = %d, want 1", snap.cacheNotice)
 	}
-	if countSettingsText(erig.st.tt, "In use") != 0 {
-		t.Error("empty cache gallery shows In use badges")
+}
+
+func TestBackgroundDraftOnlyAndLayoutMetrics(t *testing.T) {
+	now := defaultSettingsNow()
+	fixed := func(time.Time) time.Time { return now }
+	w := &widget{
+		pinned:       defaultPinned,
+		pinnedPlaces: defaultPinnedPlaces(),
+		face:         faceFlip,
+		lang:         langEN,
+		systemLang:   langEN,
+		wallpapers:   defaultFaceWallpapers(),
+		now:          fixed,
+		saveLook:     func(prefs) {},
 	}
-	if len(emptyProbe.fetches()) != emptyFetches || emptyProbe.listCount() != emptyLists {
-		t.Errorf("empty cache gallery used network: list %d->%d fetches %d->%d", emptyLists, emptyProbe.listCount(), emptyFetches, len(emptyProbe.fetches()))
+	st := newSettingsTester(t, w, now)
+	openBackgroundSection(st)
+	st.settle()
+	innerW := float32(settingsContentW - 2*settingsSectionPadH)
+	bgCols, tileW, tileH := wallpaperGridSize(innerW, false)
+	if bgCols < 2 {
+		t.Fatalf("default background grid cols = %d, want at least 2", bgCols)
 	}
-	erig.st.click("Back")
-	erig.st.frame()
-	if erig.draft().cacheGalleryOpen {
-		t.Error("empty cache gallery Back did not return to Face page")
+	noneKit := scrollSubLabelFully(st, "No background")
+	mountain := scrollSubLabelFully(st, "Mountain dusk")
+	if math.Abs(float64(mountain.H-tileH)) > 0.5 {
+		t.Errorf("background tile height = %.1f, want %.2f", mountain.H, tileH)
 	}
-	assertSettingsLabelsInside(t, erig.st.tt, []string{"Online image cache", "No cached online images.", "View Cache", "Clear Image Cache"}, erig.st.width, erig.st.height)
+	if math.Abs(float64(mountain.Y-noneKit.Y)) > 0.5 {
+		t.Fatalf("background tiles not on one row: none=%+v mountain=%+v", noneKit, mountain)
+	}
+	if gap := mountain.X - (noneKit.X + noneKit.W); math.Abs(float64(gap-backgroundTileGap)) > 0.5 {
+		t.Errorf("background tile gap = %.1f, want %d", gap, backgroundTileGap)
+	}
+	if math.Abs(float64(mountain.W-tileW)) > 0.5 {
+		t.Errorf("background tile width = %.1f, want %.2f", mountain.W, tileW)
+	}
+	liveCols, liveW, liveH := wallpaperGridSize(innerW, true)
+	if liveCols < 2 {
+		t.Fatalf("default dynamic grid cols = %d, want at least 2", liveCols)
+	}
+	aurora := scrollSubLabelFully(st, "Aurora Flow")
+	if math.Abs(float64(aurora.H-liveH)) > 0.5 {
+		t.Errorf("dynamic tile height = %.1f, want %.2f", aurora.H, liveH)
+	}
+	stars := scrollSubLabelFully(st, "Night Drift")
+	if gap := stars.X - (aurora.X + aurora.W); math.Abs(float64(gap-backgroundTileGap)) > 0.5 {
+		t.Errorf("dynamic tile gap = %.1f, want %d", gap, backgroundTileGap)
+	}
+	if math.Abs(float64(aurora.W-liveW)) > 0.5 {
+		t.Errorf("dynamic tile width = %.1f, want %.2f", aurora.W, liveW)
+	}
+}
+
+func TestCacheTabEntryClearsStaleNotices(t *testing.T) {
+	now := defaultSettingsNow()
+	dir := t.TempDir()
+	cacheTestPhotos(t, dir, "10", "11")
+	g := &onlineGallery{cacheDir: dir}
+	rig := newBackgroundRig(t, g, langEN, now, nil)
+	g.mu.Lock()
+	g.cacheRemoved = "99"
+	g.cacheNotice = 2
+	g.cacheNoticeOn = true
+	g.mu.Unlock()
+	openBackgroundSection(rig.st)
+	if hasLabel(rig.st.tt, "Online image cache") {
+		t.Error("Face Background tab still shows cache section")
+	}
+	rig.st.switchTab("About")
+	rig.st.frame()
+	if hasLabel(rig.st.tt, "Removed cached photo #99.") {
+		t.Error("stale removed notice shown on entering About tab")
+	}
+	if hasLabel(rig.st.tt, "Cleared 2 cached images.") {
+		t.Error("stale cleared notice shown on entering About tab")
+	}
+	if !hasLabel(rig.st.tt, "2 cached online images") {
+		t.Error("About tab missing cached count")
+	}
 }

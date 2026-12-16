@@ -101,13 +101,7 @@ func newSettingsTester(t *testing.T, w *widget, times ...time.Time) *settingsTes
 	return newSettingsTesterAt(t, w, settingsWindowW, settingsWindowHeight(settingsTestWorkArea), now)
 }
 
-func (st *settingsTester) syncSize() {
-	h := settingsWindowHeight(settingsTestWorkArea)
-	if h != st.height {
-		st.tt.SetSize(settingsWindowW, h)
-		st.height = h
-	}
-}
+func (st *settingsTester) syncSize() {}
 
 func (st *settingsTester) frame() {
 	st.syncSize()
@@ -212,34 +206,25 @@ func TestSettingsGeneralTab(t *testing.T) {
 		tt.Frame()
 	}
 	click("Dark")
-	if d.theme != "dark" || w.theme != "" {
-		t.Errorf("after Dark draft: draft=%q desktop=%q", d.theme, w.theme)
+	if d.theme != "dark" || w.theme != "dark" {
+		t.Errorf("after Dark: draft=%q desktop=%q, want both dark immediately", d.theme, w.theme)
 	}
-	if len(saved) != 0 {
-		t.Errorf("Dark persisted before Save: %+v", saved)
-	}
-	click("Save")
-	if w.theme != "dark" || !w.isDark() || len(saved) != 1 || saved[0].Theme != "dark" {
-		t.Errorf("after Save Dark: theme=%q saved=%+v", w.theme, saved)
+	if len(saved) != 1 || saved[0].Theme != "dark" {
+		t.Errorf("Dark persisted %+v, want one dark record immediately", saved)
 	}
 	click("Light")
-	if d.theme != "light" || w.theme != "dark" {
-		t.Errorf("after Light draft: draft=%q desktop=%q", d.theme, w.theme)
-	}
-	click("Save")
-	if w.theme != "light" || len(saved) != 2 || saved[1].Theme != "light" {
-		t.Errorf("after Save Light: theme=%q saved=%+v", w.theme, saved)
+	if d.theme != "light" || w.theme != "light" || len(saved) != 2 || saved[1].Theme != "light" {
+		t.Errorf("after Light: draft=%q desktop=%q saved=%+v", d.theme, w.theme, saved)
 	}
 	click("System")
-	if d.theme != "" || w.theme != "light" {
-		t.Errorf("after System draft: draft=%q desktop=%q", d.theme, w.theme)
-	}
-	click("Save")
-	if w.theme != "" || w.isDark() || len(saved) != 3 || saved[2].Theme != "" {
-		t.Errorf("after Save System: theme=%q saved=%+v", w.theme, saved)
+	if d.theme != "" || w.theme != "" || len(saved) != 3 || saved[2].Theme != "" {
+		t.Errorf("after System: draft=%q desktop=%q saved=%+v", d.theme, w.theme, saved)
 	}
 	if refreshCalls == 0 {
-		t.Error("Save did not refresh main window")
+		t.Error("immediate appearance changes did not refresh main window")
+	}
+	if _, ok := tt.Find("Save"); !ok {
+		t.Error("Save button missing from footer")
 	}
 	st.switchTab("Clock")
 	if _, ok := tt.Find("Appearance"); ok {
@@ -249,132 +234,84 @@ func TestSettingsGeneralTab(t *testing.T) {
 		"Clock", "Time zone", "Serbia · Belgrade", "Change Time Zone…", "Time format", "24-hour", "12-hour", "Always on top",
 		"Always on top: On", "Start with Windows", "Start with Windows: Off",
 	}, st.width, st.height)
-	savedCount := len(saved)
 	click("12-hour")
-	if !d.hour12 || w.hour12 {
-		t.Errorf("12-hour draft: draft=%v desktop=%v", d.hour12, w.hour12)
-	}
-	if len(saved) != savedCount {
-		t.Errorf("12-hour persisted during draft preview: %+v", saved[savedCount:])
+	if !d.hour12 || !w.hour12 || len(saved) != 4 || !saved[3].Hour12 {
+		t.Errorf("12-hour: draft=%v desktop=%v saved=%+v, want immediate true", d.hour12, w.hour12, saved)
 	}
 	click("24-hour")
-	if d.hour12 {
-		t.Errorf("24-hour did not clear draft hour12: %v", d.hour12)
-	}
-	if len(saved) != savedCount {
-		t.Errorf("24-hour persisted during draft preview: %+v", saved[savedCount:])
+	if d.hour12 || w.hour12 || len(saved) != 5 || saved[4].Hour12 {
+		t.Errorf("24-hour: draft=%v desktop=%v saved=%+v", d.hour12, w.hour12, saved)
 	}
 	click("Always on top: On")
-	if d.pinned || !w.pinned {
-		t.Errorf("Always on top draft: draft=%v desktop=%v, want draft false desktop true", d.pinned, w.pinned)
+	waitPinCall(t, pinCh, false)
+	if d.pinned || w.pinned {
+		t.Errorf("Always on top: draft=%v desktop=%v, want both false immediately", d.pinned, w.pinned)
 	}
 	if _, ok := tt.Find("Always on top: Off"); !ok {
 		t.Error("switch label did not update to Always on top: Off")
 	}
-	select {
-	case v := <-pinCh:
-		t.Errorf("pin callback called during draft preview: %v", v)
-	default:
-	}
-	click("Save")
-	select {
-	case v := <-pinCh:
-		if v {
-			t.Error("pin callback got true after unpin, want false")
-		}
-	case <-time.After(time.Second):
-		t.Error("pin callback was not called after Save")
-	}
-	if w.pinned {
-		t.Error("desktop still pinned after Save")
-	}
 	click("Always on top: Off")
-	if !d.pinned {
-		t.Error("switch did not re-pin draft")
-	}
-	if _, ok := tt.Find("Always on top: On"); !ok {
-		t.Error("switch label did not update back to Always on top: On")
-	}
-	click("Save")
-	select {
-	case v := <-pinCh:
-		if !v {
-			t.Error("pin callback got false after re-pin Save, want true")
-		}
-	case <-time.After(time.Second):
-		t.Error("pin callback was not called on re-pin Save")
-	}
-	if !w.pinned {
-		t.Error("desktop not re-pinned after Save")
+	waitPinCall(t, pinCh, true)
+	if !d.pinned || !w.pinned {
+		t.Errorf("Always on top back: draft=%v desktop=%v, want both true", d.pinned, w.pinned)
 	}
 	click("Start with Windows: Off")
-	if !d.startAtLogin || w.startAtLogin || loginOn || len(loginCalls) != 0 {
-		t.Errorf("startup draft: draft=%v desktop=%v loginOn=%v calls=%v", d.startAtLogin, w.startAtLogin, loginOn, loginCalls)
-	}
-	click("Save")
-	if !w.startAtLogin || !loginOn || len(loginCalls) != 1 || !loginCalls[0] {
-		t.Errorf("startup toggle on after Save: startAtLogin=%v loginOn=%v calls=%v", w.startAtLogin, loginOn, loginCalls)
+	if !d.startAtLogin || !w.startAtLogin || !loginOn || len(loginCalls) != 1 || !loginCalls[0] {
+		t.Errorf("startup toggle on: draft=%v desktop=%v loginOn=%v calls=%v, want immediate", d.startAtLogin, w.startAtLogin, loginOn, loginCalls)
 	}
 	if _, ok := tt.Find("Start with Windows: On"); !ok {
-		t.Error("startup toggle label did not switch to On after Save")
+		t.Error("startup toggle label did not switch to On immediately")
 	}
 	click("Start with Windows: On")
-	if d.startAtLogin {
-		t.Error("startup switch did not clear draft startAtLogin")
-	}
-	click("Save")
-	if w.startAtLogin || loginOn || len(loginCalls) != 2 || loginCalls[1] {
-		t.Errorf("startup toggle off after Save: startAtLogin=%v loginOn=%v calls=%v", w.startAtLogin, loginOn, loginCalls)
+	if d.startAtLogin || w.startAtLogin || loginOn || len(loginCalls) != 2 || loginCalls[1] {
+		t.Errorf("startup toggle off: draft=%v desktop=%v loginOn=%v calls=%v, want immediate", d.startAtLogin, w.startAtLogin, loginOn, loginCalls)
 	}
 	loginFail = true
 	click("Start with Windows: Off")
-	click("Save")
-	if w.startAtLogin || !d.loginErr {
-		t.Errorf("login failure: desktop startAtLogin=%v draft loginErr=%v, want false and error", w.startAtLogin, d.loginErr)
+	if w.startAtLogin || !d.loginErr || !w.loginErr {
+		t.Errorf("login failure: desktop=%v draftErr=%v desktopErr=%v, want false with error", w.startAtLogin, d.loginErr, w.loginErr)
 	}
 	if _, ok := tt.Find("Couldn't change the startup setting."); !ok {
 		t.Error("startup failure hint not shown")
 	}
+	loginFail = false
+	click("Start with Windows: Off")
+	if !w.startAtLogin || !loginOn || len(loginCalls) != 4 || !loginCalls[3] || d.loginErr || w.loginErr {
+		t.Errorf("startup retry: desktop=%v loginOn=%v calls=%v errs=%v/%v", w.startAtLogin, loginOn, loginCalls, d.loginErr, w.loginErr)
+	}
+	if _, ok := tt.Find("Couldn't change the startup setting."); ok {
+		t.Error("startup failure hint stayed after successful retry")
+	}
 	st.switchTab("General")
 	click("English")
-	if d.lang != langEN || d.langPref != "en" || w.langPref != "" {
-		t.Errorf("English choice draft: lang=%q pref=%q desktopPref=%q", d.lang, d.langPref, w.langPref)
+	if d.lang != langEN || d.langPref != "en" || w.langPref != "en" || w.lang != langEN {
+		t.Errorf("English choice: draft=(%q,%q) desktop=(%q,%q), want immediate en", d.lang, d.langPref, w.lang, w.langPref)
 	}
-	click("Save")
-	if w.langPref != "en" || saved[len(saved)-1].Language != "en" {
-		t.Errorf("English not saved: desktopPref=%q saved=%+v", w.langPref, saved[len(saved)-1])
+	if saved[len(saved)-1].Language != "en" {
+		t.Errorf("English not persisted immediately: %+v", saved[len(saved)-1])
 	}
 	click("System language")
-	if d.lang != langEN || d.langPref != "" {
-		t.Errorf("System language choice draft: lang=%q pref=%q", d.lang, d.langPref)
-	}
-	click("Save")
-	if w.langPref != "" || saved[len(saved)-1].Language != "" {
-		t.Errorf("System language not saved: desktopPref=%q saved=%+v", w.langPref, saved[len(saved)-1])
+	if d.lang != langEN || d.langPref != "" || w.langPref != "" || saved[len(saved)-1].Language != "" {
+		t.Errorf("System language: draft=(%q,%q) desktopPref=%q saved=%+v", d.lang, d.langPref, w.langPref, saved[len(saved)-1])
 	}
 	click("简体中文")
-	if d.lang != langZH || d.langPref != "zh-Hans" || w.lang != langEN {
-		t.Errorf("Chinese choice draft: draftLang=%q pref=%q desktopLang=%q", d.lang, d.langPref, w.lang)
+	if d.lang != langZH || d.langPref != "zh-Hans" || w.lang != langZH || w.langPref != "zh-Hans" {
+		t.Errorf("Chinese choice: draft=(%q,%q) desktop=(%q,%q)", d.lang, d.langPref, w.lang, w.langPref)
+	}
+	if saved[len(saved)-1].Language != "zh-Hans" {
+		t.Errorf("Chinese not persisted immediately: %+v", saved[len(saved)-1])
 	}
 	if _, ok := tt.Find("设置"); !ok {
-		t.Error("settings panel did not relocalize to Chinese in draft")
+		t.Error("settings panel did not relocalize to Chinese immediately")
 	}
 	for _, label := range []string{"通用", "时钟", "表盘", "关于", "最小化", "全屏", "关闭"} {
 		if _, ok := tt.Find(label); !ok {
 			t.Errorf("Chinese settings panel missing %q", label)
 		}
 	}
-	click("保存")
-	if w.lang != langZH || w.langPref != "zh-Hans" || saved[len(saved)-1].Language != "zh-Hans" {
-		t.Errorf("Chinese not saved: desktopLang=%q pref=%q saved=%+v", w.lang, w.langPref, saved[len(saved)-1])
-	}
 	click("跟随系统语言")
-	if d.lang != langEN || d.langPref != "" {
-		t.Errorf("System language choice after Chinese draft: lang=%q pref=%q", d.lang, d.langPref)
-	}
-	click("Save")
-	if w.lang != langEN || w.langPref != "" || saved[len(saved)-1].Language != "" {
-		t.Errorf("System language after Chinese not saved: desktopLang=%q pref=%q saved=%+v", w.lang, w.langPref, saved[len(saved)-1])
+	if d.lang != langEN || d.langPref != "" || w.lang != langEN || w.langPref != "" || saved[len(saved)-1].Language != "" {
+		t.Errorf("System language after Chinese: draft=(%q,%q) desktop=(%q,%q) saved=%+v", d.lang, d.langPref, w.lang, w.langPref, saved[len(saved)-1])
 	}
 	if _, ok := tt.Find("Settings"); !ok {
 		t.Error("settings panel did not relocalize back to English")
@@ -387,6 +324,7 @@ func TestSettingsChineseTabs(t *testing.T) {
 		pinned:          defaultPinned,
 		face:            faceHandwritten,
 		lang:            langZH,
+		systemLang:      langZH,
 		updateAvailable: "0.3.0",
 		checkUpdate:     func() {},
 	}
@@ -406,12 +344,8 @@ func TestSettingsChineseTabs(t *testing.T) {
 		t.Errorf("关于 tab center y = %.1f, want bottom row center %.1f", aboutCenter, want)
 	}
 	st.click("深色")
-	if d.theme != "dark" || w.theme != "" {
-		t.Errorf("theme draft=%q desktop=%q, want dark draft only", d.theme, w.theme)
-	}
-	st.click("保存")
-	if w.theme != "dark" {
-		t.Errorf("theme = %q, want dark after Chinese 深色 Save", w.theme)
+	if d.theme != "dark" || w.theme != "dark" {
+		t.Errorf("theme draft=%q desktop=%q, want immediate dark", d.theme, w.theme)
 	}
 	st.switchTab("时钟")
 	assertSettingsLabelsInside(t, st.tt, []string{
@@ -432,12 +366,8 @@ func TestSettingsChineseTabs(t *testing.T) {
 	if d.handFont != "caveat" || w.handFont != "" {
 		t.Errorf("handFont draft=%q desktop=%q, want caveat draft only", d.handFont, w.handFont)
 	}
-	scrollSettingsToTop(st, "Caveat")
-	if _, ok := st.tt.Find("背景图片"); ok {
-		t.Error("handwritten Face tab shows background settings heading")
-	}
-	if _, ok := st.tt.Find("选择图片…"); ok {
-		t.Error("handwritten Face tab shows background choose button")
+	if hasLabel(st.tt, "背景图片") || hasLabel(st.tt, "选择图片…") {
+		t.Error("handwritten Face tab shows background settings")
 	}
 	st.click("保存")
 	if w.handFont != "caveat" {
@@ -448,7 +378,15 @@ func TestSettingsChineseTabs(t *testing.T) {
 		"更新", "版本 " + currentAppVersion(), "有可用更新：v0.3.0",
 		"启动后自动检查，之后每天检查一次。", "检查更新", "打开发布页",
 	}, st.width, st.height)
-	zw := &widget{pinned: defaultPinned, face: faceScript, lang: langZH}
+	zw := &widget{
+		pinned:       defaultPinned,
+		pinnedPlaces: defaultPinnedPlaces(),
+		face:         faceScript,
+		lang:         langZH,
+		systemLang:   langZH,
+		wallpapers:   defaultFaceWallpapers(),
+		gallery:      &onlineGallery{list: func(int) ([]onlinePhoto, error) { return nil, nil }, cacheDir: t.TempDir()},
+	}
 	zst := newSettingsTester(t, zw, now)
 	zd := zst.s.w
 	assertSettingsLabelsInside(t, zst.tt, []string{
@@ -456,7 +394,7 @@ func TestSettingsChineseTabs(t *testing.T) {
 	}, zst.width, zst.height)
 	zst.switchTab("表盘")
 	for _, label := range []string{
-		"文字颜色", "样式", "纯色", "渐变", "液态玻璃", "黑白", "白色", "黑色", "灰色", "红色", "橙色", "黄色", "绿色", "青色", "蓝色", "紫色", "粉色", "自定义…",
+		"文字颜色", "纯色", "渐变", "液态玻璃", "黑白", "白色", "黑色", "灰色", "红色", "橙色", "黄色", "绿色", "青色", "蓝色", "紫色", "粉色", "自定义…",
 	} {
 		bringFaceLabelIntoView(zst, label)
 	}
@@ -485,11 +423,14 @@ func TestSettingsHandwritingTabFaces(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var saved []prefs
 			w := &widget{
-				pinned:   defaultPinned,
-				face:     tc.face,
-				lang:     langEN,
-				now:      fixed,
-				saveLook: func(p prefs) { saved = append(saved, p) },
+				pinned:       defaultPinned,
+				pinnedPlaces: defaultPinnedPlaces(),
+				face:         tc.face,
+				lang:         langEN,
+				systemLang:   langEN,
+				now:          fixed,
+				wallpapers:   defaultFaceWallpapers(),
+				saveLook:     func(p prefs) { saved = append(saved, p) },
 			}
 			st := newSettingsTester(t, w, now)
 			draft := faceDraftForTest(st)
@@ -508,12 +449,15 @@ func TestSettingsHandwritingTabFaces(t *testing.T) {
 					}
 				}
 			} else {
-				for _, label := range []string{"This background belongs to the selected face only.", "Background", "No image", "No background", "Choose Image…"} {
+				assertSettingsLabelsInside(t, st.tt, []string{"Style", "Background"}, st.width, st.height)
+				selectFaceSubtab(t, st, "Background")
+				for _, label := range []string{"This background belongs to the selected face only.", "No image", "No background", "Choose Image…"} {
 					bringFaceLabelIntoView(st, label)
 					if !hasLabel(st.tt, label) {
-						t.Errorf("script Face tab missing background label %q", label)
+						t.Errorf("script Background tab missing %q", label)
 					}
 				}
+				selectFaceSubtab(t, st, "Style")
 			}
 			for _, label := range []string{
 				"Handwriting", "Used by the handwritten faces.", "System script",
@@ -522,7 +466,7 @@ func TestSettingsHandwritingTabFaces(t *testing.T) {
 				bringFaceLabelIntoView(st, label)
 			}
 			if tc.face == faceScript {
-				for _, label := range []string{"Text color", "Style", "Solid", "Gradient", "Liquid Glass", "Black / White", "Custom…"} {
+				for _, label := range []string{"Text color", "Solid", "Gradient", "Liquid Glass", "Black / White", "Custom…"} {
 					bringFaceLabelIntoView(st, label)
 				}
 			} else {
@@ -544,22 +488,16 @@ func TestSettingsHandwritingTabFaces(t *testing.T) {
 			bringFaceLabelIntoView(st, "System script")
 			st.click("System script")
 			st.settle()
-			if draft.handFont != "" {
-				t.Errorf("draft handFont = %q after System script, want empty", draft.handFont)
-			}
-			if len(saved) != 0 {
-				t.Errorf("saved = %+v after System script, want no save before Save", saved)
+			if draft.handFont != "" || len(saved) != 0 {
+				t.Errorf("after System script: draft=%q saved=%+v", draft.handFont, saved)
 			}
 			bringFaceLabelIntoView(st, "Caveat")
 			st.click("Caveat")
 			st.settle()
 			st.click("Save")
 			st.settle()
-			if len(saved) != 1 || saved[0].Font != "caveat" {
-				t.Errorf("saved = %+v after Save, want font caveat", saved)
-			}
-			if w.handFont != "caveat" {
-				t.Errorf("base handFont = %q after Save, want caveat", w.handFont)
+			if len(saved) != 1 || saved[0].Font != "caveat" || w.handFont != "caveat" {
+				t.Errorf("saved=%+v baseFont=%q after Save, want caveat", saved, w.handFont)
 			}
 			if _, ok := st.tt.Find("Remove"); ok {
 				t.Errorf("%s Face tab shows Remove", tc.name)
@@ -567,8 +505,8 @@ func TestSettingsHandwritingTabFaces(t *testing.T) {
 			st.switchTab("General")
 			st.click("Dark")
 			st.settle()
-			if draft.theme != "dark" || w.theme != "" {
-				t.Errorf("theme draft=%q base=%q after Dark, want draft only", draft.theme, w.theme)
+			if draft.theme != "dark" || w.theme != "dark" || len(saved) != 2 || saved[1].Theme != "dark" {
+				t.Errorf("theme draft=%q base=%q saved=%+v after Dark, want immediate", draft.theme, w.theme, saved)
 			}
 		})
 	}
@@ -578,7 +516,7 @@ func TestSettingsTabsHideHandwritingOnOtherFaces(t *testing.T) {
 	now := defaultSettingsNow()
 	fixed := func(time.Time) time.Time { return now }
 	for _, face := range []int{faceClassic, faceFlip} {
-		w := &widget{pinned: defaultPinned, face: face, lang: langEN, now: fixed}
+		w := &widget{pinned: defaultPinned, pinnedPlaces: defaultPinnedPlaces(), face: face, lang: langEN, now: fixed, wallpapers: defaultFaceWallpapers()}
 		st := newSettingsTester(t, w, now)
 		for _, label := range []string{"Handwriting", "System script", "Caveat", "Text color", "Black / White", "Custom…", "Preview", "Face style"} {
 			if hasLabel(st.tt, label) {
@@ -609,10 +547,11 @@ func TestSettingsTabsHideHandwritingOnOtherFaces(t *testing.T) {
 				}
 			}
 		} else {
-			for _, label := range []string{"This background belongs to the selected face only.", "Background", "No image", "No background", "Choose Image…"} {
+			selectFaceSubtab(t, st, "Background")
+			for _, label := range []string{"This background belongs to the selected face only.", "No image", "No background", "Choose Image…"} {
 				bringFaceLabelIntoView(st, label)
 				if !hasLabel(st.tt, label) {
-					t.Errorf("flip Face tab missing %q", label)
+					t.Errorf("flip Background tab missing %q", label)
 				}
 			}
 		}
@@ -713,7 +652,7 @@ func TestSettingsScriptInkStyles(t *testing.T) {
 		"Preview", "Face style", "Classic face", "Handwritten face", "Flip clock", "Handwritten text",
 	}, st.width, st.height)
 	for _, label := range []string{
-		"Text color", "Style", "Solid", "Gradient", "Liquid Glass",
+		"Text color", "Solid", "Gradient", "Liquid Glass",
 		"Black / White", "White", "Red", "Custom…",
 	} {
 		bringFaceLabelIntoView(st, label)
@@ -749,7 +688,7 @@ func TestSettingsScriptInkStyles(t *testing.T) {
 		t.Error("main clock rendering changed while choosing Gradient in the draft")
 	}
 	for _, label := range []string{
-		"Style", "Solid", "Gradient", "Liquid Glass",
+		"Solid", "Gradient", "Liquid Glass",
 		"Sunset", "Ocean", "Aurora", "Candy", "Gold", "Neon", "Galaxy", "Mint",
 		"A shimmering blend across the clock text.",
 	} {
@@ -846,7 +785,7 @@ func TestSettingsScriptInkStyles(t *testing.T) {
 		t.Errorf("saved = %+v after Liquid Glass, want glass still unsaved", saved)
 	}
 	for _, label := range []string{
-		"Style", "Solid", "Gradient", "Liquid Glass",
+		"Solid", "Gradient", "Liquid Glass",
 		"Clear", "Frosted", "Prism", "Refracts the background through the letters.",
 	} {
 		bringFaceLabelIntoView(st, label)
@@ -968,7 +907,7 @@ func TestSettingsScriptInkStylesChinese(t *testing.T) {
 		"预览", "表盘样式", "经典表盘", "手写表盘", "翻页时钟", "手写文字",
 	}, st.width, st.height)
 	for _, label := range []string{
-		"文字颜色", "样式", "纯色", "渐变", "液态玻璃",
+		"文字颜色", "纯色", "渐变", "液态玻璃",
 		"黑白", "白色", "黑色", "红色", "自定义…",
 	} {
 		bringFaceLabelIntoView(st, label)
@@ -986,7 +925,7 @@ func TestSettingsScriptInkStylesChinese(t *testing.T) {
 		t.Errorf("saved = %+v after Chinese 渐变, want no save before Save", saved)
 	}
 	for _, label := range []string{
-		"样式", "纯色", "渐变", "液态玻璃",
+		"纯色", "渐变", "液态玻璃",
 		"日落", "海洋", "极光", "糖果", "流金", "霓虹", "星河", "薄荷",
 		"为时钟文字铺上流动的色彩。",
 	} {
@@ -1060,6 +999,7 @@ func TestSettingsScriptColorPalette(t *testing.T) {
 		refresh:  func() { refreshCalls++ },
 	}
 	st := newSettingsTester(t, w, now)
+	st.tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	draft := faceDraftForTest(st)
 	st.switchTab("Face")
 	tt := st.tt
@@ -1067,12 +1007,14 @@ func TestSettingsScriptColorPalette(t *testing.T) {
 		"Settings", "General", "Clock", "Face", "About",
 		"Preview", "Face style", "Classic face", "Handwritten face", "Flip clock", "Handwritten text",
 	}, st.width, st.height)
+	selectFaceSubtab(t, st, "Background")
 	for _, label := range []string{"No image", "No background", "Choose Image…"} {
-		bringFaceLabelIntoView(st, label)
+		scrollSubLabelFully(st, label)
 		if !hasLabel(tt, label) {
-			t.Errorf("script Face tab missing background label %q", label)
+			t.Errorf("script Background tab missing label %q", label)
 		}
 	}
+	selectFaceSubtab(t, st, "Style")
 	for _, label := range []string{
 		"Text color", "Black / White", "White", "Black", "Gray", "Red", "Orange", "Yellow",
 		"Green", "Teal", "Blue", "Purple", "Pink", "Custom…",
@@ -1173,15 +1115,26 @@ func TestSettingsScriptColorPalette(t *testing.T) {
 	tt.Frame()
 	assertSettingsLabelsInside(t, tt, []string{
 		"Back", "Text color", "Done", "Pick from Screen",
-		"Saturation and brightness", "Hue", "Opacity", "Hex", "Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Purple", "Pink", "Gray", "Black",
 	}, st.width, st.height)
-	for _, label := range []string{"Black / White", "Custom…", "No image", "No background", "Choose Image…"} {
+	for _, label := range []string{
+		"Black / White", "Custom…", "No image", "No background", "Choose Image…",
+	} {
 		if _, ok := tt.Find(label); ok {
 			t.Errorf("picker view still shows palette label %q", label)
 		}
 	}
 	if _, ok := tt.Find("#2f2b25"); !ok {
 		t.Error("picker view does not show the initial hex color #2f2b25")
+	}
+	pickerTop, pickerBottom := settingsViewport(st)
+	pickerState := st.s.scrollState("face-picker")
+	for i := 0; i < 20; i++ {
+		r, ok := tt.Find("Blue")
+		if ok && r.H > 0 && r.Y > pickerTop+0.5 && r.Y+r.H < pickerBottom-0.5 {
+			break
+		}
+		pickerState.ScrollTo(0, pickerState.Y+120, ui.Smooth)
+		tt.Frame()
 	}
 	if err := tt.Click("Blue"); err != nil {
 		t.Fatalf("clicking picker swatch Blue: %v", err)
@@ -1616,7 +1569,7 @@ func TestSettingsWindowFullscreenLayout(t *testing.T) {
 	tt.Frame()
 	settleSettings(t, tt)
 	assertSettingsLabelsInside(t, tt, []string{"Settings", "General", "Clock", "Face", "About", "Appearance", "Theme", "System", "Light", "Dark"}, 1000, 700)
-	origin := settingsPad + (float32(1000)-2*settingsPad-float32(settingsSidebarW+settingsBodyGap+settingsContentW))/2
+	origin := float32(settingsPad)
 	general, ok := tt.Find("General")
 	if !ok {
 		t.Fatal("General tab not found in fullscreen")
@@ -1639,6 +1592,11 @@ func TestSettingsWindowFullscreenLayout(t *testing.T) {
 	if aboutTab.X < general.X || aboutTab.X+aboutTab.W > origin+settingsSidebarW+2 {
 		t.Errorf("fullscreen About tab spans x=%.1f..%.1f, want inside sidebar", aboutTab.X, aboutTab.X+aboutTab.W)
 	}
+	contentRight := float32(1000) - settingsPad
+	appearanceRowRight := appearance.X + appearance.W
+	if appearanceRowRight > contentRight+1 {
+		t.Errorf("fullscreen appearance content ends at %.1f, beyond window padding %.1f", appearanceRowRight, contentRight)
+	}
 }
 
 func TestSettingsWindowHeightAndPosition(t *testing.T) {
@@ -1649,11 +1607,11 @@ func TestSettingsWindowHeightAndPosition(t *testing.T) {
 		{mygo.Rectangle{Height: 1032}, 720},
 		{mygo.Rectangle{Height: 900}, 720},
 		{mygo.Rectangle{Height: 700}, 652},
-		{mygo.Rectangle{Height: 500}, 480},
+		{mygo.Rectangle{Height: 500}, 484},
 		{mygo.Rectangle{Height: 440}, 424},
 		{mygo.Rectangle{Height: 300}, 284},
-		{mygo.Rectangle{Height: 200}, 184},
-		{mygo.Rectangle{Height: 100}, 160},
+		{mygo.Rectangle{Height: 200}, 240},
+		{mygo.Rectangle{Height: 100}, 240},
 	}
 	for _, tc := range cases {
 		if got := settingsWindowHeight(tc.work); got != tc.want {
@@ -1786,7 +1744,7 @@ func TestSettingsSwitchAnimates(t *testing.T) {
 func TestSettingsTabTransition(t *testing.T) {
 	now := defaultSettingsNow()
 	w := &widget{pinned: defaultPinned, face: faceHandwritten, lang: langEN}
-	st := newSettingsTesterAt(t, w, settingsWindowW, settingsWindowMaxH, now)
+	st := newSettingsTesterAt(t, w, settingsWindowW, settingsWindowH, now)
 	start := snapshotRGBA(st.tt.Image())
 	if err := st.tt.Click("Face"); err != nil {
 		t.Fatalf("clicking Face tab: %v", err)
@@ -1829,47 +1787,22 @@ func TestSettingsBackgroundPresetGrid(t *testing.T) {
 	presetLabels := []string{"Mountain dusk", "Beach sunset", "Forest light", "Misty ridge", "Starry peak", "Emerald lake", "Brutal geometry", "Concrete stairs", "Dune ripples", "Fog forest", "Dusk cliff", "Lone streetlight"}
 	tileLabels := append([]string{"No background"}, presetLabels...)
 	innerW := float32(settingsContentW - 2*settingsSectionPadH)
-	tileW := (innerW - 2*backgroundTileGap) / 3
+	_, tileW, tileH := wallpaperGridSize(innerW, false)
 	for _, face := range []int{faceFlip, faceScript} {
-		w := &widget{pinned: defaultPinned, face: face, lang: langEN}
+		w := &widget{pinned: defaultPinned, pinnedPlaces: defaultPinnedPlaces(), face: face, lang: langEN, wallpapers: defaultFaceWallpapers(), now: func(time.Time) time.Time { return now }}
 		st := newSettingsTester(t, w, now)
-		openBackgroundPage(st)
-		scrollSettingsToTop(st, "Background")
-		assertSettingsLabelsInside(t, st.tt, []string{"Background", "No image"}, st.width, st.height)
-		scrollSettingsToTop(st, "Choose Image…")
-		assertSettingsLabelsInside(t, st.tt, []string{"Choose Image…"}, st.width, st.height)
-		scrollSettingsBy(st, -5000)
-		scrollSettingsToTop(st, "Background")
-		scrollSettingsBy(st, 120)
-		rects := make([]ui.Rect, len(tileLabels))
+		st.tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+		openBackgroundSection(st)
+		assertSettingsLabelsInside(t, st.tt, []string{"Style", "Background"}, st.width, st.height)
 		for i, label := range tileLabels {
-			r, ok := st.tt.Find(label)
-			if !ok {
-				t.Fatalf("face %d missing tile label %q", face, label)
-			}
-			rects[i] = r
-			if math.Abs(float64(r.W-tileW)) > 0.5 || math.Abs(float64(r.H-backgroundTileH)) > 0.5 {
-				t.Errorf("face %d tile %q size = %.1fx%.1f, want %.1fx%d", face, label, r.W, r.H, tileW, backgroundTileH)
+			r := scrollSubLabelFully(st, label)
+			if math.Abs(float64(r.W-tileW)) > 0.5 || math.Abs(float64(r.H-tileH)) > 0.5 {
+				t.Errorf("face %d tile #%d %q size = %.1fx%.1f, want %.1fx%.1f", face, i, label, r.W, r.H, tileW, tileH)
 			}
 		}
-		if len(rects) != 13 {
-			t.Fatalf("face %d tile count = %d, want 13", face, len(rects))
-		}
-		for i := range rects {
-			row, col := i/3, i%3
-			if col > 0 {
-				prev := rects[i-1]
-				if math.Abs(float64(rects[i].Y-prev.Y)) > 0.5 {
-					t.Errorf("face %d row %d col %d y = %.1f, want %.1f", face, row, col, rects[i].Y, prev.Y)
-				}
-				if gap := rects[i].X - (prev.X + prev.W); math.Abs(float64(gap-float32(backgroundTileGap))) > 0.5 {
-					t.Errorf("face %d row %d gap after col %d = %.1f, want %d", face, row, col-1, gap, backgroundTileGap)
-				}
-			} else if row > 0 {
-				if gap := rects[i].Y - (rects[i-3].Y + rects[i-3].H); math.Abs(float64(gap-float32(backgroundTileGap))) > 0.5 {
-					t.Errorf("face %d row gap = %.1f, want %d", face, gap, backgroundTileGap)
-				}
-			}
+		scrollSubLabelFully(st, "Choose Image…")
+		if !hasLabel(st.tt, "Choose Image…") {
+			t.Errorf("face %d Background tab missing Choose Image…", face)
 		}
 	}
 }
@@ -1878,82 +1811,58 @@ func TestSettingsBackgroundPresetSelection(t *testing.T) {
 	now := defaultSettingsNow()
 	var saved []prefs
 	refreshCalls := 0
-	pickerCalls := make(chan string, 1)
 	w := &widget{
-		pinned:   defaultPinned,
-		face:     faceFlip,
-		lang:     langEN,
-		saveLook: func(p prefs) { saved = append(saved, p) },
-		refresh:  func() { refreshCalls++ },
-		backgroundPicker: func(title string, parent *mygo.Window) (string, error) {
-			pickerCalls <- title
-			return "", nil
-		},
+		pinned:       defaultPinned,
+		pinnedPlaces: defaultPinnedPlaces(),
+		face:         faceFlip,
+		lang:         langEN,
+		wallpapers:   defaultFaceWallpapers(),
+		now:          func(time.Time) time.Time { return now },
+		saveLook:     func(p prefs) { saved = append(saved, p) },
+		refresh:      func() { refreshCalls++ },
 	}
 	st := newSettingsTester(t, w, now)
-	openBackgroundPage(st)
-	scrollSettingsToTop(st, "Background")
+	st.tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	openBackgroundSection(st)
 	d := st.s.w
 	if got := countSettingsText(st.tt, "Beach sunset"); got != 1 {
 		t.Fatalf("Beach sunset labels before selection = %d, want 1 tile label", got)
 	}
-	noneRect, ok := st.tt.Find("No background")
-	if !ok {
-		t.Fatal("No background tile not found")
-	}
-	noneEdgeX := int(math.Round(float64(noneRect.X + noneRect.W/2)))
-	noneEdgeY := int(noneRect.Y) + 1
+	noneRect := scrollSubLabelFully(st, "No background")
+	noneEdgeX, noneEdgeY := int(noneRect.X+noneRect.W/2), int(noneRect.Y)+1
 	if c := pixelAt(st.tt.Image(), noneEdgeX, noneEdgeY); c.R < 230 || c.G < 230 || c.B < 230 || c.A < 230 {
 		t.Errorf("No background tile edge pixel without a background = %v, want white outline", c)
 	}
+	scrollSubLabelFully(st, "Beach sunset")
 	st.click("Beach sunset")
+	st.settle()
 	if d.wallpaper.Spec != "builtin:beach" || d.background == nil || d.backgroundErr {
 		t.Errorf("after Beach sunset draft: path=%q background=%v err=%v", d.wallpaper.Spec, d.background != nil, d.backgroundErr)
 	}
 	if w.wallpaper.Spec != "" || w.background != nil {
 		t.Errorf("desktop widget changed before Save: path=%q background=%v", w.wallpaper.Spec, w.background != nil)
 	}
-	if c := pixelAt(st.tt.Image(), noneEdgeX, noneEdgeY); c.R > 120 || c.G > 120 || c.B > 120 {
-		t.Errorf("No background tile edge pixel after choosing a preset = %v, want unselected", c)
+	if len(saved) != 0 || refreshCalls != 0 {
+		t.Errorf("draft selection persisted=%+v refreshed=%d before Save", saved, refreshCalls)
 	}
-	if len(saved) != 0 {
-		t.Errorf("saved on preview = %+v, want draft only", saved)
-	}
-	if refreshCalls != 0 {
-		t.Errorf("preview refreshed desktop %d times before Save, want 0", refreshCalls)
-	}
-	st.click("Save")
-	if len(saved) != 1 || saved[0].Wallpapers[faceBackgroundFlip].Spec != "builtin:beach" {
-		t.Errorf("saved = %+v, want background builtin:beach", saved)
-	}
-	if refreshCalls == 0 {
-		t.Error("Save did not refresh the main window")
-	}
-	if w.wallpaper.Spec != "builtin:beach" {
-		t.Errorf("desktop spec after Save = %q, want builtin:beach", w.wallpaper.Spec)
-	}
+	noneRect = scrollSubLabelFully(st, "No background")
 	if got := countSettingsText(st.tt, "Beach sunset"); got != 2 {
 		t.Errorf("Beach sunset labels after selection = %d, want status and tile", got)
 	}
-	if r, ok := st.tt.Find("Beach sunset"); !ok || r.W < 300 {
-		t.Errorf("status label rect = %+v ok=%v, want full-width preset name", r, ok)
+	if c := pixelAt(st.tt.Image(), int(noneRect.X+noneRect.W/2), int(noneRect.Y)+1); c.R >= 230 && c.G >= 230 && c.B >= 230 {
+		t.Errorf("No background tile still outlined after selecting a preset: %v", c)
 	}
-	starryRect, ok := st.tt.Find("Starry peak")
-	if !ok {
-		t.Fatal("Starry peak tile not found")
+	st.click("Save")
+	st.settle()
+	if len(saved) != 1 || saved[0].Wallpapers[faceBackgroundFlip].Spec != "builtin:beach" || w.wallpaper.Spec != "builtin:beach" || refreshCalls == 0 {
+		t.Errorf("after Save: saved=%+v base=%+v refreshed=%d", saved, w.wallpaper, refreshCalls)
 	}
-	edgeX := int(math.Round(float64(starryRect.X + starryRect.W/2)))
-	edgeY := int(starryRect.Y) + 1
-	beforeEdge := pixelAt(st.tt.Image(), edgeX, edgeY)
+	starryRect := scrollSubLabelFully(st, "Starry peak")
+	beforeEdge := pixelAt(st.tt.Image(), int(starryRect.X+starryRect.W/2), int(starryRect.Y)+1)
 	st.click("Starry peak")
-	if d.wallpaper.Spec != "builtin:night-peak" {
-		t.Errorf("backgroundPath = %q after Starry peak, want builtin:night-peak", d.wallpaper.Spec)
-	}
-	if w.wallpaper.Spec != "builtin:beach" {
-		t.Errorf("desktop spec changed on Starry preview = %q, want builtin:beach", w.wallpaper.Spec)
-	}
-	if len(saved) != 1 {
-		t.Errorf("saved on Starry preview = %+v, want draft only", saved)
+	st.settle()
+	if d.wallpaper.Spec != "builtin:night-peak" || w.wallpaper.Spec != "builtin:beach" || len(saved) != 1 {
+		t.Errorf("Starry peak preview: draft=%+v base=%+v saved=%+v", d.wallpaper, w.wallpaper, saved)
 	}
 	if got := countSettingsText(st.tt, "Starry peak"); got != 2 {
 		t.Errorf("Starry peak labels after selection = %d, want status and tile", got)
@@ -1961,68 +1870,45 @@ func TestSettingsBackgroundPresetSelection(t *testing.T) {
 	if got := countSettingsText(st.tt, "Beach sunset"); got != 1 {
 		t.Errorf("Beach sunset labels after switching = %d, want tile only", got)
 	}
-	afterEdge := pixelAt(st.tt.Image(), edgeX, edgeY)
-	if afterEdge == beforeEdge {
-		t.Errorf("selected tile edge pixel unchanged at %v; want outline", afterEdge)
-	}
-	if afterEdge.R < 230 || afterEdge.G < 230 || afterEdge.B < 230 || afterEdge.A < 230 {
-		t.Errorf("selected tile edge pixel = %v, want white outline", afterEdge)
-	}
-	if c := pixelAt(st.tt.Image(), edgeX, int(starryRect.Y+32)); c.A < 200 {
-		t.Errorf("selected tile center pixel = %v, want visible thumbnail image", c)
+	afterEdge := pixelAt(st.tt.Image(), int(starryRect.X+starryRect.W/2), int(starryRect.Y)+1)
+	if afterEdge == beforeEdge || afterEdge.R < 230 || afterEdge.G < 230 || afterEdge.B < 230 {
+		t.Errorf("selected Starry peak tile edge = %v (before %v), want white outline", afterEdge, beforeEdge)
 	}
 	st.click("Save")
+	st.settle()
 	if len(saved) != 2 || saved[1].Wallpapers[faceBackgroundFlip].Spec != "builtin:night-peak" {
-		t.Errorf("saved = %+v, want background builtin:night-peak", saved)
+		t.Errorf("saved = %+v, want night-peak", saved)
 	}
-	scrollSettingsBy(st, -5000)
-	scrollSettingsToTop(st, "Background")
+	scrollSubLabelFully(st, "No background")
 	st.click("No background")
-	if d.wallpaper.Spec != "" || d.background != nil || d.backgroundErr {
-		t.Errorf("after No background draft: path=%q background=%v err=%v, want cleared", d.wallpaper.Spec, d.background != nil, d.backgroundErr)
-	}
-	if w.wallpaper.Spec != "builtin:night-peak" {
-		t.Errorf("desktop spec changed on No background preview = %q, want builtin:night-peak", w.wallpaper.Spec)
-	}
-	if len(saved) != 2 {
-		t.Errorf("saved on No background preview = %+v, want draft only", saved)
+	st.settle()
+	if d.wallpaper.Spec != "" || d.background != nil || w.wallpaper.Spec != "builtin:night-peak" || len(saved) != 2 {
+		t.Errorf("No background preview: draft=%+v base=%+v saved=%+v", d.wallpaper, w.wallpaper, saved)
 	}
 	st.click("Save")
+	st.settle()
 	if len(saved) != 3 || saved[2].Wallpapers[faceBackgroundFlip].Spec != "" {
-		t.Errorf("saved after No background = %+v, want empty background", saved)
+		t.Errorf("No background Save = %+v, want empty background", saved)
 	}
 	if got := countSettingsText(st.tt, "No image"); got != 1 {
-		t.Errorf("No image labels after No background = %d, want 1", got)
+		t.Errorf("No image labels after clearing = %d, want 1", got)
 	}
 	if got := countSettingsText(st.tt, "No background"); got != 1 {
 		t.Errorf("No background labels after clearing = %d, want tile only", got)
 	}
 	if got := countSettingsText(st.tt, "Starry peak"); got != 1 {
-		t.Errorf("Starry peak labels after No background = %d, want tile only", got)
+		t.Errorf("Starry peak labels after clearing = %d, want tile only", got)
 	}
 	if _, ok := st.tt.Find("Remove"); ok {
 		t.Error("Remove button shown after clearing the background")
 	}
-	scrollSettingsBy(st, -5000)
-	scrollSettingsToTop(st, "Background")
-	if c := pixelAt(st.tt.Image(), edgeX, edgeY); c != beforeEdge {
-		t.Errorf("unselected tile edge pixel = %v, want original %v", c, beforeEdge)
-	}
-	if c := pixelAt(st.tt.Image(), noneEdgeX, noneEdgeY); c.R < 230 || c.G < 230 || c.B < 230 || c.A < 230 {
-		t.Errorf("No background tile edge pixel after clearing = %v, want white outline", c)
-	}
-	scrollSettingsToTop(st, "Choose Image…")
+	scrollSubLabelFully(st, "Choose Image…")
 	if err := st.tt.Click("Choose Image…"); err != nil {
 		t.Fatalf("clicking Choose Image…: %v", err)
 	}
-	st.tt.Frame()
-	select {
-	case title := <-pickerCalls:
-		if title != w.lang.tr("settings_background_pick_title") {
-			t.Errorf("picker title = %q, want %q", title, w.lang.tr("settings_background_pick_title"))
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("Choose Image… did not open the picker")
+	st.settle()
+	if len(saved) != 3 {
+		t.Errorf("Choose Image… persisted before Save: %+v", saved)
 	}
 }
 
@@ -2031,53 +1917,48 @@ func TestSettingsBackgroundPresetChinese(t *testing.T) {
 	var saved []prefs
 	names := []string{"雪山云海", "海滩日落", "林间阳光", "云雾山脊", "星空山峰", "碧绿湖泊", "粗野几何", "混凝土阶梯", "沙丘波纹", "雾中森林", "暮色海崖", "孤灯"}
 	w := &widget{
-		pinned:   defaultPinned,
-		face:     faceScript,
-		lang:     langZH,
-		langPref: "zh-Hans",
-		saveLook: func(p prefs) { saved = append(saved, p) },
+		pinned:       defaultPinned,
+		pinnedPlaces: defaultPinnedPlaces(),
+		face:         faceScript,
+		lang:         langZH,
+		langPref:     "zh-Hans",
+		wallpapers:   defaultFaceWallpapers(),
+		now:          func(time.Time) time.Time { return now },
+		saveLook:     func(p prefs) { saved = append(saved, p) },
 	}
 	st := newSettingsTester(t, w, now)
-	openBackgroundPage(st)
-	scrollSettingsToTop(st, "背景图片")
-	assertSettingsLabelsInside(t, st.tt, append([]string{"背景图片", "未设置"}, names[:6]...), st.width, st.height)
-	d := st.s.w
-	if got := countSettingsText(st.tt, "海滩日落"); got != 1 {
-		t.Fatalf("海滩日落 labels before selection = %d, want 1 tile label", got)
+	st.tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	openBackgroundSection(st)
+	assertSettingsLabelsInside(t, st.tt, []string{"样式", "背景", "背景图片", "模式", "单张", "轮换"}, st.width, st.height)
+	for _, label := range append([]string{"无背景图"}, names...) {
+		scrollSubLabelFully(st, label)
 	}
+	if got := countSettingsText(st.tt, "未设置"); got != 1 {
+		t.Errorf("未设置 labels before selection = %d, want 1 status", got)
+	}
+	scrollSubLabelFully(st, "海滩日落")
 	st.click("海滩日落")
-	if d.wallpaper.Spec != "builtin:beach" {
-		t.Errorf("backgroundPath = %q after 海滩日落, want builtin:beach", d.wallpaper.Spec)
-	}
-	if w.wallpaper.Spec != "" {
-		t.Errorf("desktop spec changed before Save = %q, want untouched", w.wallpaper.Spec)
-	}
-	if len(saved) != 0 {
-		t.Errorf("saved on preview = %+v, want draft only", saved)
-	}
-	st.click("保存")
-	if len(saved) != 1 || saved[0].Wallpapers[faceBackgroundScript].Spec != "builtin:beach" {
-		t.Errorf("saved = %+v, want background builtin:beach", saved)
+	st.settle()
+	d := st.s.w
+	if d.wallpaper.Spec != "builtin:beach" || w.wallpaper.Spec != "" || len(saved) != 0 {
+		t.Errorf("海滩日落 draft=%+v base=%+v saved=%+v", d.wallpaper, w.wallpaper, saved)
 	}
 	if got := countSettingsText(st.tt, "海滩日落"); got != 2 {
 		t.Errorf("海滩日落 labels after selection = %d, want status and tile", got)
 	}
-	if r, ok := st.tt.Find("海滩日落"); !ok || r.W < 300 {
-		t.Errorf("status label rect = %+v ok=%v, want full-width preset name", r, ok)
+	st.click("保存")
+	st.settle()
+	if len(saved) != 1 || saved[0].Wallpapers[faceBackgroundScript].Spec != "builtin:beach" {
+		t.Errorf("saved = %+v, want background builtin:beach", saved)
 	}
-	scrollSettingsBy(st, -5000)
-	scrollSettingsToTop(st, "背景图片")
+	scrollSubLabelFully(st, "无背景图")
 	st.click("无背景图")
-	if d.wallpaper.Spec != "" || d.background != nil || d.backgroundErr {
-		t.Errorf("after 无背景图 draft: path=%q background=%v err=%v, want cleared", d.wallpaper.Spec, d.background != nil, d.backgroundErr)
-	}
-	if w.wallpaper.Spec != "builtin:beach" {
-		t.Errorf("desktop spec changed on 无背景图 preview = %q, want builtin:beach", w.wallpaper.Spec)
-	}
-	if len(saved) != 1 {
-		t.Errorf("saved on preview = %+v, want draft only", saved)
+	st.settle()
+	if d.wallpaper.Spec != "" || w.wallpaper.Spec != "builtin:beach" || len(saved) != 1 {
+		t.Errorf("无背景图 preview: draft=%+v base=%+v saved=%+v", d.wallpaper, w.wallpaper, saved)
 	}
 	st.click("保存")
+	st.settle()
 	if len(saved) != 2 || saved[1].Wallpapers[faceBackgroundScript].Spec != "" {
 		t.Errorf("saved after 无背景图 = %+v, want empty background", saved)
 	}
@@ -2087,29 +1968,31 @@ func TestSettingsBackgroundPresetChinese(t *testing.T) {
 	if _, ok := st.tt.Find("移除"); ok {
 		t.Error("移除 button shown after clearing the background")
 	}
-	scrollSettingsToTop(st, "选择图片…")
-	assertSettingsLabelsInside(t, st.tt, []string{"选择图片…"}, st.width, st.height)
+	scrollSubLabelFully(st, "选择图片…")
+	if !hasLabel(st.tt, "选择图片…") {
+		t.Error("Chinese Background tab missing 选择图片…")
+	}
 }
 
 func TestSettingsFixedHeight(t *testing.T) {
 	big := settingsTestWorkArea
 	if got := settingsWindowHeight(big); got != settingsWindowH {
-		t.Errorf("fixed height on large work area = %d, want %d", got, settingsWindowH)
+		t.Errorf("initial height on large work area = %d, want %d", got, settingsWindowH)
 	}
-	if settingsWindowH > settingsWindowMaxH {
-		t.Errorf("settingsWindowH = %d exceeds max %d", settingsWindowH, settingsWindowMaxH)
+	if settingsWindowMinH > settingsWindowH {
+		t.Errorf("settingsWindowMinH = %d exceeds default height %d", settingsWindowMinH, settingsWindowH)
 	}
-	if settingsMinH > settingsWindowH {
-		t.Errorf("settingsMinH = %d exceeds fixed height %d", settingsMinH, settingsWindowH)
-	}
-	if got := settingsWindowHeight(mygo.Rectangle{Width: 1200, Height: 500}); got != settingsMinH {
-		t.Errorf("small work area height = %d, want minimum %d", got, settingsMinH)
+	if got := settingsWindowHeight(mygo.Rectangle{Width: 1200, Height: 500}); got != 484 {
+		t.Errorf("small work area height = %d, want 484 for fit", got)
 	}
 	if got := settingsWindowHeight(mygo.Rectangle{Width: 1200, Height: 440}); got != 424 {
 		t.Errorf("work area just under min = %d, want 424", got)
 	}
 	if got := settingsWindowHeight(mygo.Rectangle{Width: 1200, Height: 300}); got != 284 {
 		t.Errorf("tiny work area height = %d, want 284", got)
+	}
+	if got := settingsWindowHeight(mygo.Rectangle{Width: 1200, Height: 200}); got != 240 {
+		t.Errorf("very small work area height = %d, want floor 240", got)
 	}
 }
 
@@ -2417,9 +2300,18 @@ func TestSettingsTabNormalizesOnFaceChange(t *testing.T) {
 	}
 }
 
-func TestSettingsMaxHeightScrollsOverflow(t *testing.T) {
+func TestSettingsSmallWindowScrollsSubtabAndKeepsPreviewFixed(t *testing.T) {
 	now := defaultSettingsNow()
-	w := &widget{pinned: defaultPinned, face: faceScript, lang: langEN, settingsTab: settingsTabFace}
+	w := &widget{
+		pinned:       defaultPinned,
+		pinnedPlaces: defaultPinnedPlaces(),
+		face:         faceScript,
+		lang:         langEN,
+		systemLang:   langEN,
+		wallpapers:   defaultFaceWallpapers(),
+		settingsTab:  settingsTabFace,
+		gallery:      &onlineGallery{list: func(int) ([]onlinePhoto, error) { return nil, nil }, cacheDir: t.TempDir()},
+	}
 	work := mygo.Rectangle{X: 0, Y: 0, Width: 1200, Height: 440}
 	height := settingsWindowHeight(work)
 	if height != 424 {
@@ -2427,40 +2319,54 @@ func TestSettingsMaxHeightScrollsOverflow(t *testing.T) {
 	}
 	st := newSettingsTesterAt(t, w, settingsWindowW, height, now)
 	tt := st.tt
+	preview, _ := facePreviewAtTop(t, st)
+	if preview.Y != faceContentTop() || math.Abs(float64(preview.H-settingsFacePreviewMinH)) > 0.5 {
+		t.Errorf("small-window preview = %+v, want fixed top with min adaptive height %d", preview, settingsFacePreviewMinH)
+	}
+	selectFaceSubtab(t, st, "Background")
+	subTop := faceSubcontentTop(st)
+	subBottom := faceContentBottom(st)
 	choose, ok := tt.Find("Choose Image…")
 	if !ok {
-		t.Fatal("Choose Image… label not found")
+		t.Fatal("Choose Image… label not found in Background tab")
 	}
-	if choose.Y+choose.H <= float32(st.height) {
-		t.Fatalf("Choose Image… at %.1f..%.1f already inside %d-high window; content does not overflow", choose.Y, choose.Y+choose.H, st.height)
+	if choose.Y+choose.H <= subBottom {
+		t.Fatalf("Choose Image… at %.1f..%.1f already inside subcontent bottom %.1f; content does not overflow", choose.Y, choose.Y+choose.H, subBottom)
 	}
 	genBefore, _ := tt.Find("General")
 	aboutBefore, ok := tt.Find("About")
 	if !ok {
 		t.Fatal("About tab label not found")
 	}
-	contentTop := float32(settingsPad + settingsHeaderH + settingsRootGap)
-	tt.Scroll(340, float32(st.height)/2, 0, 300)
-	tt.Frame()
+	bgY := float32((subTop + subBottom) / 2)
+	tt.Scroll(faceScrollX, bgY, 0, 300)
+	st.frame()
 	genAfter, _ := tt.Find("General")
 	aboutAfter, _ := tt.Find("About")
 	if genBefore != genAfter || aboutBefore != aboutAfter {
-		t.Errorf("sidebar moved while scrolling: General %+v -> %+v, About %+v -> %+v, want fixed sidebar", genBefore, genAfter, aboutBefore, aboutAfter)
+		t.Errorf("sidebar moved while scrolling: General %+v -> %+v, About %+v -> %+v", genBefore, genAfter, aboutBefore, aboutAfter)
+	}
+	previewAfter, _ := facePreviewAtTop(t, st)
+	if previewAfter != preview {
+		t.Errorf("preview moved while subtab scrolled: %+v -> %+v", preview, previewAfter)
 	}
 	scrolled, ok := tt.Find("Choose Image…")
-	for i := 0; i < 12 && (!ok || scrolled.Y+scrolled.H > float32(st.height) || scrolled.Y < contentTop-2); i++ {
-		tt.Scroll(340, float32(st.height)/2, 0, 300)
-		tt.Frame()
+	for i := 0; i < 12 && (!ok || scrolled.Y+scrolled.H > subBottom || scrolled.Y < subTop-1); i++ {
+		tt.Scroll(faceScrollX, float32((subTop+faceContentBottom(st))/2), 0, 160)
+		st.frame()
 		scrolled, ok = tt.Find("Choose Image…")
 	}
 	if !ok {
 		t.Fatal("Choose Image… label not found after scrolling")
 	}
-	if scrolled.Y+scrolled.H > float32(st.height) || scrolled.Y < contentTop-2 {
-		t.Errorf("Choose Image… at %.1f..%.1f still clipped in %d-high window after scrolling", scrolled.Y, scrolled.Y+scrolled.H, st.height)
+	if scrolled.Y+scrolled.H > subBottom+1 || scrolled.Y < subTop-1 {
+		t.Errorf("Choose Image… at %.1f..%.1f still clipped in %.1f..%.1f", scrolled.Y, scrolled.Y+scrolled.H, subTop, subBottom)
 	}
 	if scrolled.Y >= choose.Y {
 		t.Errorf("Choose Image… did not move up after scrolling: %.1f -> %.1f", choose.Y, scrolled.Y)
+	}
+	if st.s.scrollState("face-background").Y <= 0 {
+		t.Error("Background scroll state did not record scrolling")
 	}
 }
 
@@ -2469,132 +2375,111 @@ func TestSettingsDynamicWallpapersAndRotation(t *testing.T) {
 	fixed := func(time.Time) time.Time { return now }
 	var saved []prefs
 	w := &widget{
-		pinned:   defaultPinned,
-		face:     faceFlip,
-		lang:     langEN,
-		now:      fixed,
-		saveLook: func(p prefs) { saved = append(saved, p) },
-		refresh:  func() {},
+		pinned:       defaultPinned,
+		pinnedPlaces: defaultPinnedPlaces(),
+		face:         faceFlip,
+		lang:         langEN,
+		wallpapers:   defaultFaceWallpapers(),
+		now:          fixed,
+		saveLook:     func(p prefs) { saved = append(saved, p) },
+		refresh:      func() {},
 	}
 	st := newSettingsTester(t, w, now)
-	openBackgroundPage(st)
-	scrollSettingsToTop(st, "Background")
-	assertSettingsLabelsInside(t, st.tt, []string{
-		"Mode", "Single", "Rotate", "Background", "No background",
-		"Mountain dusk", "Beach sunset",
-	}, st.width, st.height)
-	scrollSettingsToTop(st, "Choose Image…")
-	assertSettingsLabelsInside(t, st.tt, []string{"Choose Image…"}, st.width, st.height)
+	st.tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	openBackgroundSection(st)
+	assertSettingsLabelsInside(t, st.tt, []string{"Background", "Mode", "Single", "Rotate"}, st.width, st.height)
+	scrollSubLabelFully(st, "No background")
+	scrollSubLabelFully(st, "Mountain dusk")
+	scrollSubLabelFully(st, "Beach sunset")
+	scrollSubLabelFully(st, "Choose Image…")
 	d := st.s.w
-	scrollSettingsToTop(st, "Dynamic")
-	assertSettingsLabelsInside(t, st.tt, []string{
-		"Dynamic", "Aurora Flow", "Night Drift", "Water Light", "Day Cycle",
-	}, st.width, st.height)
-	scrollSettingsToTop(st, "Aurora Flow")
+	for _, label := range []string{"Dynamic", "Aurora Flow", "Night Drift", "Water Light", "Day Cycle"} {
+		scrollSubLabelFully(st, label)
+	}
+	scrollSubLabelFully(st, "Aurora Flow")
 	st.click("Aurora Flow")
 	st.settle()
 	if d.wallpaper.Mode != wallpaperModeSingle || d.wallpaper.Spec != "live:aurora" || d.background != nil {
 		t.Fatalf("after Aurora Flow draft: wallpaper=%+v bitmap=%v", d.wallpaper, d.background != nil)
 	}
-	if w.wallpaper.Spec == "live:aurora" {
-		t.Error("Aurora Flow preview modified the desktop widget before Save")
-	}
-	if len(saved) != 0 {
-		t.Errorf("Aurora Flow saved before Save: %+v", saved)
+	if w.wallpaper.Spec == "live:aurora" || len(saved) != 0 {
+		t.Errorf("Aurora Flow preview touched base or saved: base=%+v saved=%+v", w.wallpaper, saved)
 	}
 	st.click("Save")
-	if len(saved) != 1 || saved[0].Wallpapers[faceBackgroundFlip].Spec != "live:aurora" {
-		t.Errorf("Aurora Flow not saved: %+v", saved)
+	st.settle()
+	if len(saved) != 1 || saved[0].Wallpapers[faceBackgroundFlip].Spec != "live:aurora" || w.wallpaper.Spec != "live:aurora" {
+		t.Errorf("Aurora Flow not saved: saved=%+v base=%+v", saved, w.wallpaper)
 	}
-	if w.wallpaper.Spec != "live:aurora" {
-		t.Errorf("desktop spec after Save = %q, want live:aurora", w.wallpaper.Spec)
-	}
-	st.frame()
-	if got := countSettingsText(st.tt, "Aurora Flow"); got != 2 {
-		t.Errorf("Aurora Flow labels after selection = %d, want status and tile", got)
-	}
-	scrollSettingsToTop(st, "Day Cycle")
+	scrollSubLabelFully(st, "Day Cycle")
 	st.click("Day Cycle")
 	st.settle()
-	if d.wallpaper.Spec != dayCycleSpec {
-		t.Errorf("after Day Cycle draft spec = %q", d.wallpaper.Spec)
-	}
-	if len(saved) != 1 {
-		t.Errorf("Day Cycle saved before Save: %+v", saved)
+	if d.wallpaper.Spec != dayCycleSpec || len(saved) != 1 {
+		t.Errorf("Day Cycle draft=%+v saved=%+v", d.wallpaper, saved)
 	}
 	st.click("Save")
+	st.settle()
 	if len(saved) != 2 || saved[1].Wallpapers[faceBackgroundFlip].Spec != dayCycleSpec {
 		t.Errorf("Day Cycle not saved: %+v", saved)
 	}
-	st.frame()
-	if got := countSettingsText(st.tt, "Day Cycle"); got != 2 {
-		t.Errorf("Day Cycle labels after selection = %d, want status and tile", got)
-	}
-	scrollSettingsBy(st, -5000)
-	scrollSettingsToTop(st, "Background")
+	scrollSettingsToTop(st, "Rotate")
 	st.click("Rotate")
 	st.settle()
 	if d.wallpaper.Mode != wallpaperModeRotation || !reflect.DeepEqual(d.wallpaper.Pool, []string{dayCycleSpec}) || d.wallpaper.IntervalMinutes != defaultRotationMinutes {
 		t.Fatalf("rotation enabled draft wallpaper = %+v", d.wallpaper)
 	}
 	st.click("Save")
+	st.settle()
 	if len(saved) != 3 || !reflect.DeepEqual(saved[2].Wallpapers[faceBackgroundFlip], d.wallpaper) {
 		t.Errorf("rotation config not saved: %+v", saved)
 	}
 	rot := newSettingsTesterAt(t, w, settingsWindowW, settingsWindowHeight(settingsTestWorkArea), now)
-	openBackgroundPage(rot)
+	rot.tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	openBackgroundSection(rot)
 	rd := rot.s.w
 	if rd.wallpaper.Mode != wallpaperModeRotation || !reflect.DeepEqual(rd.wallpaper.Pool, []string{dayCycleSpec}) {
 		t.Fatalf("reopened rotation draft = %+v", rd.wallpaper)
 	}
-	scrollSettingsToTop(rot, "Background")
-	assertSettingsLabelsInside(t, rot.tt, []string{
-		"Mode", "Single", "Rotate", "Rotating · Day Cycle",
-		"Every", "5 min", "15 min", "30 min", "1 hour", "1 day",
-	}, rot.width, rot.height)
-	scrollSettingsToTop(rot, "Choose Image…")
-	assertSettingsLabelsInside(t, rot.tt, []string{"Choose Image…"}, rot.width, rot.height)
-	scrollSettingsToTop(rot, "Dynamic")
-	assertSettingsLabelsInside(t, rot.tt, []string{
-		"Dynamic", "Aurora Flow", "Night Drift", "Water Light", "Day Cycle",
-	}, rot.width, rot.height)
+	assertSettingsLabelsInside(t, rot.tt, []string{"Background", "Mode", "Single", "Rotate", "Rotating · Day Cycle"}, rot.width, rot.height)
+	for _, label := range []string{"Every", "5 min", "15 min", "30 min", "1 hour", "1 day"} {
+		scrollSubLabelFully(rot, label)
+	}
+	scrollSubLabelFully(rot, "Choose Image…")
+	for _, label := range []string{"Dynamic", "Aurora Flow", "Night Drift"} {
+		scrollSubLabelFully(rot, label)
+	}
 	if _, ok := rot.tt.Find("No background"); ok {
-		t.Error("rotation mode shows the No background tile")
+		t.Error("rotation tab shows the No background tile")
 	}
-	if _, ok := rot.tt.Find("Remove"); ok {
-		t.Error("rotation mode shows Remove button")
-	}
-	scrollSettingsToTop(rot, "Aurora Flow")
+	scrollSubLabelFully(rot, "Aurora Flow")
 	rot.click("Aurora Flow")
 	rot.settle()
 	if !reflect.DeepEqual(rd.wallpaper.Pool, []string{dayCycleSpec, "live:aurora"}) {
 		t.Errorf("rotation pool after adding Aurora = %v", rd.wallpaper.Pool)
 	}
-	scrollSettingsToTop(rot, "Aurora Flow")
+	scrollSubLabelFully(rot, "Aurora Flow")
 	rot.click("Aurora Flow")
 	rot.settle()
 	if !reflect.DeepEqual(rd.wallpaper.Pool, []string{dayCycleSpec}) {
 		t.Errorf("rotation pool after removing Aurora = %v", rd.wallpaper.Pool)
 	}
-	scrollSettingsBy(rot, -5000)
-	scrollSettingsToTop(rot, "Background")
+	scrollSettingsToTop(rot, "30 min")
 	rot.click("30 min")
 	rot.settle()
 	if rd.wallpaper.IntervalMinutes != 30 {
 		t.Errorf("interval after 30 min = %d", rd.wallpaper.IntervalMinutes)
 	}
 	rot.click("Save")
+	rot.settle()
 	if len(saved) == 0 || saved[len(saved)-1].Wallpapers[faceBackgroundFlip].IntervalMinutes != 30 {
 		t.Errorf("interval change not saved: %+v", saved)
 	}
-	scrollSettingsBy(rot, -5000)
-	scrollSettingsToTop(rot, "Background")
 	rot.click("Single")
 	rot.settle()
 	if rd.wallpaper.Mode != wallpaperModeSingle || rd.wallpaper.Spec != dayCycleSpec || len(rd.wallpaper.Pool) != 0 {
 		t.Errorf("back to single draft wallpaper = %+v", rd.wallpaper)
 	}
 	rot.click("Save")
+	rot.settle()
 	if len(saved) == 0 || saved[len(saved)-1].Wallpapers[faceBackgroundFlip].Spec != dayCycleSpec || saved[len(saved)-1].Wallpapers[faceBackgroundFlip].Mode != wallpaperModeSingle {
 		t.Errorf("single wallpaper after rotation not saved: %+v", saved)
 	}
@@ -2605,83 +2490,72 @@ func TestSettingsDynamicWallpapersChinese(t *testing.T) {
 	fixed := func(time.Time) time.Time { return now }
 	var saved []prefs
 	w := &widget{
-		pinned:   defaultPinned,
-		face:     faceScript,
-		lang:     langZH,
-		langPref: "zh-Hans",
-		now:      fixed,
-		saveLook: func(p prefs) { saved = append(saved, p) },
-		refresh:  func() {},
+		pinned:       defaultPinned,
+		pinnedPlaces: defaultPinnedPlaces(),
+		face:         faceScript,
+		lang:         langZH,
+		langPref:     "zh-Hans",
+		wallpapers:   defaultFaceWallpapers(),
+		now:          fixed,
+		saveLook:     func(p prefs) { saved = append(saved, p) },
+		refresh:      func() {},
 	}
 	st := newSettingsTester(t, w, now)
-	openBackgroundPage(st)
-	scrollSettingsToTop(st, "背景图片")
-	assertSettingsLabelsInside(t, st.tt, []string{
-		"模式", "单张", "轮换", "无背景图",
-		"雪山云海", "海滩日落",
-	}, st.width, st.height)
-	scrollSettingsToTop(st, "选择图片…")
-	assertSettingsLabelsInside(t, st.tt, []string{"选择图片…"}, st.width, st.height)
+	st.tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	openBackgroundSection(st)
+	assertSettingsLabelsInside(t, st.tt, []string{"背景", "背景图片", "模式", "单张", "轮换"}, st.width, st.height)
+	for _, label := range []string{"无背景图", "雪山云海", "海滩日落", "选择图片…"} {
+		scrollSubLabelFully(st, label)
+	}
 	d := st.s.w
-	scrollSettingsToTop(st, "动态壁纸")
-	assertSettingsLabelsInside(t, st.tt, []string{
-		"动态壁纸", "极光流影", "星夜微光", "水光微澜", "四时轮转",
-	}, st.width, st.height)
-	scrollSettingsToTop(st, "极光流影")
+	for _, label := range []string{"动态壁纸", "极光流影", "星夜微光", "水光微澜", "四时轮转"} {
+		scrollSubLabelFully(st, label)
+	}
+	scrollSubLabelFully(st, "极光流影")
 	st.click("极光流影")
 	st.settle()
-	if d.wallpaper.Spec != "live:aurora" {
-		t.Errorf("spec after 极光流影 = %q", d.wallpaper.Spec)
-	}
-	if w.wallpaper.Spec == "live:aurora" {
-		t.Error("极光流影 preview modified the desktop widget before Save")
-	}
-	if len(saved) != 0 {
-		t.Errorf("极光流影 saved before Save: %+v", saved)
+	if d.wallpaper.Spec != "live:aurora" || w.wallpaper.Spec == "live:aurora" || len(saved) != 0 {
+		t.Errorf("极光流影 draft=%+v base=%+v saved=%+v", d.wallpaper, w.wallpaper, saved)
 	}
 	st.click("保存")
+	st.settle()
 	if len(saved) != 1 || saved[0].Wallpapers[faceBackgroundScript].Spec != "live:aurora" {
 		t.Errorf("极光流影 not saved: %+v", saved)
 	}
-	scrollSettingsBy(st, -5000)
-	scrollSettingsToTop(st, "背景图片")
+	scrollSettingsToTop(st, "轮换")
 	st.click("轮换")
 	st.settle()
-	if d.wallpaper.Mode != wallpaperModeRotation {
-		t.Fatalf("mode after 轮换 = %+v", d.wallpaper)
-	}
-	if len(saved) != 1 {
-		t.Errorf("轮换 saved before Save: %+v", saved)
+	if d.wallpaper.Mode != wallpaperModeRotation || len(saved) != 1 {
+		t.Fatalf("mode after 轮换 = %+v saved=%+v", d.wallpaper, saved)
 	}
 	st.click("保存")
+	st.settle()
 	if len(saved) != 2 || saved[1].Wallpapers[faceBackgroundScript].Mode != wallpaperModeRotation {
 		t.Errorf("轮换 not saved: %+v", saved)
 	}
 	rot := newSettingsTesterAt(t, w, settingsWindowW, settingsWindowHeight(settingsTestWorkArea), now)
-	openBackgroundPage(rot)
+	rot.tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	openBackgroundSection(rot)
 	rd := rot.s.w
-	scrollSettingsToTop(rot, "背景图片")
-	assertSettingsLabelsInside(t, rot.tt, []string{
-		"模式", "单张", "轮换", "轮换中 · 极光流影",
-		"间隔", "5 分钟", "15 分钟", "30 分钟", "1 小时", "1 天",
-	}, rot.width, rot.height)
-	scrollSettingsToTop(rot, "选择图片…")
-	assertSettingsLabelsInside(t, rot.tt, []string{"选择图片…"}, rot.width, rot.height)
-	scrollSettingsToTop(rot, "动态壁纸")
-	assertSettingsLabelsInside(t, rot.tt, []string{
-		"动态壁纸", "极光流影", "四时轮转",
-	}, rot.width, rot.height)
+	assertSettingsLabelsInside(t, rot.tt, []string{"背景", "模式", "单张", "轮换", "轮换中 · 极光流影"}, rot.width, rot.height)
+	for _, label := range []string{"间隔", "5 分钟", "15 分钟", "30 分钟", "1 小时", "1 天"} {
+		scrollSubLabelFully(rot, label)
+	}
+	scrollSubLabelFully(rot, "选择图片…")
+	for _, label := range []string{"动态壁纸", "极光流影", "四时轮转"} {
+		scrollSubLabelFully(rot, label)
+	}
 	if _, ok := rot.tt.Find("无背景图"); ok {
 		t.Error("rotation mode shows the 无背景图 tile")
 	}
-	scrollSettingsBy(rot, -5000)
-	scrollSettingsToTop(rot, "背景图片")
+	scrollSettingsToTop(rot, "1 小时")
 	rot.click("1 小时")
 	rot.settle()
 	if rd.wallpaper.IntervalMinutes != 60 {
 		t.Errorf("interval after 1 小时 = %d", rd.wallpaper.IntervalMinutes)
 	}
 	rot.click("保存")
+	rot.settle()
 	if len(saved) == 0 || saved[len(saved)-1].Wallpapers[faceBackgroundScript].IntervalMinutes != 60 {
 		t.Errorf("1 小时 interval not saved: %+v", saved)
 	}

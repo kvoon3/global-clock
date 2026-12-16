@@ -21,7 +21,8 @@ const (
 const (
 	settingsWindowW     = 640
 	settingsWindowH     = 720
-	settingsWindowMaxH  = 800
+	settingsWindowMinW  = 560
+	settingsWindowMinH  = 520
 	settingsMinH        = 480
 	settingsWindowEdge  = 48
 	settingsPad         = 20
@@ -60,12 +61,11 @@ type settingsWindow struct {
 	normalBounds         mygo.Rectangle
 	drafting             bool
 	baseline             prefs
-	savedPinned          bool
-	savedStartAtLogin    bool
 	scrollStates         map[string]*ui.ScrollState
+	scrollTargets        map[string]float32
 	previousPreviewLook  prefs
-	previousPreviewDirty bool
 	previousPreviewOpen  bool
+	previousPreviewEpoch time.Time
 }
 
 func backgroundDialogParent(settings *settingsWindow, main *mygo.Window) *mygo.Window {
@@ -90,11 +90,11 @@ func (s *settingsWindow) lang() Lang {
 }
 
 func settingsWindowHeight(work mygo.Rectangle) int {
-	h := min(settingsWindowH, settingsWindowMaxH)
+	h := settingsWindowH
 	if work.Height > 0 {
-		minH := settingsMinH
+		minH := settingsWindowMinH
 		if fit := work.Height - 16; minH > fit {
-			minH = max(fit, 160)
+			minH = max(fit, 240)
 		}
 		h = min(h, max(work.Height-settingsWindowEdge, minH))
 		h = max(h, minH)
@@ -141,7 +141,8 @@ func (s *settingsWindow) windowOptions(x, y, height int) mygo.WindowOptions {
 		UseContentSize:    true,
 		Frameless:         true,
 		Transparent:       true,
-		DisableResize:     true,
+		MinWidth:          settingsWindowMinW,
+		MinHeight:         settingsMinH,
 		DisableMaximize:   true,
 		DisableFullScreen: true,
 		DisableShadow:     true,
@@ -200,9 +201,9 @@ func (s *settingsWindow) open() {
 		if s.base != nil {
 			s.base.pickerOpen = false
 			s.base.zonePickerOpen = false
-			s.base.cacheGalleryOpen = false
-			s.base.previousPreviewOpen = false
+				s.base.previousPreviewOpen = false
 		}
+		s.previousPreviewOpen = false
 	})
 	win.Show()
 	win.Focus()
@@ -258,27 +259,7 @@ func (s *settingsWindow) invalidate() {
 		lang = s.base.lang
 	}
 	s.win.SetTitle(lang.tr("settings_title"))
-	if !s.full {
-		s.syncHeight()
-	}
 	s.win.Invalidate()
-}
-
-func (s *settingsWindow) syncHeight() {
-	desired := settingsWindowHeight(s.workArea())
-	bounds := s.win.Bounds()
-	if bounds.Height == desired && bounds.Width == settingsWindowW {
-		return
-	}
-	work := s.workArea()
-	y := bounds.Y
-	if y+desired > work.Y+work.Height {
-		y = work.Y + work.Height - desired
-	}
-	if y < work.Y {
-		y = work.Y
-	}
-	s.win.SetBounds(mygo.Rectangle{X: bounds.X, Y: y, Width: settingsWindowW, Height: desired})
 }
 
 func (s *settingsWindow) minimize() {

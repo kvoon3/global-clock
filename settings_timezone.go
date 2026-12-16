@@ -61,7 +61,13 @@ func (w *widget) settingsTimezonePanel(c *ui.Context, contentW float32) {
 			})
 			ui.Text(c, w.lang.tr("settings_time_zone_picker")).FontSize(15).FontWeight(700).TextColor(uiTextColor).SingleLine()
 		})
-		ui.Scroll(c).Key("settings-scroll-clock-zone").Grow(1).Width(contentW).Gap(4).TrackScroll(w.settingsScroll("clock-zone")).Children(func() {
+		zoneKey := "clock-zone"
+		zoneState := w.settingsScroll(zoneKey)
+		zoneScroll := ui.Scroll(c).Key("settings-scroll-clock-zone").Grow(1).Width(contentW).Gap(4).TrackScroll(zoneState)
+		if s := w.settingsWin; s != nil {
+			zoneScroll = zoneScroll.HandleInput(s.smoothScrollInput(zoneKey, zoneState))
+		}
+		zoneScroll.Children(func() {
 			if len(pinned) > 0 {
 				ui.Text(c, w.lang.tr("pinned")).FontSize(10).FontWeight(700).TextColor(idleLabelColor.Alpha(0.62)).Padding(6, 4)
 				for _, row := range pinned {
@@ -116,10 +122,9 @@ func (w *widget) settingsZoneRow(c *ui.Context, row zoneRow, now time.Time) {
 			})
 		})
 		b.OnClick(func() {
-			w.zone = row.idx
-			w.rememberLook()
+			w.setZonePreference(row.idx)
 			w.zonePickerOpen = false
-			w.notifyChanged()
+			w.refreshSettings()
 		})
 		pinText := w.lang.trf("pin_place_fmt", label)
 		if row.pinned {

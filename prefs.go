@@ -249,6 +249,51 @@ func wallpaperConfigEqual(a, b wallpaperConfig) bool {
 		a.IntervalMinutes == b.IntervalMinutes
 }
 
+type faceLook struct {
+	Face        int
+	Font        string
+	ScriptColor string
+	Wallpapers  faceWallpapers
+}
+
+func normalizeFaceLook(fl faceLook) faceLook {
+	if fl.Face < 0 || fl.Face >= faceCount {
+		fl.Face = faceClassic
+	}
+	fl.Font = normalizeHandFont(fl.Font)
+	fl.ScriptColor = normalizeScriptColor(fl.ScriptColor)
+	fl.Wallpapers = normalizeFaceWallpapers(cloneFaceWallpapers(fl.Wallpapers))
+	return fl
+}
+
+func cloneFaceLook(fl faceLook) faceLook {
+	fl.Wallpapers = cloneFaceWallpapers(fl.Wallpapers)
+	return fl
+}
+
+func faceLookFromPrefs(p prefs) faceLook {
+	return normalizeFaceLook(faceLook{Face: p.Face, Font: p.Font, ScriptColor: p.ScriptColor, Wallpapers: p.Wallpapers})
+}
+
+func (p prefs) withFaceLook(fl faceLook) prefs {
+	fl = normalizeFaceLook(cloneFaceLook(fl))
+	p.Face = fl.Face
+	p.Font = fl.Font
+	p.ScriptColor = fl.ScriptColor
+	p.Wallpapers = cloneFaceWallpapers(fl.Wallpapers)
+	return p
+}
+
+func faceLookEqual(a, b faceLook) bool {
+	a = normalizeFaceLook(cloneFaceLook(a))
+	b = normalizeFaceLook(cloneFaceLook(b))
+	return a.Face == b.Face &&
+		a.Font == b.Font &&
+		a.ScriptColor == b.ScriptColor &&
+		wallpaperConfigEqual(a.Wallpapers[faceBackgroundFlip], b.Wallpapers[faceBackgroundFlip]) &&
+		wallpaperConfigEqual(a.Wallpapers[faceBackgroundScript], b.Wallpapers[faceBackgroundScript])
+}
+
 func lookEqual(a, b prefs) bool {
 	a = normalizePrefs(cloneLook(a))
 	b = normalizePrefs(cloneLook(b))

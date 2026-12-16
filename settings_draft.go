@@ -1,7 +1,14 @@
 package main
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
+)
+
+const (
+	settingsWheelStep     = 0.36
+	settingsWheelDuration = 280 * time.Millisecond
 )
 
 func (w *widget) cloneForDraft() *widget {
@@ -28,10 +35,12 @@ func (w *widget) cloneForDraft() *widget {
 	d.present = nil
 	d.pickerOpen = false
 	d.zonePickerOpen = false
-	d.cacheGalleryOpen = false
 	d.previousPreviewOpen = false
+	d.faceSubTab = 0
+	d.onlineLoadedCount = 0
 	d.previousLook = nil
 	d.loginErr = false
+	d.previewEpoch = time.Time{}
 	return &d
 }
 
@@ -44,9 +53,11 @@ func (s *settingsWindow) startDraft() {
 	s.w = d
 	s.drafting = true
 	s.baseline = normalizePrefs(cloneLook(s.base.lookPrefs()))
-	s.savedPinned = s.base.pinned
-	s.savedStartAtLogin = s.base.startAtLogin
 	s.scrollStates = map[string]*ui.ScrollState{}
+	s.scrollTargets = map[string]float32{}
+	s.previousPreviewOpen = false
+	s.previousPreviewLook = prefs{}
+	s.previousPreviewEpoch = time.Time{}
 	s.base.settingsWin = s
 }
 
@@ -66,14 +77,34 @@ func (s *settingsWindow) finishDraft() {
 	}
 }
 
+func (s *settingsWindow) syncGlobalsFromBase() {
+	d, b := s.w, s.base
+	if d == nil || b == nil {
+		return
+	}
+	d.theme = b.theme
+	d.hour12 = b.hour12
+	if d.zone != b.zone {
+		d.previewEpoch = time.Time{}
+	}
+	d.zone = b.zone
+	d.pinnedPlaces = append([]string{}, b.pinnedPlaces...)
+	d.langPref = b.langPref
+	d.lang = b.lang
+	d.systemLang = b.systemLang
+	d.systemDark = b.systemDark
+	d.pinned = b.pinned
+	d.startAtLogin = b.startAtLogin
+	d.loginErr = b.loginErr
+	d.updateAvailable = b.updateAvailable
+}
+
 func (s *settingsWindow) hasUnsavedChanges() bool {
 	w := s.w
 	if w == nil {
 		return false
 	}
-	return !lookEqual(w.lookPrefs(), s.baseline) ||
-		w.pinned != s.savedPinned ||
-		w.startAtLogin != s.savedStartAtLogin
+	return !faceLookEqual(w.faceLook(), faceLookFromPrefs(s.baseline))
 }
 
 func (s *settingsWindow) saveDraft() {
@@ -82,64 +113,35 @@ func (s *settingsWindow) saveDraft() {
 	if w == nil || b == nil {
 		return
 	}
-	cur := normalizePrefs(cloneLook(w.lookPrefs()))
-	dirtyLook := !lookEqual(cur, s.baseline)
-	pinChanged := w.pinned != b.pinned
-	loginChanged := w.startAtLogin != b.startAtLogin
-	if !dirtyLook && !pinChanged && !loginChanged {
+	cur := cloneFaceLook(w.faceLook())
+	if faceLookEqual(cur, faceLookFromPrefs(s.baseline)) {
 		return
 	}
-	if loginChanged && b.loginSet != nil {
-		if err := b.loginSet(w.startAtLogin); err != nil {
-			w.loginErr = true
-			w.startAtLogin = b.startAtLogin
-			w.notifyChanged()
-			return
-		}
-	}
-	if loginChanged {
-		b.startAtLogin = w.startAtLogin
-		w.loginErr = false
-	}
-	refreshed := false
-	if dirtyLook {
-		prev := cloneLook(s.baseline)
-		b.previousLook = &prev
-		b.applyLook(cur)
-		s.baseline = cloneLook(cur)
-		refreshed = true
-	}
-	if pinChanged {
-		b.pinned = w.pinned
-		if b.pin != nil {
-			go b.pin(w.pinned)
-		}
-		if b.pinChanged != nil {
-			b.pinChanged(w.pinned)
-		}
-	}
-	s.savedPinned = b.pinned
-	s.savedStartAtLogin = b.startAtLogin
+	prev := normalizePrefs(cloneLook(b.lookPrefs()))
+	b.previousLook = &prev
+	b.applyFaceLook(cur)
+	s.baseline = normalizePrefs(cloneLook(b.lookPrefs()))
 	b.persistLook()
-	if !refreshed || pinChanged || loginChanged {
-		b.notifyChanged()
-	}
+	b.notifyChanged()
 	if s.win != nil {
 		s.invalidate()
 	}
 }
 
 func (s *settingsWindow) previousTarget() (prefs, bool) {
-	if s.w == nil {
+	if s.w == nil || s.base == nil {
 		return prefs{}, false
 	}
+	var fl faceLook
 	if s.hasUnsavedChanges() {
-		return normalizePrefs(cloneLook(s.baseline)), true
+		fl = faceLookFromPrefs(s.baseline)
+	} else if s.base.previousLook != nil {
+		fl = faceLookFromPrefs(*s.base.previousLook)
+	} else {
+		return prefs{}, false
 	}
-	if s.base != nil && s.base.previousLook != nil {
-		return normalizePrefs(cloneLook(*s.base.previousLook)), true
-	}
-	return prefs{}, false
+	base := normalizePrefs(cloneLook(s.base.lookPrefs()))
+	return base.withFaceLook(fl), true
 }
 
 func (s *settingsWindow) openPreviousPreview() {
@@ -148,9 +150,10 @@ func (s *settingsWindow) openPreviousPreview() {
 		return
 	}
 	s.previousPreviewLook = target
-	s.previousPreviewDirty = s.hasUnsavedChanges()
 	s.previousPreviewOpen = true
+	s.previousPreviewEpoch = time.Time{}
 	s.w.previousPreviewOpen = true
+	s.w.pickerOpen = false
 	s.invalidate()
 }
 
@@ -166,12 +169,7 @@ func (s *settingsWindow) restorePreviousPreview() {
 	if s.w == nil || !s.previousPreviewOpen {
 		return
 	}
-	s.w.applyLook(s.previousPreviewLook)
-	if s.previousPreviewDirty {
-		s.w.pinned = s.savedPinned
-		s.w.startAtLogin = s.savedStartAtLogin
-		s.w.loginErr = false
-	}
+	s.w.applyFaceLook(faceLookFromPrefs(s.previousPreviewLook))
 	s.previousPreviewOpen = false
 	s.w.previousPreviewOpen = false
 	s.w.notifyChanged()
@@ -187,7 +185,7 @@ func (w *widget) settingsScroll(key string) *ui.ScrollState {
 
 func (s *settingsWindow) smoothScrollTo(key string, y float32) {
 	st := s.scrollState(key)
-	st.ScrollTo(0, y, ui.Smooth)
+	st.ScrollTo(0, y, ui.Animation{Duration: settingsWheelDuration, Ease: ui.EaseOut})
 	if s.win != nil {
 		s.win.Invalidate()
 	}
@@ -203,4 +201,54 @@ func (s *settingsWindow) scrollState(key string) *ui.ScrollState {
 		s.scrollStates[key] = st
 	}
 	return st
+}
+
+func (s *settingsWindow) smoothScrollInput(key string, st *ui.ScrollState) func(ui.InputEvent) bool {
+	return func(ev ui.InputEvent) bool {
+		if ev.Kind != ui.InputScroll {
+			return false
+		}
+		if ev.Precise || ev.DX != 0 {
+			delete(s.scrollTargets, key)
+			return false
+		}
+		if ev.DY == 0 {
+			return false
+		}
+		base := st.Y
+		if st.Scrolling() {
+			if target, ok := s.scrollTargets[key]; ok {
+				base = target
+			}
+		}
+		target := base + ev.DY*settingsWheelStep
+		if target < 0 {
+			target = 0
+		}
+		if st.MaxY > 0 && target > st.MaxY {
+			target = st.MaxY
+		}
+		if !st.Scrolling() && target == st.Y {
+			return true
+		}
+		if s.scrollTargets == nil {
+			s.scrollTargets = map[string]float32{}
+		}
+		s.scrollTargets[key] = target
+		st.ScrollTo(0, target, ui.Animation{Duration: settingsWheelDuration, Ease: ui.EaseOut})
+		if s.win != nil {
+			s.win.Invalidate()
+		}
+		return true
+	}
+}
+
+func (s *settingsWindow) settingsScrollView(c *ui.Context, key string, gap float32, children func()) ui.Element {
+	st := s.scrollState(key)
+	return ui.Scroll(c).Key("settings-scroll-" + key).Fill().Gap(gap).TrackScroll(st).HandleInput(s.smoothScrollInput(key, st)).Children(children)
+}
+
+func (s *settingsWindow) scrollFromWheel(key string, dy float32) bool {
+	st := s.scrollState(key)
+	return s.smoothScrollInput(key, st)(ui.InputEvent{Kind: ui.InputScroll, DY: dy})
 }

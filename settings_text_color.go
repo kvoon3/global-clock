@@ -239,8 +239,16 @@ func darkPickerTheme() *ui.Theme {
 }
 
 func (w *widget) settingsColorPickerPanel(c *ui.Context, contentW float32) {
-	panel := ui.Column(c).Fill().Width(contentW).Gap(settingsPickerGap)
-	panel.Children(func() {
+	_, winH := c.Size()
+	if winH <= 0 {
+		winH = settingsWindowH
+	}
+	_, previewHCard := facePreviewSizeFor(c, contentW)
+	subH := winH - 2*settingsPad - settingsHeaderH - settingsRootGap - settingsFooterH - previewHCard - 2*settingsFaceBodyGap - settingsFaceSubtabsH
+	previewH := min(float32(settingsPickerPreH), max(float32(48), subH*0.32))
+	pickerKey := "face-picker"
+	pickerState := w.settingsScroll(pickerKey)
+	ui.Column(c).Fill().Width(contentW).Gap(10).Children(func() {
 		ui.Row(c).Width(contentW).AlignItems(ui.Center).Gap(10).Children(func() {
 			backLabel := w.lang.tr("color_back")
 			back := ui.ButtonBase(c.Key("settings-color-back")).Height(34).Padding(0, 12).Radius(9).Label(backLabel)
@@ -264,10 +272,14 @@ func (w *widget) settingsColorPickerPanel(c *ui.Context, contentW float32) {
 		if facePreviewInkLuminance(w.pickerColor) >= 0.45 {
 			previewBg = ui.Hex("#1e2027")
 		}
-		ui.Column(c).Width(contentW).Height(settingsPickerPreH).Center().Background(previewBg).Radius(14).Children(func() {
-			centeredUI(c, "12:34", 54, 600, w.pickerColor).Font(w.handFontFamily())
+		ui.Column(c).Width(contentW).Height(previewH).Center().Background(previewBg).Radius(14).Children(func() {
+			centeredUI(c, "12:34", min(54, previewH*0.5), 600, w.pickerColor).Font(w.handFontFamily())
 		})
-		ui.Scroll(c).Key("settings-scroll-face-picker").Grow(1).Width(contentW).TrackScroll(w.settingsScroll("face-picker")).Children(func() {
+		scroll := ui.Scroll(c).Key("settings-scroll-face-picker").Grow(1).FillWidth().TrackScroll(pickerState)
+		if s := w.settingsWin; s != nil {
+			scroll = scroll.HandleInput(s.smoothScrollInput(pickerKey, pickerState))
+		}
+		scroll.Children(func() {
 			ui.Row(c).Width(contentW).Justify(ui.Center).Children(func() {
 				ui.Themed(c, darkPickerTheme()).Background(ui.Transparent).Children(func() {
 					picker := ui.ColorPicker(c.Key("script-color-picker"), &w.pickerColor)

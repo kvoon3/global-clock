@@ -8,22 +8,32 @@ import (
 )
 
 const (
-	settingsFacePreviewH    = 208
-	settingsFacePreviewR    = 18
-	settingsFaceCardH       = 136
-	settingsFaceCardR       = 12
-	settingsFaceCardGap     = 12
-	settingsFaceMiniInset   = 8
-	settingsFaceMiniH       = 88
-	settingsFaceMiniR       = 10
-	settingsFaceNameOffset  = 20
-	settingsFontCellH       = 68
-	settingsFontCellR       = 12
-	settingsFontGap         = 10
-	settingsFontSampleY     = 26
-	settingsFontNameOffset  = 16
-	settingsFontSampleSize  = 21
-	settingsCardBorderWidth = 1.6
+	settingsFacePreviewH      = 208
+	settingsFacePreviewMinH   = 140
+	settingsFacePreviewAspect = 2.0
+	settingsFacePreviewR      = 18
+	settingsFaceSubtabsH      = 40
+	settingsFaceSubtabH       = 32
+	settingsFaceSubtabPad     = 4
+	settingsFaceSubtabGap     = 4
+	settingsFaceBodyGap       = 12
+	settingsFaceCardH         = 136
+	settingsFaceCardR         = 12
+	settingsFaceCardGap       = 12
+	settingsFaceMiniInset     = 8
+	settingsFaceMiniH         = 88
+	settingsFaceMiniR         = 10
+	settingsFaceNameOffset    = 20
+	settingsFontCellH         = 68
+	settingsFontCellR         = 12
+	settingsFontGap           = 10
+	settingsFontSampleY       = 26
+	settingsFontNameOffset    = 16
+	settingsFontSampleSize    = 21
+	settingsCardBorderWidth   = 1.6
+	settingsFaceSubTabStyle   = 0
+	settingsFaceSubTabBG      = 1
+	settingsFaceSubTabCount   = 2
 )
 
 type facePreviewBackground struct {
@@ -32,6 +42,7 @@ type facePreviewBackground struct {
 	bitmap  *ui.Bitmap
 	hour    float32
 	elapsed float32
+	epoch   time.Time
 }
 
 func (b facePreviewBackground) present() bool {
@@ -48,6 +59,7 @@ type facePreviewState struct {
 	handFamily  string
 	scriptColor string
 	bg          facePreviewBackground
+	animate     bool
 }
 
 func facePreviewInkLuminance(c ui.Color) float32 {
@@ -107,11 +119,27 @@ func drawFacePreviewBackdrop(p *ui.Painter, r ui.Rect, dark bool, face int, scri
 func drawFacePreviewSurface(p *ui.Painter, r ui.Rect, radius float32, st facePreviewState) {
 	if bg := st.bg; bg.present() {
 		if bg.dynamic {
+			hour, elapsed, live := bg.hour, bg.elapsed, false
+			if st.animate && !bg.epoch.IsZero() {
+				d := p.Now().Sub(bg.epoch)
+				if d < 0 {
+					d = 0
+				}
+				elapsed = float32(d.Seconds())
+				hour = bg.hour + elapsed/3600
+				for hour >= 24 {
+					hour -= 24
+				}
+				live = true
+			}
 			drawn := false
 			p.Clip(r, radius, func() {
-				drawn = drawDynamicWallpaper(p, r, bg.spec, bg.hour, bg.elapsed, 0)
+				drawn = drawDynamicWallpaper(p, r, bg.spec, hour, elapsed, 0)
 			})
 			if drawn {
+				if live {
+					p.AnimationFrame()
+				}
 				p.Stroke(r, ui.RGBA(255, 255, 255, 0.10), radius, 1)
 				return
 			}
@@ -134,21 +162,39 @@ func (w *widget) previewNow() time.Time {
 	return raw
 }
 
-func (w *widget) facePreviewBackground() facePreviewBackground {
+func previewFrameNow(w *widget, c *ui.Context) time.Time {
+	raw := c.Now()
+	if w.now != nil {
+		return w.now(raw)
+	}
+	if w.zone >= 0 && w.zone < len(clock.Places) {
+		return raw.In(clock.Places[w.zone].Zone)
+	}
+	return raw
+}
+
+func (w *widget) facePreviewBackgroundAt(now time.Time) facePreviewBackground {
 	if !faceSupportsBackground(w.face) {
 		return facePreviewBackground{}
 	}
-	now := w.wallpaperNow()
 	spec := w.activeWallpaperSpec(now)
 	if spec == "" {
 		return facePreviewBackground{}
 	}
 	if isDynamicWallpaperSpec(spec) {
+		if w.previewEpoch.IsZero() || now.Before(w.previewEpoch) {
+			w.previewEpoch = now
+		}
+		elapsed := now.Sub(w.previewEpoch)
+		if elapsed < 0 {
+			elapsed = 0
+		}
 		return facePreviewBackground{
 			spec:    spec,
 			dynamic: true,
-			hour:    dayCycleHour(now),
-			elapsed: liveWallpaperElapsed(now, &w.wallpaperEpoch),
+			hour:    dayCycleHour(w.previewEpoch),
+			elapsed: float32(elapsed.Seconds()),
+			epoch:   w.previewEpoch,
 		}
 	}
 	bmp := w.bitmapForWallpaper(spec)
@@ -158,12 +204,12 @@ func (w *widget) facePreviewBackground() facePreviewBackground {
 	return facePreviewBackground{spec: spec, bitmap: bmp}
 }
 
-func (w *widget) facePreviewState() facePreviewState {
+func (w *widget) facePreviewStateAt(now time.Time, animate bool) facePreviewState {
 	face := w.face
 	if face < 0 || face >= faceCount {
 		face = faceClassic
 	}
-	now := w.previewNow()
+	bg := w.facePreviewBackgroundAt(now)
 	return facePreviewState{
 		face:        face,
 		now:         now,
@@ -173,8 +219,17 @@ func (w *widget) facePreviewState() facePreviewState {
 		lang:        w.lang,
 		handFamily:  w.handFontFamily(),
 		scriptColor: w.scriptColor,
-		bg:          w.facePreviewBackground(),
+		bg:          bg,
+		animate:     animate && bg.dynamic,
 	}
+}
+
+func facePreviewAnimate(w *widget) bool {
+	return w != nil && w.now == nil
+}
+
+func (w *widget) facePreviewState() facePreviewState {
+	return w.facePreviewStateAt(w.previewNow(), facePreviewAnimate(w))
 }
 
 func (st facePreviewState) paintFace(p *ui.Painter, r ui.Rect, face int, inset float32) {
@@ -186,24 +241,165 @@ func (w *widget) setFaceDraft(face int) {
 		return
 	}
 	w.switchFace(face)
+	if !faceSupportsBackground(face) {
+		w.faceSubTab = settingsFaceSubTabStyle
+	}
+	if face != faceScript {
+		w.pickerOpen = false
+	}
 	w.rememberLook()
 	w.notifyChanged()
 }
 
+func (w *widget) effectiveFaceSubTab() int {
+	if !faceSupportsBackground(w.face) {
+		return settingsFaceSubTabStyle
+	}
+	if w.faceSubTab < 0 || w.faceSubTab >= settingsFaceSubTabCount {
+		return settingsFaceSubTabStyle
+	}
+	if w.pickerOpen {
+		return settingsFaceSubTabStyle
+	}
+	return w.faceSubTab
+}
+
+func facePreviewSizeForWindow(winH, cardW float32) (float32, float32) {
+	if winH <= 0 {
+		winH = settingsWindowH
+	}
+	bodyH := winH - 2*settingsPad - settingsHeaderH - settingsRootGap - settingsFooterH
+	h := bodyH * 0.36
+	if h < settingsFacePreviewMinH {
+		h = settingsFacePreviewMinH
+	}
+	if h > settingsFacePreviewH {
+		h = settingsFacePreviewH
+	}
+	w := h * settingsFacePreviewAspect
+	if cardW > 0 && w > cardW {
+		w = cardW
+		h = w / settingsFacePreviewAspect
+	}
+	return w, h
+}
+
+func facePreviewSizeFor(c *ui.Context, cardW float32) (float32, float32) {
+	_, winH := c.Size()
+	return facePreviewSizeForWindow(winH, cardW)
+}
+
+func faceSubTabKey(id int) string {
+	if id == settingsFaceSubTabBG {
+		return "settings_face_tab_background"
+	}
+	return "settings_face_tab_style"
+}
+
+func faceSubTabSlug(id int) string {
+	if id == settingsFaceSubTabBG {
+		return "background"
+	}
+	return "style"
+}
+
 func (w *widget) settingsFacePage(c *ui.Context, cardW float32) {
-	st := w.facePreviewState()
-	w.settingsFacePreview(c, cardW, st)
-	w.settingsFaceSelector(c, cardW, st)
-	if faceUsesHandFont(st.face) {
-		w.settingsHandwritingSection(c, cardW)
+	animate := facePreviewAnimate(w)
+	st := w.facePreviewStateAt(previewFrameNow(w, c), animate)
+	previewW, previewH := facePreviewSizeFor(c, cardW)
+	ui.Column(c).Key("settings-face-page").Fill().Width(cardW).Gap(settingsFaceBodyGap).Children(func() {
+		ui.Row(c).Key("settings-face-preview-row").Width(cardW).Justify(ui.Center).Children(func() {
+			facePreviewView(c, "settings-face-preview", st.lang.tr("settings_face_preview"), previewW, previewH, settingsFacePreviewR, st)
+		})
+		if !faceSupportsBackground(st.face) {
+			w.settingsFaceScroll(c, "face-style", settingsPageGap, st, func() {
+				w.settingsFaceSelector(c, cardW, st)
+				if faceUsesHandFont(st.face) {
+					w.settingsHandwritingSection(c, cardW)
+				}
+				if st.face == faceScript {
+					w.settingsTextColorSection(c, cardW)
+				}
+			})
+			return
+		}
+		w.settingsFaceTabs(c, cardW)
+		ui.Box(c).Key("settings-face-subcontent").FillWidth().Grow(1).Clip().Children(func() {
+			switch w.effectiveFaceSubTab() {
+			case settingsFaceSubTabBG:
+				w.startGalleryCatalog(false)
+				w.settingsFaceScroll(c, "face-background", settingsPageGap, st, func() {
+					w.settingsBackgroundSection(c, cardW)
+					w.settingsDynamicSection(c, cardW)
+					w.settingsOnlineSection(c, cardW)
+				})
+			default:
+				if w.pickerOpen {
+					w.settingsColorPickerPanel(c, cardW)
+					return
+				}
+				w.settingsFaceScroll(c, "face-style", settingsPageGap, st, func() {
+					w.settingsFaceSelector(c, cardW, st)
+					if faceUsesHandFont(st.face) {
+						w.settingsHandwritingSection(c, cardW)
+					}
+					if st.face == faceScript {
+						w.settingsTextColorSection(c, cardW)
+					}
+				})
+			}
+		})
+	})
+}
+
+func (w *widget) settingsFaceScroll(c *ui.Context, key string, gap float32, st facePreviewState, children func()) {
+	s := w.settingsWin
+	if s == nil {
+		ui.Scroll(c).Key("settings-scroll-" + key).Grow(1).FillWidth().Gap(gap).Children(children)
+		return
 	}
-	if st.face == faceScript {
-		w.settingsTextColorSection(c, cardW)
-	}
-	if faceSupportsBackground(st.face) {
-		ui.Text(c, st.lang.tr("settings_face_background_hint")).Width(cardW).Padding(2, 0).FontSize(11.5).FontWeight(600).TextColor(idleLabelColor.Alpha(0.72)).SingleLine()
-		w.settingsBackgroundPage(c, cardW)
-	}
+	state := s.scrollState(key)
+	ui.Scroll(c).Key("settings-scroll-" + key).Grow(1).FillWidth().Gap(gap).TrackScroll(state).HandleInput(s.smoothScrollInput(key, state)).Children(children)
+}
+
+func (w *widget) settingsFaceTabs(c *ui.Context, cardW float32) {
+	active := w.effectiveFaceSubTab()
+	anim := ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut}
+	ui.Row(c).Key("settings-face-tabs").Width(cardW).Height(settingsFaceSubtabsH).Padding(settingsFaceSubtabPad).Gap(settingsFaceSubtabGap).Background(ui.RGBA(255, 255, 255, 0.055)).Radius(13).AlignItems(ui.Center).Children(func() {
+		for _, id := range []int{settingsFaceSubTabStyle, settingsFaceSubTabBG} {
+			tab := id
+			label := w.lang.tr(faceSubTabKey(tab))
+			b := ui.ButtonBase(c.Key("settings-face-tab-" + faceSubTabSlug(tab))).Label(label).Grow(1).Height(settingsFaceSubtabH).Radius(9)
+			selected := active == tab
+			hovered := b.Hovered()
+			pressed := b.Pressed()
+			targetBg := ui.Transparent
+			targetFg := idleLabelColor
+			if selected {
+				targetBg = uiTextColor
+				targetFg = ui.Hex("#0a0a0a")
+			} else if hovered {
+				targetBg = controlHoverBg
+				targetFg = uiTextColor
+				if pressed {
+					targetBg = controlPressBg
+				}
+			}
+			bg := b.AnimateColor("bg", targetBg, anim)
+			fg := b.AnimateColor("fg", targetFg, anim)
+			b.Background(bg)
+			b.Children(func() {
+				centeredUI(c, label, 11.5, 600, fg)
+			})
+			b.OnClick(func() {
+				if w.faceSubTab != tab {
+					w.pickerOpen = false
+				}
+				w.faceSubTab = tab
+				w.refreshSettings()
+			})
+		}
+	})
 }
 
 func facePreviewView(c *ui.Context, key, label string, cardW, h, radius float32, st facePreviewState) ui.Element {
@@ -228,10 +424,6 @@ func facePreviewView(c *ui.Context, key, label string, cardW, h, radius float32,
 			st.paintFace(p, r, st.face, 0)
 		})
 	})
-}
-
-func (w *widget) settingsFacePreview(c *ui.Context, cardW float32, st facePreviewState) {
-	facePreviewView(c, "settings-face-preview", st.lang.tr("settings_face_preview"), cardW, settingsFacePreviewH, settingsFacePreviewR, st)
 }
 
 func (w *widget) settingsFaceSelector(c *ui.Context, cardW float32, st facePreviewState) {

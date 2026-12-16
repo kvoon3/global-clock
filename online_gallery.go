@@ -50,8 +50,12 @@ type onlineGallery struct {
 	mu            sync.Mutex
 	state         galleryState
 	epoch         int
+	thumbEpoch    int
 	page          int
 	pendingPage   int
+	pendingAppend bool
+	loadingMore   bool
+	loadMoreErr   bool
 	atEnd         bool
 	photos        []onlinePhoto
 	thumbs        map[string]*ui.Bitmap
@@ -76,6 +80,8 @@ type gallerySnapshot struct {
 	state       galleryState
 	page        int
 	atEnd       bool
+	loadingMore bool
+	loadMoreErr bool
 	photos      []onlinePhoto
 	thumbs      map[string]*ui.Bitmap
 	downloading string
@@ -287,9 +293,9 @@ func (g *onlineGallery) snapshot() gallerySnapshot {
 	for id, bmp := range g.thumbs {
 		thumbs[id] = bmp
 	}
-	page := g.pendingPage
-	if page == 0 {
-		page = g.page
+	page := g.page
+	if g.state == galleryLoading && g.pendingPage != 0 {
+		page = g.pendingPage
 	}
 	if page == 0 {
 		page = onlineGalleryStartPage
@@ -302,6 +308,8 @@ func (g *onlineGallery) snapshot() gallerySnapshot {
 		state:       g.state,
 		page:        page,
 		atEnd:       g.atEnd,
+		loadingMore: g.loadingMore,
+		loadMoreErr: g.loadMoreErr,
 		photos:      append([]onlinePhoto(nil), g.photos...),
 		thumbs:      thumbs,
 		downloading: g.downloading,
@@ -322,12 +330,16 @@ func (g *onlineGallery) currentPageLocked() int {
 }
 
 func (g *onlineGallery) beginPageLocked(page int, force bool) (int, bool) {
-	if g.state == galleryLoading || (g.state != galleryIdle && !force) {
+	if g.state == galleryLoading || g.loadingMore || (g.state != galleryIdle && !force) {
 		return 0, false
 	}
 	g.epoch++
+	g.thumbEpoch++
 	g.state = galleryLoading
 	g.pendingPage = page
+	g.pendingAppend = false
+	g.loadingMore = false
+	g.loadMoreErr = false
 	g.atEnd = false
 	g.savedThumbs = g.thumbs
 	g.thumbs = map[string]*ui.Bitmap{}
@@ -352,33 +364,92 @@ func (g *onlineGallery) beginCatalog(force bool) (int, int, bool) {
 	return epoch, page, true
 }
 
-func (g *onlineGallery) beginStepPage(delta int) (int, int, bool) {
+func (g *onlineGallery) beginNextPageLocked(retry bool) (int, int, bool) {
 	if g == nil || g.list == nil {
+		return 0, 0, false
+	}
+	if g.state != galleryLoaded || g.loadingMore || g.pendingAppend || g.atEnd {
+		return 0, 0, false
+	}
+	if g.loadMoreErr && !retry {
+		return 0, 0, false
+	}
+	page := g.page + 1
+	if g.page == 0 {
+		page = onlineGalleryStartPage
+	}
+	g.epoch++
+	g.pendingPage = page
+	g.pendingAppend = true
+	g.loadingMore = true
+	g.loadMoreErr = false
+	return g.epoch, page, true
+}
+
+func (g *onlineGallery) beginNextPage() (int, int, bool) {
+	if g == nil {
 		return 0, 0, false
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.state == galleryLoading {
+	return g.beginNextPageLocked(false)
+}
+
+func (g *onlineGallery) retryNextPage() (int, int, bool) {
+	if g == nil {
 		return 0, 0, false
 	}
-	if delta > 0 && g.atEnd {
-		return 0, 0, false
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.beginNextPageLocked(true)
+}
+
+func photoIDInList(photos []onlinePhoto, id string) bool {
+	for _, p := range photos {
+		if p.ID == id {
+			return true
+		}
 	}
-	page := g.currentPageLocked() + delta
-	if page < 1 {
-		return 0, 0, false
-	}
-	epoch, ok := g.beginPageLocked(page, true)
-	if !ok {
-		return 0, 0, false
-	}
-	return epoch, page, true
+	return false
 }
 
 func (g *onlineGallery) finishCatalog(epoch int, photos []onlinePhoto, err error) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if epoch != g.epoch || g.state != galleryLoading {
+	if epoch != g.epoch {
+		return false
+	}
+	if g.pendingAppend {
+		if g.state != galleryLoaded || !g.loadingMore {
+			return false
+		}
+		g.loadingMore = false
+		g.pendingAppend = false
+		target := g.pendingPage
+		g.pendingPage = 0
+		if err != nil {
+			g.loadMoreErr = true
+			return true
+		}
+		if len(photos) == 0 {
+			g.atEnd = true
+			return true
+		}
+		added := 0
+		for _, p := range photos {
+			if !photoIDInList(g.photos, p.ID) {
+				g.photos = append(g.photos, p)
+				added++
+			}
+		}
+		g.page = target
+		g.loadMoreErr = false
+		if added == 0 {
+			g.atEnd = true
+		}
+		return true
+	}
+	if g.state != galleryLoading {
 		return false
 	}
 	target := g.pendingPage
@@ -386,6 +457,7 @@ func (g *onlineGallery) finishCatalog(epoch int, photos []onlinePhoto, err error
 		g.state = galleryFailed
 		g.atEnd = false
 		g.savedThumbs = nil
+		g.pendingPage = 0
 		return true
 	}
 	if len(photos) > 0 {
@@ -429,13 +501,13 @@ func (g *onlineGallery) beginThumb(id string) (int, func(string) ([]byte, error)
 		g.thumbBusy = map[string]bool{}
 	}
 	g.thumbBusy[id] = true
-	return g.epoch, g.fetch, true
+	return g.thumbEpoch, g.fetch, true
 }
 
 func (g *onlineGallery) finishThumb(epoch int, id string, bmp *ui.Bitmap, err error) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if epoch != g.epoch || g.state != galleryLoaded {
+	if epoch != g.thumbEpoch || g.state != galleryLoaded {
 		return false
 	}
 	delete(g.thumbBusy, id)
@@ -734,25 +806,31 @@ func (w *widget) fetchGalleryPage(epoch, page int) {
 }
 
 func (w *widget) retryGallery() {
+	g := w.gallery
+	if g == nil {
+		return
+	}
+	snap := g.snapshot()
+	if snap.state == galleryLoaded && snap.loadMoreErr {
+		epoch, page, ok := g.retryNextPage()
+		if !ok {
+			return
+		}
+		w.refreshSettings()
+		w.fetchGalleryPage(epoch, page)
+		return
+	}
 	if w.startGalleryCatalog(true) {
 		w.refreshSettings()
 	}
 }
 
-func (w *widget) galleryNextPage() {
-	w.stepGalleryPage(1)
-}
-
-func (w *widget) galleryPrevPage() {
-	w.stepGalleryPage(-1)
-}
-
-func (w *widget) stepGalleryPage(delta int) {
+func (w *widget) loadMoreGallery() {
 	g := w.gallery
 	if g == nil {
 		return
 	}
-	epoch, page, ok := g.beginStepPage(delta)
+	epoch, page, ok := g.beginNextPage()
 	if !ok {
 		return
 	}
@@ -886,20 +964,6 @@ func (w *widget) clearGalleryCache() {
 			delete(w.backgroundCache, spec)
 		}
 	}
-	w.refreshSettings()
-}
-
-func (w *widget) openCacheGallery() {
-	if w.gallery == nil {
-		return
-	}
-	w.gallery.resetCacheRemovedNotice()
-	w.cacheGalleryOpen = true
-	w.refreshSettings()
-}
-
-func (w *widget) closeCacheGallery() {
-	w.cacheGalleryOpen = false
 	w.refreshSettings()
 }
 

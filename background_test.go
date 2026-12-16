@@ -311,7 +311,7 @@ func TestBackgroundChooseAndNoBackgroundTileFlow(t *testing.T) {
 		close(done)
 	}
 	st := newSettingsTester(t, w, now)
-	openBackgroundPage(st)
+	openBackgroundSection(st)
 	scrollSettingsToTop(st, "Choose Image…")
 	if err := st.tt.Click("Choose Image…"); err != nil {
 		t.Fatalf("clicking Choose Image…: %v", err)
@@ -654,7 +654,7 @@ func TestBackgroundErrorFitsSettingsPanel(t *testing.T) {
 		t.Fatal("backgroundErr is false after a failed background change")
 	}
 	st := newSettingsTester(t, w, now)
-	openBackgroundPage(st)
+	openBackgroundSection(st)
 	scrollSettingsToTop(st, "Background")
 	assertSettingsLabelsInside(t, st.tt, []string{
 		"Background", "green.png", "Couldn't load that image.", "No background",
