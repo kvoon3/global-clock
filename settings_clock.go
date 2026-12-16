@@ -36,7 +36,7 @@ func (w *widget) settingsTimeFormatSection(c *ui.Context, cardW float32) {
 }
 
 func (w *widget) settingsWindowSection(c *ui.Context, cardW float32) {
-	settingsSection(c, w.lang.tr("settings_clock"), cardW, func(innerW float32) {
+	settingsSection(c, w.lang.tr("settings_window"), cardW, func(innerW float32) {
 		ui.Row(c).Width(innerW).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, w.lang.tr("settings_always_on_top")).FontSize(12.5).FontWeight(600).TextColor(uiTextColor).SingleLine()
 			pinLabelKey := "settings_always_on_top_off"
