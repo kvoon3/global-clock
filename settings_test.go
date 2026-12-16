@@ -190,8 +190,9 @@ func TestSettingsGeneralTab(t *testing.T) {
 	}
 	st := newSettingsTester(t, w, now)
 	tt := st.tt
+	d := st.s.w
 	assertSettingsLabelsInside(t, tt, []string{
-		"Settings", "General", "Clock", "Face", "Background", "About", "Minimize", "Fullscreen", "Close",
+		"Settings", "General", "Clock", "Face", "About", "Minimize", "Fullscreen", "Close",
 		"Appearance", "Theme", "System", "Light", "Dark",
 		"Language", "System language", "English", "简体中文",
 	}, st.width, st.height)
@@ -211,31 +212,34 @@ func TestSettingsGeneralTab(t *testing.T) {
 		tt.Frame()
 	}
 	click("Dark")
-	if w.theme != "dark" || !w.isDark() {
-		t.Errorf("after Dark: theme=%q isDark=%v", w.theme, w.isDark())
+	if d.theme != "dark" || w.theme != "" {
+		t.Errorf("after Dark draft: draft=%q desktop=%q", d.theme, w.theme)
 	}
 	if len(saved) != 0 {
 		t.Errorf("Dark persisted before Save: %+v", saved)
 	}
 	click("Save")
-	if len(saved) == 0 || saved[len(saved)-1].Theme != "dark" {
-		t.Errorf("Dark did not save theme dark: %+v", saved)
+	if w.theme != "dark" || !w.isDark() || len(saved) != 1 || saved[0].Theme != "dark" {
+		t.Errorf("after Save Dark: theme=%q saved=%+v", w.theme, saved)
 	}
 	click("Light")
-	if w.theme != "light" || w.isDark() {
-		t.Errorf("after Light: theme=%q isDark=%v", w.theme, w.isDark())
+	if d.theme != "light" || w.theme != "dark" {
+		t.Errorf("after Light draft: draft=%q desktop=%q", d.theme, w.theme)
 	}
 	click("Save")
-	if saved[len(saved)-1].Theme != "light" {
-		t.Errorf("Light did not save theme light: %+v", saved[len(saved)-1])
+	if w.theme != "light" || len(saved) != 2 || saved[1].Theme != "light" {
+		t.Errorf("after Save Light: theme=%q saved=%+v", w.theme, saved)
 	}
 	click("System")
-	if w.theme != "" || w.isDark() {
-		t.Errorf("after System: theme=%q isDark=%v, want system light", w.theme, w.isDark())
+	if d.theme != "" || w.theme != "light" {
+		t.Errorf("after System draft: draft=%q desktop=%q", d.theme, w.theme)
 	}
 	click("Save")
-	if saved[len(saved)-1].Theme != "" {
-		t.Errorf("System should clear the theme override, saved=%+v", saved[len(saved)-1])
+	if w.theme != "" || w.isDark() || len(saved) != 3 || saved[2].Theme != "" {
+		t.Errorf("after Save System: theme=%q saved=%+v", w.theme, saved)
+	}
+	if refreshCalls == 0 {
+		t.Error("Save did not refresh main window")
 	}
 	st.switchTab("Clock")
 	if _, ok := tt.Find("Appearance"); ok {
@@ -247,114 +251,133 @@ func TestSettingsGeneralTab(t *testing.T) {
 	}, st.width, st.height)
 	savedCount := len(saved)
 	click("12-hour")
-	if !w.hour12 {
-		t.Errorf("12-hour did not set hour12: hour12=%v", w.hour12)
+	if !d.hour12 || w.hour12 {
+		t.Errorf("12-hour draft: draft=%v desktop=%v", d.hour12, w.hour12)
 	}
 	if len(saved) != savedCount {
-		t.Errorf("12-hour persisted during draft preview, want draft until Save: %+v", saved[savedCount:])
+		t.Errorf("12-hour persisted during draft preview: %+v", saved[savedCount:])
 	}
 	click("24-hour")
-	if w.hour12 {
-		t.Errorf("24-hour did not clear hour12: hour12=%v", w.hour12)
+	if d.hour12 {
+		t.Errorf("24-hour did not clear draft hour12: %v", d.hour12)
 	}
 	if len(saved) != savedCount {
-		t.Errorf("24-hour persisted during draft preview, want draft until Save: %+v", saved[savedCount:])
+		t.Errorf("24-hour persisted during draft preview: %+v", saved[savedCount:])
 	}
 	click("Always on top: On")
-	if w.pinned {
-		t.Error("switch did not unpin")
+	if d.pinned || !w.pinned {
+		t.Errorf("Always on top draft: draft=%v desktop=%v, want draft false desktop true", d.pinned, w.pinned)
 	}
 	if _, ok := tt.Find("Always on top: Off"); !ok {
 		t.Error("switch label did not update to Always on top: Off")
 	}
 	select {
 	case v := <-pinCh:
+		t.Errorf("pin callback called during draft preview: %v", v)
+	default:
+	}
+	click("Save")
+	select {
+	case v := <-pinCh:
 		if v {
 			t.Error("pin callback got true after unpin, want false")
 		}
 	case <-time.After(time.Second):
-		t.Error("pin callback was not called")
+		t.Error("pin callback was not called after Save")
+	}
+	if w.pinned {
+		t.Error("desktop still pinned after Save")
 	}
 	click("Always on top: Off")
-	if !w.pinned {
-		t.Error("switch did not re-pin")
+	if !d.pinned {
+		t.Error("switch did not re-pin draft")
 	}
 	if _, ok := tt.Find("Always on top: On"); !ok {
 		t.Error("switch label did not update back to Always on top: On")
 	}
+	click("Save")
 	select {
 	case v := <-pinCh:
 		if !v {
-			t.Error("pin callback got false after re-pin, want true")
+			t.Error("pin callback got false after re-pin Save, want true")
 		}
 	case <-time.After(time.Second):
-		t.Error("pin callback was not called on re-pin")
+		t.Error("pin callback was not called on re-pin Save")
+	}
+	if !w.pinned {
+		t.Error("desktop not re-pinned after Save")
 	}
 	click("Start with Windows: Off")
+	if !d.startAtLogin || w.startAtLogin || loginOn || len(loginCalls) != 0 {
+		t.Errorf("startup draft: draft=%v desktop=%v loginOn=%v calls=%v", d.startAtLogin, w.startAtLogin, loginOn, loginCalls)
+	}
+	click("Save")
 	if !w.startAtLogin || !loginOn || len(loginCalls) != 1 || !loginCalls[0] {
-		t.Errorf("startup toggle on: startAtLogin=%v loginOn=%v calls=%v", w.startAtLogin, loginOn, loginCalls)
+		t.Errorf("startup toggle on after Save: startAtLogin=%v loginOn=%v calls=%v", w.startAtLogin, loginOn, loginCalls)
 	}
 	if _, ok := tt.Find("Start with Windows: On"); !ok {
-		t.Error("startup toggle label did not switch to On")
+		t.Error("startup toggle label did not switch to On after Save")
 	}
 	click("Start with Windows: On")
+	if d.startAtLogin {
+		t.Error("startup switch did not clear draft startAtLogin")
+	}
+	click("Save")
 	if w.startAtLogin || loginOn || len(loginCalls) != 2 || loginCalls[1] {
-		t.Errorf("startup toggle off: startAtLogin=%v loginOn=%v calls=%v", w.startAtLogin, loginOn, loginCalls)
+		t.Errorf("startup toggle off after Save: startAtLogin=%v loginOn=%v calls=%v", w.startAtLogin, loginOn, loginCalls)
 	}
 	loginFail = true
 	click("Start with Windows: Off")
-	if w.startAtLogin || !w.loginErr {
-		t.Errorf("login failure: startAtLogin=%v loginErr=%v, want unchanged state and error", w.startAtLogin, w.loginErr)
+	click("Save")
+	if w.startAtLogin || !d.loginErr {
+		t.Errorf("login failure: desktop startAtLogin=%v draft loginErr=%v, want false and error", w.startAtLogin, d.loginErr)
 	}
 	if _, ok := tt.Find("Couldn't change the startup setting."); !ok {
 		t.Error("startup failure hint not shown")
 	}
 	st.switchTab("General")
 	click("English")
-	if w.lang != langEN || w.langPref != "en" {
-		t.Errorf("English choice: lang=%q pref=%q", w.lang, w.langPref)
+	if d.lang != langEN || d.langPref != "en" || w.langPref != "" {
+		t.Errorf("English choice draft: lang=%q pref=%q desktopPref=%q", d.lang, d.langPref, w.langPref)
 	}
 	click("Save")
-	if saved[len(saved)-1].Language != "en" {
-		t.Errorf("English not saved: %+v", saved[len(saved)-1])
+	if w.langPref != "en" || saved[len(saved)-1].Language != "en" {
+		t.Errorf("English not saved: desktopPref=%q saved=%+v", w.langPref, saved[len(saved)-1])
 	}
 	click("System language")
-	if w.lang != langEN || w.langPref != "" {
-		t.Errorf("System language choice: lang=%q pref=%q", w.lang, w.langPref)
+	if d.lang != langEN || d.langPref != "" {
+		t.Errorf("System language choice draft: lang=%q pref=%q", d.lang, d.langPref)
 	}
 	click("Save")
-	if saved[len(saved)-1].Language != "" {
-		t.Errorf("System language not saved: %+v", saved[len(saved)-1])
+	if w.langPref != "" || saved[len(saved)-1].Language != "" {
+		t.Errorf("System language not saved: desktopPref=%q saved=%+v", w.langPref, saved[len(saved)-1])
 	}
 	click("简体中文")
-	if w.lang != langZH || w.langPref != "zh-Hans" {
-		t.Errorf("Chinese choice: lang=%q pref=%q", w.lang, w.langPref)
+	if d.lang != langZH || d.langPref != "zh-Hans" || w.lang != langEN {
+		t.Errorf("Chinese choice draft: draftLang=%q pref=%q desktopLang=%q", d.lang, d.langPref, w.lang)
 	}
 	if _, ok := tt.Find("设置"); !ok {
-		t.Error("settings panel did not relocalize to Chinese")
+		t.Error("settings panel did not relocalize to Chinese in draft")
 	}
-	for _, label := range []string{"通用", "时钟", "表盘", "背景图片", "关于", "最小化", "全屏", "关闭"} {
+	for _, label := range []string{"通用", "时钟", "表盘", "关于", "最小化", "全屏", "关闭"} {
 		if _, ok := tt.Find(label); !ok {
 			t.Errorf("Chinese settings panel missing %q", label)
 		}
 	}
 	click("保存")
-	if saved[len(saved)-1].Language != "zh-Hans" {
-		t.Errorf("Chinese not saved: %+v", saved[len(saved)-1])
+	if w.lang != langZH || w.langPref != "zh-Hans" || saved[len(saved)-1].Language != "zh-Hans" {
+		t.Errorf("Chinese not saved: desktopLang=%q pref=%q saved=%+v", w.lang, w.langPref, saved[len(saved)-1])
 	}
 	click("跟随系统语言")
-	if w.lang != langEN || w.langPref != "" {
-		t.Errorf("System language choice after Chinese: lang=%q pref=%q", w.lang, w.langPref)
+	if d.lang != langEN || d.langPref != "" {
+		t.Errorf("System language choice after Chinese draft: lang=%q pref=%q", d.lang, d.langPref)
 	}
 	click("Save")
-	if saved[len(saved)-1].Language != "" {
-		t.Errorf("System language after Chinese not saved: %+v", saved[len(saved)-1])
+	if w.lang != langEN || w.langPref != "" || saved[len(saved)-1].Language != "" {
+		t.Errorf("System language after Chinese not saved: desktopLang=%q pref=%q saved=%+v", w.lang, w.langPref, saved[len(saved)-1])
 	}
 	if _, ok := tt.Find("Settings"); !ok {
 		t.Error("settings panel did not relocalize back to English")
-	}
-	if refreshCalls == 0 {
-		t.Error("settings changes did not request a main window refresh")
 	}
 }
 
@@ -569,7 +592,7 @@ func TestSettingsAboutTab(t *testing.T) {
 	st := newSettingsTester(t, w, now)
 	st.switchTab("About")
 	assertSettingsLabelsInside(t, st.tt, []string{
-		"Settings", "General", "Clock", "Face", "Background", "About",
+		"Settings", "General", "Clock", "Face", "About",
 		"Updates", "Version " + currentAppVersion(), "You're up to date.",
 		"Checks automatically after launch and once a day.",
 		"Check for Updates", "Open Releases",
@@ -583,7 +606,7 @@ func TestSettingsAboutTab(t *testing.T) {
 	if updateCalls != 1 {
 		t.Errorf("update callback calls = %d, want 1", updateCalls)
 	}
-	w.updateAvailable = "0.3.0"
+	st.s.w.updateAvailable = "0.3.0"
 	st.frame()
 	if _, ok := st.tt.Find("Update available: v0.3.0"); !ok {
 		t.Error("About tab does not show update available status")
@@ -1440,7 +1463,7 @@ func TestSettingsWindowControls(t *testing.T) {
 		t.Fatalf("clicking Minimize with nil window: %v", err)
 	}
 	st.tt.Frame()
-	w.pickerOpen = true
+	st.s.w.pickerOpen = true
 	st.switchTab("Clock")
 	if err := st.tt.Click("Close"); err != nil {
 		t.Fatalf("clicking Close with nil window: %v", err)
@@ -1448,8 +1471,11 @@ func TestSettingsWindowControls(t *testing.T) {
 	if !st.s.closed {
 		t.Error("Close click with nil window did not mark closed")
 	}
+	if st.s.w != nil && st.s.w.pickerOpen {
+		t.Error("Close click left draft pickerOpen true")
+	}
 	if w.pickerOpen {
-		t.Error("Close click left pickerOpen true")
+		t.Error("Close click changed desktop pickerOpen")
 	}
 }
 
@@ -1462,7 +1488,7 @@ func TestSettingsWindowFullscreenLayout(t *testing.T) {
 	tt := ui.NewTesterWith(s.view, 1000, 700, ui.TesterOptions{Now: now})
 	tt.Frame()
 	settleSettings(t, tt)
-	assertSettingsLabelsInside(t, tt, []string{"Settings", "General", "Clock", "Background", "About", "Appearance", "Theme", "System", "Light", "Dark"}, 1000, 700)
+	assertSettingsLabelsInside(t, tt, []string{"Settings", "General", "Clock", "Face", "About", "Appearance", "Theme", "System", "Light", "Dark"}, 1000, 700)
 	origin := settingsPad + (float32(1000)-2*settingsPad-float32(settingsSidebarW+settingsBodyGap+settingsContentW))/2
 	general, ok := tt.Find("General")
 	if !ok {
@@ -1639,8 +1665,8 @@ func TestSettingsTabTransition(t *testing.T) {
 		t.Fatalf("clicking Face tab: %v", err)
 	}
 	st.tt.Frame()
-	if w.settingsTab != settingsTabFace {
-		t.Fatalf("settingsTab = %d after Face click, want %d", w.settingsTab, settingsTabFace)
+	if st.s.w.settingsTab != settingsTabFace {
+		t.Fatalf("draft settingsTab = %d after Face click, want %d", st.s.w.settingsTab, settingsTabFace)
 	}
 	if !st.tt.FramePending() {
 		t.Fatal("tab switch did not request transition frames")
@@ -2048,9 +2074,9 @@ func TestSettingsSidebarCapsuleSlides(t *testing.T) {
 	if !ok {
 		t.Fatal("Clock tab label not found")
 	}
-	bgR, ok := tt.Find("Background")
+	faceR, ok := tt.Find("Face")
 	if !ok {
-		t.Fatal("Background tab label not found")
+		t.Fatal("Face tab label not found")
 	}
 	aboutR, ok := tt.Find("About")
 	if !ok {
@@ -2058,13 +2084,13 @@ func TestSettingsSidebarCapsuleSlides(t *testing.T) {
 	}
 	genC := genR.Y + genR.H/2
 	clockC := clockR.Y + clockR.H/2
-	bgC := bgR.Y + bgR.H/2
+	faceC := faceR.Y + faceR.H/2
 	aboutC := aboutR.Y + aboutR.H/2
-	if !(genC < clockC && clockC < bgC && bgC < aboutC) {
-		t.Fatalf("sidebar rows out of order or About not at the bottom: %.1f %.1f %.1f %.1f", genC, clockC, bgC, aboutC)
+	if !(genC < clockC && clockC < faceC && faceC < aboutC) {
+		t.Fatalf("sidebar rows out of order or About not at the bottom: %.1f %.1f %.1f %.1f", genC, clockC, faceC, aboutC)
 	}
-	if aboutC-bgC <= float32(settingsTabItemH+settingsSidebarGap)+6 {
-		t.Errorf("gap above bottom About row = %.1f, want a flexible spacer between the top tabs and About", aboutC-bgC)
+	if aboutC-faceC <= float32(settingsTabItemH+settingsSidebarGap)+6 {
+		t.Errorf("gap above bottom About row = %.1f, want a flexible spacer between the top tabs and About", aboutC-faceC)
 	}
 	img := tt.Image()
 	idle := checkCapsuleAt(t, img, st.height, genC, "settled General")
@@ -2111,14 +2137,14 @@ func TestSettingsSidebarCapsuleSlides(t *testing.T) {
 	tt.Frame()
 	st.settle()
 	checkCapsuleAt(t, tt.Image(), st.height, clockC, "settled Clock")
-	clickTab("Background")
-	slideMid(clockC, bgC, "Background")
+	clickTab("Face")
+	slideMid(clockC, faceC, "Face")
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
 	st.settle()
-	checkCapsuleAt(t, tt.Image(), st.height, bgC, "settled Background")
+	checkCapsuleAt(t, tt.Image(), st.height, faceC, "settled Face")
 	clickTab("About")
-	slideMid(bgC, aboutC, "About")
+	slideMid(faceC, aboutC, "About")
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
 	st.settle()
@@ -2139,8 +2165,8 @@ func TestSettingsAboutPinnedToSidebarBottom(t *testing.T) {
 		topTabs []string
 		hidden  []string
 	}{
-		{"classic", faceClassic, []string{"General", "Clock", "Face", "Background"}, nil},
-		{"script", faceScript, []string{"General", "Clock", "Face", "Background"}, nil},
+		{"classic", faceClassic, []string{"General", "Clock", "Face"}, nil},
+		{"script", faceScript, []string{"General", "Clock", "Face"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := &widget{pinned: defaultPinned, face: tc.face, lang: langEN, settingsTab: settingsTabFace}
@@ -2244,7 +2270,8 @@ func TestSettingsMaxHeightScrollsOverflow(t *testing.T) {
 	if !ok {
 		t.Fatal("About tab label not found")
 	}
-	tt.Scroll(340, float32(st.height)/2, 0, 600)
+	contentTop := float32(settingsPad + settingsHeaderH + settingsRootGap)
+	tt.Scroll(340, float32(st.height)/2, 0, 300)
 	tt.Frame()
 	genAfter, _ := tt.Find("General")
 	aboutAfter, _ := tt.Find("About")
@@ -2252,10 +2279,15 @@ func TestSettingsMaxHeightScrollsOverflow(t *testing.T) {
 		t.Errorf("sidebar moved while scrolling: General %+v -> %+v, About %+v -> %+v, want fixed sidebar", genBefore, genAfter, aboutBefore, aboutAfter)
 	}
 	scrolled, ok := tt.Find("Choose Image…")
+	for i := 0; i < 12 && (!ok || scrolled.Y+scrolled.H > float32(st.height) || scrolled.Y < contentTop-2); i++ {
+		tt.Scroll(340, float32(st.height)/2, 0, 300)
+		tt.Frame()
+		scrolled, ok = tt.Find("Choose Image…")
+	}
 	if !ok {
 		t.Fatal("Choose Image… label not found after scrolling")
 	}
-	if scrolled.Y+scrolled.H > float32(st.height) || scrolled.Y < settingsPad+settingsHeaderH+settingsRootGap-2 {
+	if scrolled.Y+scrolled.H > float32(st.height) || scrolled.Y < contentTop-2 {
 		t.Errorf("Choose Image… at %.1f..%.1f still clipped in %d-high window after scrolling", scrolled.Y, scrolled.Y+scrolled.H, st.height)
 	}
 	if scrolled.Y >= choose.Y {
@@ -2454,7 +2486,7 @@ func TestSettingsSidebarTabsLeftAligned(t *testing.T) {
 	st.tt.Frame()
 	st.settle()
 	img := st.tt.Image()
-	for _, label := range []string{"General", "Clock", "Face", "Background", "About"} {
+	for _, label := range []string{"General", "Clock", "Face", "About"} {
 		r, ok := st.tt.Find(label)
 		if !ok {
 			t.Fatalf("missing tab %q", label)

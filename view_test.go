@@ -821,24 +821,28 @@ func TestThemeToggleWorksOnFlipClock(t *testing.T) {
 	tt.Frame()
 	light := append([]byte(nil), tt.Image().Pix...)
 	panel := newSettingsTester(t, w, now)
+	d := panel.s.w
 	if err := panel.tt.Click("Dark"); err != nil {
 		t.Fatalf("clicking Dark on flip clock: %v", err)
 	}
 	panel.tt.Frame()
 	tt.Frame()
-	if !w.isDark() || w.theme != "dark" {
-		t.Fatalf("flip clock: after Dark isDark=%v theme=%q, want dark override", w.isDark(), w.theme)
+	if d.theme != "dark" || w.theme != "" || w.isDark() {
+		t.Fatalf("flip clock: draft=%q desktop=%q, want draft dark preview only", d.theme, w.theme)
 	}
-	if len(saved) != 0 {
-		t.Fatalf("flip clock: draft preview saved early: %+v", saved)
+	if !bytes.Equal(light, tt.Image().Pix) {
+		t.Error("flip clock: desktop changed during draft preview before Save")
+	}
+	if len(saved) != 0 || refreshed != 0 {
+		t.Fatalf("draft preview saved=%+v refreshed=%d, want no desktop side effects", saved, refreshed)
 	}
 	panel.click("Save")
 	tt.Frame()
-	if len(saved) != 1 || saved[0].Theme != "dark" {
-		t.Fatalf("flip clock: saved = %+v, want one record with theme dark", saved)
+	if !w.isDark() || w.theme != "dark" || len(saved) != 1 || saved[0].Theme != "dark" {
+		t.Fatalf("flip clock after Save: isDark=%v theme=%q saved=%+v", w.isDark(), w.theme, saved)
 	}
 	if refreshed == 0 {
-		t.Fatalf("flip clock: refresh=%d, want main window refreshed", refreshed)
+		t.Fatalf("flip clock: refresh=%d after Save, want main window refreshed", refreshed)
 	}
 	if bytes.Equal(light, tt.Image().Pix) {
 		t.Error("flip clock: dark theme renders identical pixels to light theme")
@@ -848,11 +852,14 @@ func TestThemeToggleWorksOnFlipClock(t *testing.T) {
 	}
 	panel.tt.Frame()
 	tt.Frame()
-	if w.isDark() || w.theme != "" {
-		t.Fatalf("flip clock: after System isDark=%v theme=%q, want system light", w.isDark(), w.theme)
+	if d.theme != "" || w.theme != "dark" {
+		t.Fatalf("flip clock: draft=%q desktop=%q before Save System", d.theme, w.theme)
 	}
 	panel.click("Save")
 	tt.Frame()
+	if w.isDark() || w.theme != "" {
+		t.Fatalf("flip clock: after System Save isDark=%v theme=%q, want system light", w.isDark(), w.theme)
+	}
 	if len(saved) != 2 || saved[1].Theme != "" {
 		t.Fatalf("flip clock: saved = %+v, want second record with no theme override", saved)
 	}
@@ -872,39 +879,42 @@ func TestTimeFormatToggleOnFlipClock(t *testing.T) {
 	tt.Frame()
 	before := append([]byte(nil), tt.Image().Pix...)
 	panel := newSettingsTester(t, w, now)
+	d := panel.s.w
 	panel.switchTab("Clock")
 	if err := panel.tt.Click("12-hour"); err != nil {
 		t.Fatalf("clicking 12-hour: %v", err)
 	}
 	panel.tt.Frame()
 	tt.Frame()
-	if !w.hour12 {
-		t.Fatal("hour12 is false after clicking 12-hour")
+	if !d.hour12 || w.hour12 {
+		t.Fatalf("12-hour: draft=%v desktop=%v, want draft true and desktop unchanged", d.hour12, w.hour12)
 	}
-	if len(saved) != 0 {
-		t.Fatalf("saved = %+v, want draft preview before Save", saved)
+	if !bytes.Equal(before, tt.Image().Pix) {
+		t.Error("desktop changed during 12-hour draft preview before Save")
 	}
-	if refreshed == 0 {
-		t.Fatalf("12-hour: refresh=%d, want main window refreshed", refreshed)
-	}
-	if bytes.Equal(before, tt.Image().Pix) {
-		t.Error("turning on 12-hour time did not change the flip clock rendering")
+	if len(saved) != 0 || refreshed != 0 {
+		t.Fatalf("12-hour draft saved=%+v refreshed=%d, want no side effects", saved, refreshed)
 	}
 	panel.click("Save")
-	if len(saved) != 1 || !saved[0].Hour12 {
-		t.Fatalf("saved = %+v, want one record with hour12 true after Save", saved)
+	tt.Frame()
+	if !w.hour12 || len(saved) != 1 || !saved[0].Hour12 || refreshed == 0 {
+		t.Fatalf("after Save 12-hour: desktop hour12=%v saved=%+v refreshed=%d", w.hour12, saved, refreshed)
+	}
+	if bytes.Equal(before, tt.Image().Pix) {
+		t.Error("turning on 12-hour time did not change the flip clock rendering after Save")
 	}
 	if err := panel.tt.Click("24-hour"); err != nil {
 		t.Fatalf("clicking 24-hour: %v", err)
 	}
 	panel.tt.Frame()
 	tt.Frame()
-	if w.hour12 {
-		t.Fatal("hour12 is true after clicking 24-hour")
+	if d.hour12 || !w.hour12 {
+		t.Fatalf("24-hour: draft=%v desktop=%v, want draft false and desktop still true", d.hour12, w.hour12)
 	}
 	panel.click("Save")
-	if len(saved) != 2 || saved[1].Hour12 {
-		t.Fatalf("saved = %+v, want second record with hour12 false after Save", saved)
+	tt.Frame()
+	if w.hour12 || len(saved) != 2 || saved[1].Hour12 {
+		t.Fatalf("after Save 24-hour: desktop hour12=%v saved=%+v", w.hour12, saved)
 	}
 }
 
@@ -920,6 +930,7 @@ func TestTimeFormatToggleWorksOnEveryFace(t *testing.T) {
 		tt.Frame()
 		before := append([]byte(nil), tt.Image().Pix...)
 		panel := newSettingsTester(t, w, now)
+		d := panel.s.w
 		panel.switchTab("Clock")
 		if err := panel.tt.Click("12-hour"); err != nil {
 			t.Errorf("face %d: clicking 12-hour: %v", face, err)
@@ -927,18 +938,23 @@ func TestTimeFormatToggleWorksOnEveryFace(t *testing.T) {
 		}
 		panel.tt.Frame()
 		tt.Frame()
-		if !w.hour12 {
-			t.Errorf("face %d: hour12 is false after clicking 12-hour", face)
+		if !d.hour12 || w.hour12 {
+			t.Errorf("face %d: 12-hour draft=%v desktop=%v, want draft true and desktop unchanged", face, d.hour12, w.hour12)
+		}
+		if !bytes.Equal(before, tt.Image().Pix) {
+			t.Errorf("face %d: desktop changed during preview before Save", face)
 		}
 		panel.click("Save")
-		if len(saved) != 1 || !saved[0].Hour12 {
-			t.Errorf("face %d: saved = %+v, want one record with hour12 true after Save", face, saved)
+		tt.Frame()
+		if !w.hour12 || len(saved) != 1 || !saved[0].Hour12 {
+			t.Errorf("face %d: after Save hour12=%v saved=%+v, want true", face, w.hour12, saved)
+			continue
 		}
 		if refreshed == 0 {
-			t.Errorf("face %d: refresh=%d, want main window refreshed", face, refreshed)
+			t.Errorf("face %d: refresh=%d after Save, want main window refreshed", face, refreshed)
 		}
 		if bytes.Equal(before, tt.Image().Pix) {
-			t.Errorf("face %d: turning on 12-hour time did not change rendering", face)
+			t.Errorf("face %d: turning on 12-hour time did not change rendering after Save", face)
 		}
 		if err := panel.tt.Click("24-hour"); err != nil {
 			t.Errorf("face %d: clicking 24-hour: %v", face, err)
@@ -946,12 +962,13 @@ func TestTimeFormatToggleWorksOnEveryFace(t *testing.T) {
 		}
 		panel.tt.Frame()
 		tt.Frame()
-		if w.hour12 {
-			t.Errorf("face %d: hour12 is true after clicking 24-hour", face)
+		if d.hour12 || !w.hour12 {
+			t.Errorf("face %d: 24-hour draft=%v desktop=%v, want draft false desktop true", face, d.hour12, w.hour12)
 		}
 		panel.click("Save")
-		if len(saved) != 2 || saved[1].Hour12 {
-			t.Errorf("face %d: saved = %+v, want second record with hour12 false after Save", face, saved)
+		tt.Frame()
+		if w.hour12 || len(saved) != 2 || saved[1].Hour12 {
+			t.Errorf("face %d: after Save 24-hour hour12=%v saved=%+v", face, w.hour12, saved)
 		}
 	}
 }
@@ -1115,6 +1132,7 @@ func TestThemeToggleChangesFaceAndSaves(t *testing.T) {
 	tt.Frame()
 	light := append([]byte(nil), tt.Image().Pix...)
 	panel := newSettingsTester(t, w, now)
+	d := panel.s.w
 	click := func(label string) {
 		t.Helper()
 		if err := panel.tt.Click(label); err != nil {
@@ -1124,40 +1142,40 @@ func TestThemeToggleChangesFaceAndSaves(t *testing.T) {
 		tt.Frame()
 	}
 	click("Dark")
-	if !w.isDark() || w.theme != "dark" {
-		t.Fatalf("after Dark: isDark=%v theme=%q, want dark override", w.isDark(), w.theme)
+	if d.theme != "dark" || w.theme != "" || w.isDark() {
+		t.Fatalf("after Dark draft: draft=%q desktop=%q", d.theme, w.theme)
 	}
-	if len(saved) != 0 {
-		t.Fatalf("saved = %+v, want draft preview before Save", saved)
+	if len(saved) != 0 || refreshed != 0 {
+		t.Fatalf("draft preview saved=%+v refreshed=%d, want no side effects", saved, refreshed)
+	}
+	if !bytes.Equal(light, tt.Image().Pix) {
+		t.Error("desktop changed during draft preview before Save")
 	}
 	click("Save")
-	if len(saved) != 1 || saved[0].Theme != "dark" {
-		t.Fatalf("saved = %+v, want one record with theme dark", saved)
-	}
-	if refreshed == 0 {
-		t.Fatalf("after Dark: refresh=%d, want main window refreshed", refreshed)
+	if !w.isDark() || w.theme != "dark" || len(saved) != 1 || saved[0].Theme != "dark" || refreshed == 0 {
+		t.Fatalf("after Save Dark: isDark=%v theme=%q saved=%+v refreshed=%d", w.isDark(), w.theme, saved, refreshed)
 	}
 	if bytes.Equal(light, tt.Image().Pix) {
-		t.Error("dark face renders identical pixels to light face")
+		t.Error("dark face renders identical pixels to light face after Save")
 	}
 	click("System")
-	if w.isDark() || w.theme != "" {
-		t.Fatalf("after System: isDark=%v theme=%q, want following system light", w.isDark(), w.theme)
+	if d.theme != "" || w.theme != "dark" {
+		t.Fatalf("after System draft: draft=%q desktop=%q", d.theme, w.theme)
 	}
 	click("Save")
-	if len(saved) != 2 || saved[1].Theme != "" {
-		t.Fatalf("saved = %+v, want second record with no theme override", saved)
+	if w.isDark() || w.theme != "" || len(saved) != 2 || saved[1].Theme != "" {
+		t.Fatalf("after Save System: isDark=%v theme=%q saved=%+v", w.isDark(), w.theme, saved)
 	}
 	if !bytes.Equal(light, tt.Image().Pix) {
 		t.Error("returning to system light did not restore the light face pixels")
 	}
 	click("Light")
-	if w.isDark() || w.theme != "light" {
-		t.Fatalf("after Light: isDark=%v theme=%q", w.isDark(), w.theme)
+	if d.theme != "light" || w.theme != "" {
+		t.Fatalf("after Light draft: draft=%q desktop=%q", d.theme, w.theme)
 	}
 	click("Save")
-	if len(saved) != 3 || saved[2].Theme != "light" {
-		t.Fatalf("after Light Save: saved=%+v", saved)
+	if w.isDark() || w.theme != "light" || len(saved) != 3 || saved[2].Theme != "light" {
+		t.Fatalf("after Save Light: isDark=%v theme=%q saved=%+v", w.isDark(), w.theme, saved)
 	}
 }
 

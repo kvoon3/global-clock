@@ -44,6 +44,7 @@ func scrollClockPickerTo(t *testing.T, st *settingsTester, label string) ui.Rect
 
 func TestSettingsClockTabShowsTimeZoneSection(t *testing.T) {
 	st, w := newClockSettingsTester(t, nil)
+	d := st.s.w
 	st.switchTab("Clock")
 	assertSettingsLabelsInside(t, st.tt, []string{
 		"Time zone", "Serbia · Belgrade", "Local time 14:00",
@@ -53,16 +54,19 @@ func TestSettingsClockTabShowsTimeZoneSection(t *testing.T) {
 	}, st.width, st.height)
 	st.click("12-hour")
 	st.frame()
-	if !w.hour12 {
-		t.Error("12-hour choice did not update hour12")
+	if !d.hour12 {
+		t.Error("12-hour choice did not update draft hour12")
+	}
+	if w.hour12 {
+		t.Error("preview changed desktop hour12 before Save")
 	}
 	if _, ok := st.tt.Find("Local time 2:00 PM"); !ok {
 		t.Error("zone section did not reformat local time to 12-hour")
 	}
 	st.click("24-hour")
 	st.frame()
-	if w.hour12 {
-		t.Error("24-hour choice did not clear hour12")
+	if d.hour12 {
+		t.Error("24-hour choice did not clear draft hour12")
 	}
 	if _, ok := st.tt.Find("Local time 14:00"); !ok {
 		t.Error("zone section did not restore 24-hour local time")
@@ -76,17 +80,18 @@ func TestSettingsClockChangeZoneDraftSavePrevious(t *testing.T) {
 		w.saveLook = func(p prefs) { saved = append(saved, p) }
 		w.refresh = func() { refreshCalls++ }
 	})
+	d := st.s.w
 	st.switchTab("Clock")
 	st.click("Change Time Zone…")
-	if !w.zonePickerOpen {
-		t.Fatal("Change Time Zone… did not open the zone picker")
+	if !d.zonePickerOpen {
+		t.Fatal("Change Time Zone… did not open the draft zone picker")
 	}
 	assertSettingsLabelsInside(t, st.tt, []string{
 		"Back", "Choose time zone", "Pinned", "China · Shanghai", "Serbia · Belgrade",
 		"All places", "Argentina · Buenos Aires",
 	}, st.width, st.height)
 	st.click("Back")
-	if w.zonePickerOpen {
+	if d.zonePickerOpen {
 		t.Fatal("Back did not close the zone picker")
 	}
 	if _, ok := st.tt.Find("Change Time Zone…"); !ok {
@@ -98,14 +103,17 @@ func TestSettingsClockChangeZoneDraftSavePrevious(t *testing.T) {
 	if !ok {
 		t.Fatal("buenos-aires missing from clock places")
 	}
-	if w.zone != buenosIdx {
-		t.Errorf("zone = %d, want buenos-aires %d", w.zone, buenosIdx)
+	if d.zone != buenosIdx {
+		t.Errorf("draft zone = %d, want buenos-aires %d", d.zone, buenosIdx)
 	}
-	if w.zonePickerOpen {
+	if w.zone != 0 {
+		t.Errorf("desktop zone = %d after preview, want belgrade 0", w.zone)
+	}
+	if d.zonePickerOpen {
 		t.Error("choosing a place left the picker open")
 	}
-	if refreshCalls == 0 {
-		t.Error("choosing a place did not refresh the main window")
+	if refreshCalls != 0 {
+		t.Errorf("preview refreshed desktop %d times, want no live desktop refresh before Save", refreshCalls)
 	}
 	if _, ok := st.tt.Find("Argentina · Buenos Aires"); !ok {
 		t.Error("Clock tab did not preview the chosen place")
@@ -123,21 +131,35 @@ func TestSettingsClockChangeZoneDraftSavePrevious(t *testing.T) {
 	if len(saved) != 1 || saved[0].Zone != "buenos-aires" {
 		t.Errorf("Save persisted %+v, want one record with zone buenos-aires", saved)
 	}
+	if w.zone != buenosIdx {
+		t.Errorf("desktop zone = %d after Save, want buenos-aires %d", w.zone, buenosIdx)
+	}
+	if refreshCalls == 0 {
+		t.Error("Save did not refresh the main window")
+	}
 	if _, ok := st.tt.Find("Previewing unsaved changes"); ok {
 		t.Error("footer still shows unsaved preview after Save")
 	}
-	if _, ok := st.tt.Find("Previous settings"); !ok {
-		t.Fatal("Previous settings button missing after Save")
+	target, ok := st.s.previousTarget()
+	if !ok || target.Zone != "belgrade" {
+		t.Fatalf("previous target after Save = %+v ok=%v, want belgrade", target, ok)
 	}
-	st.click("Previous settings")
-	if w.zone != 0 {
-		t.Errorf("zone = %d after Previous settings, want baseline belgrade", w.zone)
+	st.s.openPreviousPreview()
+	st.s.restorePreviousPreview()
+	st.frame()
+	if d.zone != 0 {
+		t.Errorf("draft zone = %d after restoring previous target, want belgrade", d.zone)
+	}
+	if w.zone != buenosIdx {
+		t.Errorf("desktop zone = %d after preview restore, want still buenos-aires until Save", w.zone)
 	}
 	if _, ok := st.tt.Find("Serbia · Belgrade"); !ok {
-		t.Error("Previous settings did not restore the baseline place label")
+		t.Error("restored draft did not show baseline place label")
 	}
-	if len(saved) != 1 {
-		t.Errorf("Previous settings persisted a new record: %+v", saved)
+	st.s.saveDraft()
+	st.frame()
+	if w.zone != 0 || len(saved) != 2 {
+		t.Errorf("after saving restored baseline: desktop zone=%d saved=%+v", w.zone, saved)
 	}
 }
 
@@ -146,18 +168,22 @@ func TestSettingsClockZoneRevertsOnCloseWithoutSave(t *testing.T) {
 	st, w := newClockSettingsTester(t, func(w *widget) {
 		w.saveLook = func(p prefs) { saved = append(saved, p) }
 	})
+	d := st.s.w
 	st.switchTab("Clock")
 	st.click("Change Time Zone…")
 	st.click("Argentina · Buenos Aires")
-	if w.zone == 0 {
+	if d.zone == 0 {
 		t.Fatal("zone choice did not change the draft zone")
+	}
+	if w.zone != 0 {
+		t.Fatal("zone choice changed desktop zone during preview")
 	}
 	st.s.close()
 	if !st.s.closed {
 		t.Fatal("close with nil window did not mark the settings closed")
 	}
 	if w.zone != 0 {
-		t.Errorf("zone = %d after closing without Save, want baseline belgrade", w.zone)
+		t.Errorf("desktop zone = %d after closing without Save, want belgrade", w.zone)
 	}
 	if len(saved) != 0 {
 		t.Errorf("closing without Save persisted %+v", saved)
@@ -169,16 +195,20 @@ func TestSettingsClockPickerPinTogglePersistsOnSave(t *testing.T) {
 	st, w := newClockSettingsTester(t, func(w *widget) {
 		w.saveLook = func(p prefs) { saved = append(saved, p) }
 	})
+	d := st.s.w
 	st.switchTab("Clock")
 	st.click("Change Time Zone…")
 	st.click("Pin Argentina · Buenos Aires")
-	if !w.isPinned("buenos-aires") {
-		t.Errorf("pinnedPlaces = %v, want buenos-aires pinned", w.pinnedPlaces)
+	if !d.isPinned("buenos-aires") {
+		t.Errorf("draft pinnedPlaces = %v, want buenos-aires pinned", d.pinnedPlaces)
 	}
-	if w.zone != 0 {
-		t.Errorf("zone = %d after pin toggle, want unchanged belgrade", w.zone)
+	if w.isPinned("buenos-aires") {
+		t.Errorf("desktop pinnedPlaces = %v changed before Save", w.pinnedPlaces)
 	}
-	if !w.zonePickerOpen {
+	if d.zone != 0 {
+		t.Errorf("draft zone = %d after pin toggle, want unchanged belgrade", d.zone)
+	}
+	if !d.zonePickerOpen {
 		t.Error("pin toggle closed the zone picker")
 	}
 	if len(saved) != 0 {
@@ -203,8 +233,8 @@ func TestSettingsClockPickerPinTogglePersistsOnSave(t *testing.T) {
 		t.Error("pin button did not relabel to Unpin")
 	}
 	st.click("Unpin China · Shanghai")
-	if w.isPinned("shanghai") {
-		t.Errorf("pinnedPlaces = %v, want shanghai unpinned", w.pinnedPlaces)
+	if d.isPinned("shanghai") {
+		t.Errorf("draft pinnedPlaces = %v, want shanghai unpinned", d.pinnedPlaces)
 	}
 	shanghai, ok := st.tt.Find("China · Shanghai")
 	if !ok {
@@ -221,6 +251,9 @@ func TestSettingsClockPickerPinTogglePersistsOnSave(t *testing.T) {
 	if len(saved[0].Pinned) != len(want) || saved[0].Pinned[0] != want[0] || saved[0].Pinned[1] != want[1] {
 		t.Errorf("saved pinned = %v, want %v", saved[0].Pinned, want)
 	}
+	if len(w.pinnedPlaces) != 2 || w.pinnedPlaces[0] != "belgrade" || w.pinnedPlaces[1] != "buenos-aires" {
+		t.Errorf("desktop pinnedPlaces = %v after Save, want %v", w.pinnedPlaces, want)
+	}
 }
 
 func TestSettingsClockPickerScrollsToDeepPlace(t *testing.T) {
@@ -228,6 +261,7 @@ func TestSettingsClockPickerScrollsToDeepPlace(t *testing.T) {
 	st, w := newClockSettingsTester(t, func(w *widget) {
 		w.saveLook = func(p prefs) { saved = append(saved, p) }
 	})
+	d := st.s.w
 	st.switchTab("Clock")
 	st.click("Change Time Zone…")
 	scrollClockPickerTo(t, st, "Japan · Tokyo")
@@ -236,10 +270,13 @@ func TestSettingsClockPickerScrollsToDeepPlace(t *testing.T) {
 	if !ok {
 		t.Fatal("tokyo missing from clock places")
 	}
-	if w.zone != tokyoIdx {
-		t.Errorf("zone = %d, want tokyo %d", w.zone, tokyoIdx)
+	if d.zone != tokyoIdx {
+		t.Errorf("draft zone = %d, want tokyo %d", d.zone, tokyoIdx)
 	}
-	if w.zonePickerOpen {
+	if w.zone != 0 {
+		t.Errorf("desktop zone = %d changed during preview", w.zone)
+	}
+	if d.zonePickerOpen {
 		t.Error("choosing a deep place left the picker open")
 	}
 	if _, ok := st.tt.Find("Local time 21:00"); !ok {
@@ -259,12 +296,13 @@ func TestSettingsClockChineseTimeZone(t *testing.T) {
 		now:          fixedClockSettingsNow(),
 	}
 	st := newSettingsTester(t, w, defaultSettingsNow())
+	d := st.s.w
 	st.switchTab("时钟")
 	assertSettingsLabelsInside(t, st.tt, []string{
 		"时区", "塞尔维亚 · 贝尔格莱德", "当地时间 14:00", "决定时钟的本地时间与四时轮转。", "更改时区…",
 	}, st.width, st.height)
 	st.click("更改时区…")
-	if !w.zonePickerOpen {
+	if !d.zonePickerOpen {
 		t.Fatal("更改时区… did not open the zone picker")
 	}
 	assertSettingsLabelsInside(t, st.tt, []string{
@@ -275,12 +313,27 @@ func TestSettingsClockChineseTimeZone(t *testing.T) {
 	if !ok {
 		t.Fatal("buenos-aires missing from clock places")
 	}
-	if w.zone != buenosIdx {
-		t.Errorf("zone = %d, want buenos-aires %d", w.zone, buenosIdx)
+	if d.zone != buenosIdx {
+		t.Errorf("draft zone = %d, want buenos-aires %d", d.zone, buenosIdx)
+	}
+	if w.zone != 0 {
+		t.Errorf("desktop zone = %d changed during preview", w.zone)
 	}
 	assertSettingsLabelsInside(t, st.tt, []string{
 		"时区", "阿根廷 · 布宜诺斯艾利斯", "当地时间 09:00",
 	}, st.width, st.height)
+}
+
+func waitPinCall(t *testing.T, pinCh <-chan bool, want bool) {
+	t.Helper()
+	select {
+	case got := <-pinCh:
+		if got != want {
+			t.Errorf("pin callback = %v, want %v", got, want)
+		}
+	case <-time.After(time.Second):
+		t.Fatalf("pin callback %v was not called", want)
+	}
 }
 
 func TestSettingsClockControls(t *testing.T) {
@@ -308,65 +361,81 @@ func TestSettingsClockControls(t *testing.T) {
 		},
 	}
 	st := newSettingsTester(t, w, now)
+	d := st.s.w
 	st.switchTab("Clock")
 	st.click("12-hour")
-	if !w.hour12 {
-		t.Error("12-hour choice did not set hour12")
+	if !d.hour12 || w.hour12 {
+		t.Errorf("12-hour: draft=%v desktop=%v, want draft true desktop false", d.hour12, w.hour12)
 	}
 	if len(saved) != 0 {
 		t.Errorf("12-hour choice persisted during draft preview: %+v", saved)
 	}
 	st.click("24-hour")
-	if w.hour12 {
-		t.Error("24-hour choice did not clear hour12")
+	if d.hour12 {
+		t.Error("24-hour choice did not clear draft hour12")
 	}
 	st.click("Always on top: On")
-	if w.pinned {
-		t.Error("switch did not unpin")
+	if d.pinned || !w.pinned {
+		t.Errorf("always on top: draft=%v desktop=%v, want draft false desktop true", d.pinned, w.pinned)
 	}
 	if _, ok := st.tt.Find("Always on top: Off"); !ok {
 		t.Error("switch label did not update to Always on top: Off")
 	}
 	select {
 	case v := <-pinCh:
-		if v {
-			t.Error("pin callback got true after unpin, want false")
-		}
-	case <-time.After(time.Second):
-		t.Fatal("pin callback was not called")
+		t.Errorf("pin callback called during draft preview: %v", v)
+	default:
+	}
+	st.click("Save")
+	waitPinCall(t, pinCh, false)
+	if w.pinned {
+		t.Error("desktop still pinned after Save")
 	}
 	st.click("Always on top: Off")
-	if !w.pinned {
-		t.Error("switch did not re-pin")
+	if !d.pinned || w.pinned {
+		t.Errorf("always on top back: draft=%v desktop=%v, want draft true desktop false", d.pinned, w.pinned)
 	}
-	select {
-	case v := <-pinCh:
-		if !v {
-			t.Error("pin callback got false after re-pin, want true")
-		}
-	case <-time.After(time.Second):
-		t.Fatal("pin callback was not called on re-pin")
+	st.click("Save")
+	waitPinCall(t, pinCh, true)
+	if !w.pinned {
+		t.Error("desktop not re-pinned after Save")
 	}
 	st.click("Start with Windows: Off")
+	if !d.startAtLogin || w.startAtLogin || loginOn || len(loginCalls) != 0 {
+		t.Errorf("startup draft: draft=%v desktop=%v loginOn=%v calls=%v, want draft true, no side effect yet", d.startAtLogin, w.startAtLogin, loginOn, loginCalls)
+	}
+	st.click("Save")
 	if !w.startAtLogin || !loginOn || len(loginCalls) != 1 || !loginCalls[0] {
-		t.Errorf("startup toggle on: startAtLogin=%v loginOn=%v calls=%v", w.startAtLogin, loginOn, loginCalls)
+		t.Errorf("startup toggle on after Save: desktop=%v loginOn=%v calls=%v", w.startAtLogin, loginOn, loginCalls)
 	}
 	st.click("Start with Windows: On")
+	if d.startAtLogin {
+		t.Error("startup switch did not clear draft startAtLogin")
+	}
+	st.click("Save")
 	if w.startAtLogin || loginOn || len(loginCalls) != 2 || loginCalls[1] {
-		t.Errorf("startup toggle off: startAtLogin=%v loginOn=%v calls=%v", w.startAtLogin, loginOn, loginCalls)
+		t.Errorf("startup toggle off after Save: desktop=%v loginOn=%v calls=%v", w.startAtLogin, loginOn, loginCalls)
 	}
 	loginFail = true
 	st.click("Start with Windows: Off")
-	if w.startAtLogin || !w.loginErr {
-		t.Errorf("login failure: startAtLogin=%v loginErr=%v, want unchanged state and error", w.startAtLogin, w.loginErr)
+	if !d.startAtLogin {
+		t.Error("startup switch did not set draft startAtLogin")
+	}
+	st.click("Save")
+	if w.startAtLogin || !d.loginErr {
+		t.Errorf("login failure: desktop startAtLogin=%v draft loginErr=%v, want false and error", w.startAtLogin, d.loginErr)
 	}
 	if _, ok := st.tt.Find("Couldn't change the startup setting."); !ok {
 		t.Error("startup failure hint not shown")
 	}
 	loginFail = false
 	st.click("Start with Windows: Off")
-	if !w.startAtLogin || w.loginErr {
-		t.Errorf("login retry: startAtLogin=%v loginErr=%v, want success and cleared error", w.startAtLogin, w.loginErr)
+	if !d.startAtLogin || d.loginErr {
+		t.Errorf("login retry draft: startAtLogin=%v loginErr=%v, want true, cleared", d.startAtLogin, d.loginErr)
+	}
+	st.click("Save")
+	if !w.startAtLogin || d.loginErr {
+		t.Errorf("login retry after Save: desktop startAtLogin=%v loginErr=%v, want true without error", w.startAtLogin, d.loginErr)
 	}
 	if _, ok := st.tt.Find("Couldn't change the startup setting."); ok {
 		t.Error("startup failure hint stayed after a successful retry")

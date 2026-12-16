@@ -74,7 +74,7 @@ func TestDynamicWallpaperShadersRenderDistinctFrames(t *testing.T) {
 func TestLiveWallpaperViewRendering(t *testing.T) {
 	at := time.Date(2026, 6, 15, 12, 30, 0, 0, clock.Belgrade)
 	fixed := func(time.Time) time.Time { return at }
-	w := &widget{face: faceClassic, lang: langEN, pinned: defaultPinned, wallpaper: singleWallpaper("live:aurora"), now: fixed}
+	w := &widget{face: faceFlip, lang: langEN, pinned: defaultPinned, wallpaper: singleWallpaper("live:aurora"), now: fixed}
 	img := renderWidgetImage(w, minSide, at)
 	if c := pixelAt(img, 15, 15); c.A < 200 {
 		t.Errorf("live wallpaper corner alpha = %d, want opaque background", c.A)
@@ -82,7 +82,7 @@ func TestLiveWallpaperViewRendering(t *testing.T) {
 	nightAt := time.Date(2026, 6, 15, 0, 30, 0, 0, clock.Belgrade)
 	dayAt := time.Date(2026, 6, 15, 12, 30, 0, 0, clock.Belgrade)
 	renderCycle := func(at time.Time) *image.RGBA {
-		cw := &widget{face: faceClassic, lang: langEN, pinned: defaultPinned, wallpaper: singleWallpaper(dayCycleSpec), now: func(time.Time) time.Time { return at }}
+		cw := &widget{face: faceFlip, lang: langEN, pinned: defaultPinned, wallpaper: singleWallpaper(dayCycleSpec), now: func(time.Time) time.Time { return at }}
 		return renderWidgetImage(cw, 72, at).(*image.RGBA)
 	}
 	night := renderCycle(nightAt)
@@ -104,7 +104,7 @@ func TestRotationWallpaperConfigAndPersistence(t *testing.T) {
 	var saved []prefs
 	w := &widget{
 		pinned:   defaultPinned,
-		face:     faceClassic,
+		face:     faceFlip,
 		lang:     langEN,
 		saveLook: func(p prefs) { saved = append(saved, p) },
 		refresh:  func() {},
@@ -179,7 +179,7 @@ func TestRotationWallpaperConfigAndPersistence(t *testing.T) {
 	if w.wallpaper.Mode != wallpaperModeSingle || w.wallpaper.Spec != "live:aurora" || len(w.wallpaper.Pool) != 0 {
 		t.Errorf("rotation off = %+v, want single live:aurora", w.wallpaper)
 	}
-	empty := &widget{pinned: defaultPinned, face: faceClassic, lang: langEN, saveLook: func(prefs) {}}
+	empty := &widget{pinned: defaultPinned, face: faceFlip, lang: langEN, saveLook: func(prefs) {}}
 	empty.setRotationMode(true)
 	if empty.wallpaper.Mode != wallpaperModeRotation || len(empty.wallpaper.Pool) != len(builtinBackgrounds) {
 		t.Errorf("rotate with no selection pool = %+v, want all builtin photos", empty.wallpaper)
@@ -233,7 +233,7 @@ func TestRotationChooseImageAddsToPool(t *testing.T) {
 	var saved []prefs
 	w := &widget{
 		pinned:    defaultPinned,
-		face:      faceClassic,
+		face:      faceFlip,
 		lang:      langEN,
 		wallpaper: wallpaperConfig{Mode: wallpaperModeRotation, Pool: []string{"builtin:beach"}, IntervalMinutes: 15},
 		saveLook:  func(p prefs) { saved = append(saved, p) },
