@@ -280,9 +280,7 @@ func (u *appUpdater) finishCheck(up *mygo.Update, err error) {
 		} else if u.mainWin != nil {
 			u.mainWin.Update(func() {
 				u.main.updateAvailable = version
-				if u.main.settingsWin != nil {
-					u.main.settingsWin.invalidate()
-				}
+				u.main.refreshSettings()
 				if u.main.tray != nil {
 					u.main.tray.refresh()
 				}

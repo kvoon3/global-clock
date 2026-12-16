@@ -10,16 +10,91 @@ A small desktop clock widget for macOS and Windows, written in pure Go with
 - 54 time zones. China · Shanghai and Serbia · Belgrade are pinned on top; pin
   or unpin any place from the menu.
 - Four faces: classic analogue, handwritten, flip clock, handwritten text
-  (`HH:mm` in the script font, sized to fill the window).
-- Light and dark themes, and flip clock 12/24-hour format.
-- A hover toolbar: time zone, face, theme, format, settings, pin on top, close.
-- Stepless resizing from 260 to 800 px off the corner handle, or the mouse
-  wheel.
+  (`HH:mm` in the script font, sized to fill the window). Every face supports
+  light and dark themes and 12-hour or 24-hour time. Small analogue dials
+  simplify their ticks and numerals as they shrink; handwritten text keeps its
+  visible ink horizontally centered at small sizes. Switching faces crossfades
+  with blur and scale instead of sliding vertically.
+- Six bundled handwriting fonts (Caveat, Shadows Into Light, Indie Flower,
+  Sacramento, Dancing Script, Pacifico) plus the system script stack,
+  selectable for the handwritten faces. Handwritten text also offers a text
+  style selector with solid color dots, eight gradient palettes, and three
+  Liquid Glass styles that refract the background through the letters, plus
+  a theme-aware black/white default, a color-space picker, and a screen
+  eyedropper on Windows that magnifies the pixels around the cursor in a live
+  preview and swaps the pointer for a dropper. The Face tab in Settings keeps
+  a large live preview fixed at the top while the content below scrolls,
+  follows the draft face, theme, 12/24-hour time, handwriting font, text ink,
+  and the selected face's own background, and animates live and day-cycle
+  backgrounds in the preview. Only face settings are saved with Save; every
+  other setting applies to the desktop clock immediately and persists.
+- Face and background design live together in the Face tab, with Style and
+  Background tabs in a horizontal row under the fixed preview for the Flip
+  clock and Handwritten text faces; Classic analogue and Handwritten show only
+  the Style content. The Background tab combines the per-face photo presets,
+  Dynamic live wallpapers, and the Online gallery in one scrollable page.
+  Backgrounds are per face: the two background-capable faces remember their
+  own configuration. Twelve embedded Unsplash photo backgrounds sit in a
+  responsive thumbnail grid alongside a No background tile, custom background
+  images (PNG, JPEG, WebP, BMP, GIF), the Dynamic live wallpapers, and an
+  infinite-scroll Online gallery of curated Picsum photos loaded over the
+  network and cached on disk for offline use. Grids adapt to the window width
+  by changing column counts while keeping tile proportions fixed. Online
+  pages append automatically as the list nears the bottom, with Loading more,
+  end-of-gallery, error and Retry states and no manual pager. In Rotate mode,
+  selected pool tiles are full brightness with a small check badge in the
+  corner and unselected tiles are dimmed, without a border highlight. Online
+  thumbnails show a rising loading sweep and reveal from the bottom up as they
+  become bright and clear. Online image cache management lives in the About
+  tab, where it reports how many online images are cached, clears non-active
+  cache entries while keeping online images in use, and shows a gallery of
+  cached photos with in-use badges and per-photo remove actions.
+- Procedural live wallpapers rendered by GPU shaders (with a CPU fallback):
+  Aurora Flow with layered ray curtains and a water reflection, Night Drift
+  with a Milky Way band, dust lanes, star fields, and meteors, Water Light
+  with a moonlit ocean and glitter path, and a time-synced Day Cycle landscape
+  that follows the selected time zone through night, dawn, day, and dusk with
+  layered ridges, clouds, and a reflective lake. Each supported face's
+  background can be single or rotate through a chosen pool every 5 minutes to
+  1 day; animations pause while the window is hidden and refresh at 30 fps.
+- A hover toolbar with time zone, face, settings, pin on top, and close for
+  quick access. Settings open as a wider borderless popup with a solid pure
+  black surface, a custom minimize, fullscreen, and close header, and the
+  header's top strip drags the window. The window is resizable by dragging its
+  edges, starts at 640×720, and keeps a minimum size of 560×480; the page
+  layout, fixed-aspect 2:1 preview, column-adaptive grids, and color picker
+  adapt to the current window size without stretching or clipping the face,
+  and the fullscreen button still restores the previous bounds. The settings
+  window is not kept on top of other windows. A single left sidebar lists
+  General, Clock, Face, and About with left-aligned labels and About pinned at
+  the bottom; the selected item carries a full-round white capsule that slides
+  smoothly between rows, including down to About. The roomy, preview-friendly
+  pages cover everything the toolbar can do: theme and language in General; a
+  time zone picker with pinned places, local time preview, time format, always
+  on top, and start with Windows in Clock; face switching, handwriting font,
+  text ink, and per-face background design in Face; and updates plus the
+  online image cache in About. Only face settings edit a draft that previews
+  inside Settings and applies on Save, writing `settings.json`; closing
+  without Save discards the face draft while immediate global settings stay
+  applied. The Previous face control opens a full preview page through click,
+  or floats a rendered mini preview above the button only while the pointer
+  hovers over it; it restores the previous face style into the face draft.
+  Toolbar place and pin shortcuts used while settings is open apply immediately
+  without disturbing the face draft, while a toolbar face choice commits the
+  face. Settings scroll containers use a custom smooth wheel glide with a
+  smaller step and stable scroll positions across page and subtab changes
+  while precise touchpad scrolling stays native; dropdown menus, tabs,
+  switches, choices, and toolbar hover states transition smoothly.
+- Stepless resizing from 130 to 800 px off the corner handle, or the mouse
+  wheel. The clock starts at 130 px, its toolbar compacts to fit, and wheel
+  zoom stays anchored at the top center.
 - English and Simplified Chinese UI. Follows the system language, or set it
   with `--lang en|zh-Hans`.
-- System tray menu, Settings window, automatic updates with a top-right pill.
+- System tray menu, automatic updates with a top-right pill.
 - One instance runs at a time; launches restore the existing clock. Settings,
-  window state and UI language persist in `settings.json`.
+  window state and UI language persist in `settings.json`; the versioned
+  schema migrates older files and writes atomically so updates keep existing
+  configuration.
 
 ## Build and run
 
@@ -64,4 +139,8 @@ name, test, or the docs instead.
 ## License
 
 [MIT](LICENSE). Release notes in [CHANGELOG.md](CHANGELOG.md); deferred faces
-in [ROADMAP.md](ROADMAP.md).
+in [ROADMAP.md](ROADMAP.md). The bundled fonts under `resources/fonts` use the
+SIL Open Font License; their licenses are in `resources/fonts/licenses`. The
+bundled background photos are from Unsplash under the Unsplash License; their
+sources are listed in `resources/backgrounds/CREDITS.md`. Further dynamic
+background ideas are noted in `ROADMAP.md`.

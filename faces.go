@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -19,8 +20,6 @@ const (
 )
 
 var faceNames = [faceCount]string{"classic", "handwritten", "flip", "script"}
-
-func faceHasTheme(face int) bool { return face != faceFlip }
 
 type faceAnim struct {
 	Active   bool
@@ -130,6 +129,28 @@ func handwrittenPalette(dark bool) facePalette {
 	}
 }
 
+func smoothstep(edge0, edge1, x float32) float32 {
+	if edge1 <= edge0 {
+		if x < edge0 {
+			return 0
+		}
+		return 1
+	}
+	t := min(max((x-edge0)/(edge1-edge0), 0), 1)
+	return t * t * (3 - 2*t)
+}
+
+func faceMinorTickFade(faceR float32) float32 {
+	return smoothstep(66, 92, faceR)
+}
+
+func fadedColor(c ui.Color, alpha float32) ui.Color {
+	if alpha >= 1 {
+		return c
+	}
+	return c.Alpha(alpha)
+}
+
 func faceMetrics(r ui.Rect) (cx, cy, faceR, unit float32) {
 	cx = r.X + r.W/2
 	cy = r.Y + r.H/2
@@ -149,30 +170,58 @@ type faceTransition struct {
 	FromZone  int
 }
 
-func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Time, hands clock.Hands, anim faceAnim, lang Lang, trans faceTransition) {
+func handsFor(t time.Time, hour12 bool) clock.Hands {
+	if hour12 {
+		return clock.HandsOf(t)
+	}
+	return clock.HandsOf24(t)
+}
+
+func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Time, hands clock.Hands, anim faceAnim, lang Lang, trans faceTransition, handFamily string, scriptColor string, topInset float32) {
 	switch face {
 	case faceHandwritten:
-		drawHandwrittenFace(p, r, hands, dark)
+		drawHandwrittenFace(p, r, hands, dark, hour12, handFamily)
 	case faceFlip:
-		drawFlipFace(p, r, now, anim, hour12, lang)
+		drawFlipFace(p, r, now, anim, hour12, lang, dark)
 	case faceScript:
-		drawScriptFace(p, r, now, trans, dark)
+		drawScriptFace(p, r, now, trans, dark, hour12, lang, handFamily, scriptColor, topInset)
 	default:
-		drawClassicFace(p, r, hands, dark)
+		drawClassicFace(p, r, hands, dark, hour12)
 	}
 }
 
-func drawScriptFace(p *ui.Painter, r ui.Rect, now time.Time, trans faceTransition, dark bool) {
-	pal := handwrittenPalette(dark)
+func scriptTimeText(t time.Time, hour12 bool, lang Lang) string {
+	if !hour12 {
+		return t.Format("15:04")
+	}
+	h := t.Hour()
+	start := "AM"
+	if h >= 12 {
+		start = "PM"
+	}
+	h %= 12
+	if h == 0 {
+		h = 12
+	}
+	if lang.code() == langZH {
+		return fmt.Sprintf("%d:%02d", h, t.Minute())
+	}
+	return fmt.Sprintf("%d:%02d %s", h, t.Minute(), start)
+}
+
+func drawScriptFace(p *ui.Painter, r ui.Rect, now time.Time, trans faceTransition, dark, hour12 bool, lang Lang, handFamily string, scriptColor string, topInset float32) {
+	kind := scriptInkKind(scriptColor)
+	preset, _ := scriptInkPresetFor(scriptColor)
+	ink := resolveScriptInk(scriptColor, dark)
 	_, _, faceR, _ := faceMetrics(r)
 	cx := r.X + r.W/2
-	cy := r.Y + r.H/2 - toolbarHeight/2
-	text := now.Format("15:04")
+	cy := r.Y + r.H/2 - topInset/2
+	text := scriptTimeText(now, hour12, lang)
 	spanFor := func(s string, size float32, color ui.Color) ui.Span {
-		return ui.Span{Text: s, Font: handFont, Size: size, Weight: 600, Color: color}
+		return ui.Span{Text: s, Font: handFamily, Size: size, Weight: 600, Color: color}
 	}
 	const probeSize = 100
-	pw, ph := centeredSpanSize(spanFor(text, probeSize, pal.hand))
+	pw, ph := centeredSpanSize(spanFor(text, probeSize, ink))
 	size := float32(probeSize)
 	maxW := r.W * 0.94
 	maxH := r.H * 0.80
@@ -186,8 +235,18 @@ func drawScriptFace(p *ui.Painter, r ui.Rect, now time.Time, trans faceTransitio
 		if alpha <= 0.001 || s == "" {
 			return
 		}
-		span := spanFor(s, size, pal.hand.Alpha(alpha))
-		drawCenteredSpan(p, cx, cy+dy, span)
+		offset := scriptInkOffsetRatio(s, handFamily, 600) * size
+		switch kind {
+		case scriptInkKindGradient:
+			span := spanFor(s, size, ui.RGB(255, 255, 255))
+			drawGradientScriptSpan(p, cx-offset, cy+dy, span, preset, alpha)
+		case scriptInkKindGlass:
+			span := spanFor(s, size, ui.RGBA(255, 255, 255, alpha))
+			drawCenteredSpan(p, cx-offset, cy+dy, span)
+		default:
+			span := spanFor(s, size, ink.Alpha(alpha))
+			drawCenteredSpan(p, cx-offset, cy+dy, span)
+		}
 	}
 	if trans.Active && trans.TextFrom != "" && trans.TextFrom != text {
 		prog := trans.Progress
@@ -205,7 +264,7 @@ func drawScriptFace(p *ui.Painter, r ui.Rect, now time.Time, trans faceTransitio
 	drawAt(text, 1, 0)
 }
 
-func drawClassicFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark bool) {
+func drawClassicFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark, hour12 bool) {
 	pal := classicPalette(dark)
 	cx, cy, faceR, u := faceMetrics(r)
 
@@ -214,13 +273,20 @@ func drawClassicFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark bool) {
 	var face ui.Path
 	face.Circle(cx, cy, faceR)
 	p.FillPath(&face, pal.face)
-	p.StrokePath(&face, 2*u, pal.ring)
+	p.StrokePath(&face, max(2*u, 1.3), pal.ring)
 
+	minorFade := faceMinorTickFade(faceR)
 	tickOuter := faceR - tickOuterInset*u
 	for _, tick := range clock.Ticks() {
-		length, width, color := minorTickLength*u, minorTickWidth*u, pal.tickMinor
+		length, width, color := minorTickLength*u, max(minorTickWidth*u, 1.0), pal.tickMinor
 		if tick.Major {
-			length, width, color = majorTickLength*u, majorTickWidth*u, pal.tickMajor
+			length, width, color = max(majorTickLength*u, 3), max(majorTickWidth*u, 1.8), pal.tickMajor
+		} else {
+			if minorFade <= 0.01 {
+				continue
+			}
+			length *= minorFade
+			color = fadedColor(color, minorFade)
 		}
 		x0, y0 := clock.Endpoint(float64(cx), float64(cy), tick.Angle, float64(tickOuter-length))
 		x1, y1 := clock.Endpoint(float64(cx), float64(cy), tick.Angle, float64(tickOuter))
@@ -228,24 +294,47 @@ func drawClassicFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark bool) {
 	}
 
 	numeralRadius := faceR * numeralRadiusFraction
-	for n := 1; n <= 12; n++ {
+	numeralCount := 12
+	numeralStep := math.Pi / 6
+	numeralLabelSize := max(numeralSize*u, 9)
+	oddFade := float32(1)
+	thirdFade := float32(1)
+	if !hour12 {
+		numeralRadius = faceR * 0.74
+		numeralCount = 24
+		numeralStep = math.Pi / 12
+		numeralLabelSize = max(13*u, 9)
+		oddFade = smoothstep(78, 96, faceR)
+		thirdFade = smoothstep(58, 74, faceR)
+	}
+	for n := 1; n <= numeralCount; n++ {
+		alpha := float32(1)
+		if n%2 == 1 {
+			alpha *= oddFade
+		}
+		if n%3 != 0 {
+			alpha *= thirdFade
+		}
+		if alpha <= 0.01 {
+			continue
+		}
 		label := strconv.Itoa(n)
-		x, y := clock.Endpoint(float64(cx), float64(cy), float64(n)*math.Pi/6, float64(numeralRadius))
-		w, h := p.MeasureText(0, ui.Span{Text: label, Size: numeralSize * u})
-		p.Text(float32(x)-w/2, float32(y)-h/2, label, numeralSize*u, pal.numeral)
+		x, y := clock.Endpoint(float64(cx), float64(cy), float64(n)*numeralStep, float64(numeralRadius))
+		w, h := p.MeasureText(0, ui.Span{Text: label, Size: numeralLabelSize})
+		p.Text(float32(x)-w/2, float32(y)-h/2, label, numeralLabelSize, fadedColor(pal.numeral, alpha))
 	}
 
-	drawHand(p, cx, cy, hands.Hour, faceR*hourLengthFraction, hourWidth*u, pal.hand, handTailFraction)
-	drawHand(p, cx, cy, hands.Minute, faceR*minuteLengthFraction, minuteWidth*u, pal.hand, handTailFraction)
-	drawHand(p, cx, cy, hands.Second, faceR*secondLengthFraction, secondWidth*u, pal.second, secondTailFraction)
+	drawHand(p, cx, cy, hands.Hour, faceR*hourLengthFraction, max(hourWidth*u, 2.6), pal.hand, handTailFraction)
+	drawHand(p, cx, cy, hands.Minute, faceR*minuteLengthFraction, max(minuteWidth*u, 1.9), pal.hand, handTailFraction)
+	drawHand(p, cx, cy, hands.Second, faceR*secondLengthFraction, max(secondWidth*u, 1.1), pal.second, secondTailFraction)
 
 	var hub ui.Path
-	hub.Circle(cx, cy, hubRadius*u)
+	hub.Circle(cx, cy, max(hubRadius*u, 2.0))
 	p.FillPath(&hub, pal.hand)
 
 	var pin ui.Path
-	pin.Circle(cx, cy, secondPinRadius*u)
-	p.StrokePath(&pin, secondPinWidth*u, pal.second)
+	pin.Circle(cx, cy, max(secondPinRadius*u, 1.3))
+	p.StrokePath(&pin, max(secondPinWidth*u, 1.0), pal.second)
 }
 
 func drawHand(p *ui.Painter, cx, cy float32, angle float64, length, width float32, color ui.Color, tailFraction float64) {
@@ -254,7 +343,7 @@ func drawHand(p *ui.Painter, cx, cy float32, angle float64, length, width float3
 	p.StrokePolyline([][2]float32{{float32(x0), float32(y0)}, {float32(x1), float32(y1)}}, width, color)
 }
 
-func drawHandwrittenFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark bool) {
+func drawHandwrittenFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark, hour12 bool, handFamily string) {
 	pal := handwrittenPalette(dark)
 	cx, cy, faceR, u := faceMetrics(r)
 
@@ -266,9 +355,10 @@ func drawHandwrittenFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark bool)
 
 	var ring ui.Path
 	const ringSteps = 72
+	wobbleScale := smoothstep(60, 110, faceR)
 	for i := 0; i <= ringSteps; i++ {
 		a := 2 * math.Pi * float64(i) / ringSteps
-		wobble := faceR * 0.004 * float32(math.Sin(3*a+0.7)+0.6*math.Sin(7*a+1.3))
+		wobble := faceR * 0.004 * wobbleScale * float32(math.Sin(3*a+0.7)+0.6*math.Sin(7*a+1.3))
 		rr := faceR + wobble - 1.5*u
 		x := cx + float32(math.Sin(a))*rr
 		y := cy - float32(math.Cos(a))*rr
@@ -279,16 +369,23 @@ func drawHandwrittenFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark bool)
 		}
 	}
 	ring.Close()
-	p.StrokePath(&ring, 2.1*u, pal.ring)
+	p.StrokePath(&ring, max(2.1*u, 1.4), pal.ring)
 
+	minorFade := faceMinorTickFade(faceR)
 	tickOuter := faceR - (tickOuterInset+1)*u
 	for i, tick := range clock.Ticks() {
 		angle := tick.Angle + 0.008*math.Sin(float64(i)*1.7)
 		length := minorTickLength * u
-		width := 1.35 * u
+		width := max(1.35*u, 1.0)
 		color := pal.tickMinor
 		if tick.Major {
-			length, width, color = (majorTickLength+0.5)*u, 2.5*u, pal.tickMajor
+			length, width, color = max((majorTickLength+0.5)*u, 3), max(2.5*u, 1.8), pal.tickMajor
+		} else {
+			if minorFade <= 0.01 {
+				continue
+			}
+			length *= minorFade
+			color = fadedColor(color, minorFade)
 		}
 		if i%2 == 0 {
 			length *= 0.94
@@ -299,23 +396,46 @@ func drawHandwrittenFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark bool)
 	}
 
 	numeralRadius := faceR * 0.72
-	for n := 1; n <= 12; n++ {
+	numeralCount := 12
+	numeralStep := math.Pi / 6
+	numeralLabelSize := max(24*u, 10)
+	oddFade := float32(1)
+	thirdFade := float32(1)
+	if !hour12 {
+		numeralRadius = faceR * 0.74
+		numeralCount = 24
+		numeralStep = math.Pi / 12
+		numeralLabelSize = max(15*u, 9)
+		oddFade = smoothstep(78, 96, faceR)
+		thirdFade = smoothstep(58, 74, faceR)
+	}
+	for n := 1; n <= numeralCount; n++ {
+		alpha := float32(1)
+		if n%2 == 1 {
+			alpha *= oddFade
+		}
+		if n%3 != 0 {
+			alpha *= thirdFade
+		}
+		if alpha <= 0.01 {
+			continue
+		}
 		label := strconv.Itoa(n)
-		x, y := clock.Endpoint(float64(cx), float64(cy), float64(n)*math.Pi/6, float64(numeralRadius))
-		span := ui.Span{Text: label, Font: handFont, Size: 24 * u, Weight: 600, Color: pal.numeral}
+		x, y := clock.Endpoint(float64(cx), float64(cy), float64(n)*numeralStep, float64(numeralRadius))
+		span := ui.Span{Text: label, Font: handFamily, Size: numeralLabelSize, Weight: 600, Color: fadedColor(pal.numeral, alpha)}
 		w, h := p.MeasureText(0, span)
 		p.RichText(float32(x)-w/2, float32(y)-h/2, 0, span)
 	}
 
-	drawHand(p, cx, cy, hands.Hour, faceR*hourLengthFraction, hourWidth*1.1*u, pal.hand, handTailFraction)
-	drawHand(p, cx, cy, hands.Minute, faceR*minuteLengthFraction, minuteWidth*1.15*u, pal.hand, handTailFraction)
-	drawHand(p, cx, cy, hands.Second, faceR*secondLengthFraction, secondWidth*1.1*u, pal.second, secondTailFraction)
+	drawHand(p, cx, cy, hands.Hour, faceR*hourLengthFraction, max(hourWidth*1.1*u, 2.8), pal.hand, handTailFraction)
+	drawHand(p, cx, cy, hands.Minute, faceR*minuteLengthFraction, max(minuteWidth*1.15*u, 2.0), pal.hand, handTailFraction)
+	drawHand(p, cx, cy, hands.Second, faceR*secondLengthFraction, max(secondWidth*1.1*u, 1.1), pal.second, secondTailFraction)
 
 	var hub ui.Path
-	hub.Circle(cx, cy, hubRadius*0.95*u)
+	hub.Circle(cx, cy, max(hubRadius*0.95*u, 2.0))
 	p.FillPath(&hub, pal.hand)
 
 	var pin ui.Path
-	pin.Circle(cx, cy, secondPinRadius*u)
-	p.StrokePath(&pin, secondPinWidth*u, pal.second)
+	pin.Circle(cx, cy, max(secondPinRadius*u, 1.3))
+	p.StrokePath(&pin, max(secondPinWidth*u, 1.0), pal.second)
 }

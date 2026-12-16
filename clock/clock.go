@@ -126,6 +126,16 @@ func HandsOf(t time.Time) Hands {
 	}
 }
 
+func HandsOf24(t time.Time) Hands {
+	hour := float64(t.Hour()) + float64(t.Minute())/60 + float64(t.Second())/3600
+	minute := float64(t.Minute()) + float64(t.Second())/60
+	return Hands{
+		Hour:   hour * (math.Pi / 12),
+		Minute: minute * (math.Pi / 30),
+		Second: float64(t.Second()) * (math.Pi / 30),
+	}
+}
+
 type Tick struct {
 	Angle float64
 	Major bool

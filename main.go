@@ -15,105 +15,139 @@ import (
 	"global-clock/clock"
 )
 
-const appVersion = "0.4.0"
+const appVersion = "0.5.0"
 
 type widget struct {
-	now             func(time.Time) time.Time
-	zone            int
-	face            int
-	theme           string
-	systemDark      bool
-	hour12          bool
-	pinned          bool
-	dragging        bool
-	interacting     bool
-	menuOpen        bool
-	windowSize      int
-	dragStartX      float32
-	dragStartY      float32
-	dragStart       int
-	dragSide        int
-	dragMax         int
-	workLimit       func() int
-	resize          func(int)
-	closeWin        func()
-	pin             func(bool)
-	saveLook        func(prefs)
-	checkUpdate     func()
-	openSettings    func()
-	updateAvailable string
-	refresh         func()
-	pinChanged      func(bool)
-	settingsWin     *settingsWindow
-	tray            *trayController
-	present         func()
-	lang            Lang
-	systemLang      Lang
-	langPref        string
-	loginOpen       func() bool
-	loginSet        func(bool) error
-	startAtLogin    bool
-	loginErr        bool
-	pinnedPlaces    []string
-	zoneReady       bool
-	prevZone        int
-	placeFromHands  clock.Hands
-	placeFromText   string
-	placeFromZone   int
-	placeAnimStart  time.Time
-	placeAnimating  bool
-	faceReady       bool
-	prevFace        int
-	switchFrom      int
-	switchStart     time.Time
-	switchAnimating bool
-	animFace        int
-	flipDigits      string
-	flipFrom        string
-	flipStart       time.Time
-	flipAnimating   bool
+	now                 func(time.Time) time.Time
+	zone                int
+	face                int
+	theme               string
+	systemDark          bool
+	hour12              bool
+	handFont            string
+	settingsTab         int
+	pinned              bool
+	dragging            bool
+	interacting         bool
+	menu                dropdownKind
+	menuHost            dropdownHost
+	placeAnchor         ui.Rect
+	faceAnchor          ui.Rect
+	windowSize          int
+	dragStartX          float32
+	dragStartY          float32
+	dragStart           int
+	dragSide            int
+	dragMax             int
+	workLimit           func() int
+	resize              func(int)
+	resizeCentered      func(int)
+	closeWin            func()
+	pin                 func(bool)
+	saveLook            func(prefs)
+	checkUpdate         func()
+	openSettings        func()
+	updateAvailable     string
+	refresh             func()
+	pinChanged          func(bool)
+	settingsWin         *settingsWindow
+	tray                *trayController
+	present             func()
+	lang                Lang
+	systemLang          Lang
+	langPref            string
+	loginOpen           func() bool
+	loginSet            func(bool) error
+	startAtLogin        bool
+	loginErr            bool
+	pinnedPlaces        []string
+	zoneReady           bool
+	prevZone            int
+	placeFromHands      clock.Hands
+	placeFromText       string
+	placeFromZone       int
+	placeAnimStart      time.Time
+	placeAnimating      bool
+	faceReady           bool
+	prevFace            int
+	switchFrom          int
+	switchStart         time.Time
+	switchAnimating     bool
+	animFace            int
+	flipDigits          string
+	flipFrom            string
+	flipStart           time.Time
+	flipAnimating       bool
+	scriptColor         string
+	pickerOpen          bool
+	zonePickerOpen      bool
+	previousPreviewOpen bool
+	faceSubTab          int
+	onlineLoadedCount   int
+	previewEpoch        time.Time
+	pickerColor         ui.Color
+	deferPersistence    bool
+	draft               bool
+	previousLook        *prefs
+	sampleColor         colorSampler
+	makeEyedropPreview  func() eyedropPreview
+	onMain              func(func())
+	wallpapers          faceWallpapers
+	wallpaper           wallpaperConfig
+	background          *ui.Bitmap
+	backgroundSpec      string
+	backgroundCache     map[string]*ui.Bitmap
+	backgroundErr       bool
+	wallpaperEpoch      time.Time
+	backgroundPicker    func(title string, parent *mygo.Window) (string, error)
+	backgroundParent    func() *mygo.Window
+	gallery             *onlineGallery
 }
 
+var toolbarColorAnim = ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut}
+
 const (
-	toolbarHeight     = 40
-	toolbarPadX       = 4
-	toolbarPadY       = 4
-	defaultPinned     = true
-	stateKey          = "main-v4"
-	defaultSize       = 320
-	minSide           = 260
-	maxSide           = 800
-	resizeZone        = 40
-	handleSize        = 26
-	handleInset       = 8
-	faceTriggerExtra  = 2
-	formatButtonExtra = 2
-	placeTriggerW     = 92
-	placeAnimDuration = 480 * time.Millisecond
-	flipAnimDuration  = 480 * time.Millisecond
-	faceAnimDuration  = 420 * time.Millisecond
-	wheelZoomRate     = 0.0011
-	wheelZoomMaxExp   = 0.18
+	toolbarHeight        = 40
+	toolbarPadX          = 4
+	toolbarPadY          = 4
+	compactPadX          = 3
+	compactPadY          = 2
+	fullToolbarMin       = 260
+	defaultPinned        = true
+	stateKey             = "main-v5"
+	minSide              = 130
+	defaultSize          = minSide
+	shotSize             = 320
+	maxSide              = 800
+	resizeZone           = 40
+	handleSize           = 26
+	handleInset          = 8
+	faceTriggerExtra     = 2
+	placeTriggerW        = 92
+	placeAnimDuration    = 480 * time.Millisecond
+	flipAnimDuration     = 480 * time.Millisecond
+	faceAnimDuration     = 420 * time.Millisecond
+	faceSwitchScaleDelta = 0.08
+	wheelZoomRate        = 0.0011
+	wheelZoomMaxExp      = 0.18
 )
 
 var (
-	pillColor       = ui.RGBA(38, 36, 31, 0.94)
-	pillBorder      = ui.RGBA(247, 242, 232, 0.12)
-	pillShadow      = ui.RGBA(0, 0, 0, 0.28)
-	trackColor      = ui.RGBA(247, 242, 232, 0.08)
-	idleLabelColor  = ui.RGBA(247, 242, 232, 0.68)
-	idleLabelHover  = ui.RGBA(247, 242, 232, 0.12)
-	iconColor       = ui.RGBA(247, 242, 232, 0.82)
-	iconHoverColor  = ui.Hex("#f7f2e8")
-	controlHoverBg  = ui.RGBA(247, 242, 232, 0.12)
-	controlPressBg  = ui.RGBA(247, 242, 232, 0.20)
+	uiTextColor     = ui.Hex("#ffffff")
+	pillColor       = ui.RGBA(0, 0, 0, 0.88)
+	pillBorder      = ui.RGBA(255, 255, 255, 0.12)
+	pillShadow      = ui.RGBA(0, 0, 0, 0.40)
+	trackColor      = ui.RGBA(255, 255, 255, 0.08)
+	idleLabelColor  = ui.RGBA(255, 255, 255, 0.66)
+	iconColor       = ui.RGBA(255, 255, 255, 0.82)
+	iconHoverColor  = ui.Hex("#ffffff")
+	controlHoverBg  = ui.RGBA(255, 255, 255, 0.10)
+	controlPressBg  = ui.RGBA(255, 255, 255, 0.18)
 	pinActiveColor  = ui.Hex("#e0645f")
 	closeHoverBg    = ui.RGBA(199, 62, 58, 0.35)
 	closeHoverColor = ui.Hex("#ffb4ad")
 	pinIcon         = ui.MustParsePath("M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z")
-	moonIcon        = ui.MustParsePath("M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.39 5.39 0 0 1-4.4 2.26 5.4 5.4 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z")
 	handIcon        = ui.MustParsePath("M3 17 C4 10 6 5 9 8 C11 10 8 15 6 16 C5 16 7 12 11 13 C14 14 15 9 17 6 C18 4 19 5 18 8")
-	updateIcon      = ui.MustParsePath("M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0 0 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74A7.93 7.93 0 0 0 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z")
 	settingsIcon    = ui.MustParsePath("M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z")
 )
 
@@ -138,27 +172,12 @@ func (w *widget) isDark() bool {
 	return w.systemDark
 }
 
-func (w *widget) toggleTheme() {
-	targetDark := !w.isDark()
-	switch {
-	case targetDark == w.systemDark:
-		w.theme = ""
-	case targetDark:
-		w.theme = "dark"
-	default:
-		w.theme = "light"
-	}
-	w.rememberLook()
-	w.notifyChanged()
-}
-
 func (w *widget) notifyChanged() {
 	if w.refresh != nil {
 		w.refresh()
 	}
-	if w.settingsWin != nil {
-		w.settingsWin.invalidate()
-	}
+	w.refreshDropdown()
+	w.refreshSettings()
 }
 
 func languageForPref(pref string, system Lang) Lang {
@@ -172,7 +191,33 @@ func languageForPref(pref string, system Lang) Lang {
 	}
 }
 
+func (w *widget) delegatedBase() *widget {
+	if !w.draft || w.settingsWin == nil || !w.settingsWin.drafting {
+		return nil
+	}
+	if b := w.settingsWin.base; b != nil && b != w {
+		return b
+	}
+	return nil
+}
+
+func (w *widget) applyImmediate(fn func(b *widget)) {
+	b := w.delegatedBase()
+	if b == nil {
+		fn(w)
+		return
+	}
+	s := w.settingsWin
+	fn(b)
+	s.syncGlobalsFromBase()
+	s.w.refreshSettings()
+}
+
 func (w *widget) setLanguagePref(pref string) {
+	if w.delegatedBase() != nil {
+		w.applyImmediate(func(b *widget) { b.setLanguagePref(pref) })
+		return
+	}
 	pref = normalizeLanguage(pref)
 	if w.langPref == pref {
 		return
@@ -187,6 +232,10 @@ func (w *widget) setLanguagePref(pref string) {
 }
 
 func (w *widget) setStartAtLogin(on bool) {
+	if w.delegatedBase() != nil {
+		w.applyImmediate(func(b *widget) { b.setStartAtLogin(on) })
+		return
+	}
 	if w.loginSet == nil {
 		return
 	}
@@ -200,6 +249,13 @@ func (w *widget) setStartAtLogin(on bool) {
 	w.notifyChanged()
 }
 
+func (w *widget) refreshSettings() {
+	settingsNormalizeTab(w)
+	if w.settingsWin != nil {
+		w.settingsWin.invalidate()
+	}
+}
+
 func (w *widget) refreshLoginState() {
 	if w.loginOpen != nil {
 		w.startAtLogin = w.loginOpen()
@@ -207,6 +263,10 @@ func (w *widget) refreshLoginState() {
 }
 
 func (w *widget) setThemePreference(theme string) {
+	if w.delegatedBase() != nil {
+		w.applyImmediate(func(b *widget) { b.setThemePreference(theme) })
+		return
+	}
 	theme = normalizeTheme(theme)
 	if w.theme == theme {
 		return
@@ -217,6 +277,10 @@ func (w *widget) setThemePreference(theme string) {
 }
 
 func (w *widget) setHour12(v bool) {
+	if w.delegatedBase() != nil {
+		w.applyImmediate(func(b *widget) { b.setHour12(v) })
+		return
+	}
 	if w.hour12 == v {
 		return
 	}
@@ -225,7 +289,45 @@ func (w *widget) setHour12(v bool) {
 	w.notifyChanged()
 }
 
+func (w *widget) setZonePreference(idx int) {
+	if idx < 0 || idx >= len(clock.Places) {
+		return
+	}
+	if w.delegatedBase() != nil {
+		w.applyImmediate(func(b *widget) {
+			b.zone = idx
+			b.rememberLook()
+			b.notifyChanged()
+		})
+		return
+	}
+	if w.zone == idx {
+		return
+	}
+	w.zone = idx
+	w.rememberLook()
+	w.notifyChanged()
+}
+
+func (w *widget) setHandFont(id string) {
+	id = normalizeHandFont(id)
+	if w.handFont == id {
+		return
+	}
+	w.handFont = id
+	w.rememberLook()
+	w.notifyChanged()
+}
+
+func (w *widget) handFontFamily() string {
+	return handFontFamily(w.handFont)
+}
+
 func (w *widget) setPinned(v bool) {
+	if w.delegatedBase() != nil {
+		w.applyImmediate(func(b *widget) { b.setPinned(v) })
+		return
+	}
 	if w.pinned == v {
 		return
 	}
@@ -244,28 +346,6 @@ func (w *widget) setSystemDark(dark bool) {
 	w.systemDark = dark
 }
 
-func (w *widget) themeLabel() string {
-	current := w.isDark()
-	target := !current
-	if w.theme != "" && target == w.systemDark {
-		if target {
-			return w.lang.tr("switch_dark_system")
-		}
-		return w.lang.tr("switch_light_system")
-	}
-	if current {
-		return w.lang.tr("switch_light")
-	}
-	return w.lang.tr("switch_dark")
-}
-
-func (w *widget) formatLabel(hour12 bool) string {
-	if hour12 {
-		return w.lang.tr("switch_24")
-	}
-	return w.lang.tr("switch_12")
-}
-
 func defaultPinnedPlaces() []string {
 	return []string{"shanghai", "belgrade"}
 }
@@ -280,6 +360,10 @@ func (w *widget) isPinned(id string) bool {
 }
 
 func (w *widget) togglePinned(id string) {
+	if w.delegatedBase() != nil {
+		w.applyImmediate(func(b *widget) { b.togglePinned(id) })
+		return
+	}
 	next := make([]string, 0, len(w.pinnedPlaces)+1)
 	found := false
 	for _, p := range w.pinnedPlaces {
@@ -294,17 +378,142 @@ func (w *widget) togglePinned(id string) {
 	}
 	w.pinnedPlaces = next
 	w.rememberLook()
-	if w.settingsWin != nil {
-		w.settingsWin.invalidate()
+	w.refreshDropdown()
+}
+
+func (w *widget) faceLook() faceLook {
+	return faceLookFromPrefs(prefs{Face: w.face, Font: w.handFont, ScriptColor: w.scriptColor, Wallpapers: w.snapshotWallpapers()})
+}
+
+func (w *widget) applyFaceLook(fl faceLook) {
+	fl = normalizeFaceLook(cloneFaceLook(fl))
+	w.face = fl.Face
+	w.handFont = fl.Font
+	w.scriptColor = fl.ScriptColor
+	w.wallpapers = cloneFaceWallpapers(fl.Wallpapers)
+	cfg := defaultWallpaperConfig()
+	if key := faceBackgroundKey(w.face); key != "" {
+		cfg = w.wallpapers[key]
+	}
+	w.loadWallpaperConfig(cfg)
+	w.pickerOpen = false
+	w.previousPreviewOpen = false
+}
+
+func (w *widget) lookPrefs() prefs {
+	pins := make([]string, len(w.pinnedPlaces))
+	copy(pins, w.pinnedPlaces)
+	return prefs{Face: w.face, Theme: w.theme, Hour12: w.hour12, Zone: w.place().ID, Pinned: pins, Language: w.langPref, Font: w.handFont, ScriptColor: w.scriptColor, Wallpapers: w.snapshotWallpapers()}
+}
+
+func (w *widget) currentPrefs() prefs {
+	p := normalizePrefs(w.lookPrefs())
+	p.Previous = cloneLookPtr(w.previousLook)
+	return p
+}
+
+func (w *widget) persistLook() {
+	if w.saveLook != nil {
+		w.saveLook(w.currentPrefs())
 	}
 }
 
 func (w *widget) rememberLook() {
-	if w.saveLook != nil {
-		pins := make([]string, len(w.pinnedPlaces))
-		copy(pins, w.pinnedPlaces)
-		w.saveLook(prefs{Face: w.face, Theme: w.theme, Hour12: w.hour12, Zone: w.place().ID, Pinned: pins, Language: w.langPref})
+	if w.deferPersistence {
+		return
 	}
+	w.persistLook()
+}
+
+func (w *widget) currentSettings() *settingsWindow {
+	if w == nil {
+		return nil
+	}
+	if s := w.settingsWin; s != nil && s.drafting && s.w != nil {
+		return s
+	}
+	return nil
+}
+
+func (w *widget) activeDraft() *settingsWindow {
+	if w == nil || w.draft {
+		return nil
+	}
+	return w.currentSettings()
+}
+
+func (w *widget) quickSwitchFace(face int) {
+	if s := w.activeDraft(); s != nil {
+		s.w.switchFace(face)
+		s.saveDraft()
+		s.w.refreshSettings()
+		return
+	}
+	if !w.switchFace(face) {
+		return
+	}
+	w.rememberLook()
+	w.notifyChanged()
+}
+
+func (w *widget) quickSelectZone(idx int) {
+	if idx < 0 || idx >= len(clock.Places) {
+		return
+	}
+	if s := w.activeDraft(); s != nil {
+		s.base.zone = idx
+		s.base.rememberLook()
+		s.base.notifyChanged()
+		s.syncGlobalsFromBase()
+		s.w.refreshSettings()
+		return
+	}
+	if w.zone == idx {
+		return
+	}
+	w.zone = idx
+	w.rememberLook()
+	w.notifyChanged()
+}
+
+func (w *widget) quickTogglePinnedPlace(id string) {
+	if s := w.activeDraft(); s != nil {
+		s.base.togglePinned(id)
+		s.syncGlobalsFromBase()
+		s.w.refreshSettings()
+		return
+	}
+	w.togglePinned(id)
+}
+
+func (w *widget) applyLook(p prefs) {
+	p = normalizePrefs(cloneLook(p))
+	w.face = p.Face
+	w.theme = p.Theme
+	w.hour12 = p.Hour12
+	w.handFont = p.Font
+	w.scriptColor = p.ScriptColor
+	w.pinnedPlaces = append([]string{}, p.Pinned...)
+	w.langPref = p.Language
+	w.lang = languageForPref(p.Language, w.systemLang)
+	if i, ok := clock.FindPlace(p.Zone); ok {
+		w.zone = i
+	}
+	w.wallpapers = cloneFaceWallpapers(p.Wallpapers)
+	cfg := defaultWallpaperConfig()
+	if key := faceBackgroundKey(w.face); key != "" {
+		cfg = w.wallpapers[key]
+	}
+	w.loadWallpaperConfig(cfg)
+	w.pickerOpen = false
+	w.zonePickerOpen = false
+	w.previousPreviewOpen = false
+	w.faceSubTab = 0
+	w.previewEpoch = time.Time{}
+	if w.tray != nil {
+		w.tray.relocalize()
+	}
+	w.notifyChanged()
 }
 
 func clamp01(v float64) float64 {
@@ -344,11 +553,6 @@ type toolbarIcon int
 const (
 	iconPin toolbarIcon = iota
 	iconClose
-	iconSun
-	iconMoon
-	iconFormat12
-	iconFormat24
-	iconUpdate
 	iconSettings
 )
 
@@ -372,12 +576,50 @@ type toolbarMetrics struct {
 	segPadY float32
 }
 
-func toolbarMetricsFor(float32) toolbarMetrics {
+func faceInsetFor(size float32) float32 {
+	if size <= minSide {
+		return 0
+	}
+	if size >= fullToolbarMin {
+		return toolbarHeight
+	}
+	return toolbarHeight * (size - minSide) / (fullToolbarMin - minSide)
+}
+
+func compactToolbar(size float32) bool {
+	return size < fullToolbarMin
+}
+
+func toolbarMetricsFor(size float32) toolbarMetrics {
+	if compactToolbar(size) {
+		return toolbarMetrics{font: 10, button: 20, gap: 1, segPadX: 1, segPadY: 2}
+	}
 	return toolbarMetrics{font: 10, button: 22, gap: 2, segPadX: 2, segPadY: 3}
 }
 
 func toolbarHeightFor(float32) float32 {
 	return toolbarHeight
+}
+
+func resizeZoneFor(size int) float32 {
+	if compactToolbar(float32(size)) {
+		return 32
+	}
+	return resizeZone
+}
+
+func handleSizeFor(size int) float32 {
+	if compactToolbar(float32(size)) {
+		return 18
+	}
+	return handleSize
+}
+
+func handleInsetFor(size int) float32 {
+	if compactToolbar(float32(size)) {
+		return 6
+	}
+	return handleInset
 }
 
 func resizedSide(start int, dx, dy float32) int {
@@ -388,8 +630,12 @@ func resizedSide(start int, dx, dy float32) int {
 	return min(max(start+int(math.Round(float64(delta))), minSide), maxSide)
 }
 
+func centeredResizeLeft(oldX, oldW, newW int) int {
+	return oldX - (newW-oldW)/2
+}
+
 func (w *widget) inResizeZone(x, y float32) bool {
-	cut := float32(w.windowSize - resizeZone)
+	cut := float32(w.windowSize) - resizeZoneFor(w.windowSize)
 	return x >= cut && y >= cut
 }
 
@@ -434,7 +680,7 @@ func (w *widget) handlePointer(ev ui.InputEvent) bool {
 		w.dragging = false
 		return true
 	case ui.InputScroll:
-		if w.menuOpen || w.dragging || ev.DY == 0 {
+		if w.menu != dropdownNone || w.dragging || ev.DY == 0 {
 			return false
 		}
 		exp := math.Min(math.Max(-float64(ev.DY)*wheelZoomRate, -wheelZoomMaxExp), wheelZoomMaxExp)
@@ -463,7 +709,9 @@ func (w *widget) handlePointer(ev ui.InputEvent) bool {
 		}
 		w.windowSize = target
 		w.dragSide = target
-		if w.resize != nil {
+		if w.resizeCentered != nil {
+			w.resizeCentered(target)
+		} else if w.resize != nil {
 			w.resize(target)
 		}
 		return true
@@ -477,7 +725,6 @@ func (w *widget) view(c *ui.Context) {
 	root.HandleInput(w.handlePointer)
 	wSize, _ := c.Size()
 	w.windowSize = int(math.Round(float64(wSize)))
-	w.menuOpen = false
 	rawNow := c.Now()
 	now := rawNow.In(w.place().Zone)
 	if w.now != nil {
@@ -491,13 +738,13 @@ func (w *widget) view(c *ui.Context) {
 	if w.now == nil && w.prevZone != w.zone {
 		oldZone := w.prevZone
 		oldNow := rawNow.In(clock.Places[oldZone].Zone)
-		startHands := clock.HandsOf(oldNow)
+		startHands := handsFor(oldNow, w.hour12)
 		if w.placeAnimating {
 			raw := clamp01(float64(rawNow.Sub(w.placeAnimStart)) / float64(placeAnimDuration))
 			startHands = lerpHands(w.placeFromHands, startHands, easeInOut(raw))
 		}
 		w.placeFromHands = startHands
-		w.placeFromText = oldNow.Format("15:04")
+		w.placeFromText = scriptTimeText(oldNow, w.hour12, w.lang)
 		w.placeFromZone = oldZone
 		w.placeAnimStart = rawNow
 		w.placeAnimating = true
@@ -519,7 +766,7 @@ func (w *widget) view(c *ui.Context) {
 			}
 		}
 	}
-	hands := clock.HandsOf(now)
+	hands := handsFor(now, w.hour12)
 	if trans.Active {
 		hands = lerpHands(trans.HandsFrom, hands, float64(trans.Progress))
 	}
@@ -552,38 +799,101 @@ func (w *widget) view(c *ui.Context) {
 	if w.interacting && !root.Hovered() && !w.dragging {
 		w.interacting = false
 	}
-	shown := root.Hovered() || w.dragging || w.interacting
-
-	w.toolbar(c, shown, trans)
+	shown := root.Hovered() || w.dragging || w.interacting || w.menu != dropdownNone
 
 	dark := w.isDark()
+	handFamily := w.handFontFamily()
+	inset := faceInsetFor(float32(wSize))
+	cyFraction := float32(0.5)
+	if wSize > 0 {
+		cyFraction = 0.5 + inset/(2*wSize)
+	}
+	activeWallpaper := ""
+	if faceSupportsBackground(w.face) {
+		activeWallpaper = w.activeWallpaperSpec(now)
+	}
+	var staticBitmap *ui.Bitmap
+	if isStaticWallpaperSpec(activeWallpaper) {
+		staticBitmap = w.bitmapForWallpaper(activeWallpaper)
+	}
+	showDynamic := isDynamicWallpaperSpec(activeWallpaper)
+	wallpaperHour := dayCycleHour(now)
+	wallpaperTime := liveWallpaperElapsed(rawNow, &w.wallpaperEpoch)
 	ui.Box(c).Grow(1).Draw(func(p *ui.Painter, r ui.Rect) {
-		if faceSwitching && w.switchFrom != w.face {
-			p.Clip(r, 0, func() {
-				h := r.H
-				p.Transform(ui.Translation(0, -faceSwitch*h), 0, 0, func() {
-					drawFace(p, r, w.switchFrom, dark, w.hour12, now, hands, faceAnim{}, w.lang, trans)
-				})
-				p.Transform(ui.Translation(0, (1-faceSwitch)*h), 0, 0, func() {
-					drawFace(p, r, w.face, dark, w.hour12, now, hands, anim, w.lang, trans)
-				})
-			})
+		if activeWallpaper == "" {
 			return
 		}
-		drawFace(p, r, w.face, dark, w.hour12, now, hands, anim, w.lang, trans)
+		p.Clip(r, 18, func() {
+			if showDynamic {
+				if drawDynamicWallpaper(p, r, activeWallpaper, wallpaperHour, wallpaperTime, 0) {
+					return
+				}
+			}
+			if staticBitmap != nil {
+				p.Image(staticBitmap, r, ui.Cover)
+			}
+		})
+	}).Children(func() {
+		faceDraw := func(face int, faceAnim faceAnim) func(p *ui.Painter, r ui.Rect) {
+			return func(p *ui.Painter, r ui.Rect) {
+				fr := ui.Rect{X: r.X, Y: r.Y + inset, W: r.W, H: r.H - inset}
+				drawFace(p, fr, face, dark, w.hour12, now, hands, faceAnim, w.lang, trans, handFamily, w.scriptColor, inset)
+			}
+		}
+		layer := func(face int, faceAnim faceAnim) ui.Element {
+			outer := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0)
+			if face == faceScript {
+				if fx, ok := scriptGlassEffect(w.scriptColor, dark, float32(wSize)); ok {
+					outer.Children(func() {
+						ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Draw(faceDraw(face, faceAnim)).Effect(fx)
+					})
+					return outer
+				}
+			}
+			return outer.Draw(faceDraw(face, faceAnim))
+		}
+		if faceSwitching && w.switchFrom != w.face {
+			progress := faceSwitch
+			maxBlur := min(max(float32(wSize)*0.03, 4), 12)
+			if outAlpha := 1 - progress; outAlpha > 0.001 {
+				layer(w.switchFrom, faceAnim{}).
+					Opacity(outAlpha).
+					Blur(maxBlur*progress).
+					Scale(1-faceSwitchScaleDelta*progress, 1-faceSwitchScaleDelta*progress).
+					TransformOrigin(0.5, cyFraction)
+			}
+			if progress > 0.001 {
+				inScale := 1 + faceSwitchScaleDelta*(1-progress)
+				layer(w.face, anim).
+					Opacity(progress).
+					Blur(maxBlur*(1-progress)).
+					Scale(inScale, inScale).
+					TransformOrigin(0.5, cyFraction)
+			}
+			return
+		}
+		layer(w.face, anim)
 	})
 	w.updateNotice(c)
+	w.toolbar(c, shown, trans)
 	if shown {
 		w.resizeHandle(c, w.dragging)
 	}
 	if w.now != nil {
 		return
 	}
-	if anim.Active || trans.Active || faceSwitching {
+	activeMotion := anim.Active || trans.Active || faceSwitching
+	if activeMotion {
 		c.AnimationFrame()
 	}
 	next := now.Truncate(time.Second).Add(time.Second)
-	c.After(next.Sub(now))
+	delay := next.Sub(now)
+	if !activeMotion && showDynamic && !c.WindowHidden() {
+		if d := time.Second / 30; d < delay {
+			delay = d
+		}
+	}
+	c.After(delay)
 }
 
 func (w *widget) faceAnimation(animNow, now time.Time) faceAnim {
@@ -631,18 +941,23 @@ func (w *widget) faceAnimation(animNow, now time.Time) faceAnim {
 }
 
 func (w *widget) toolbar(c *ui.Context, shown bool, trans faceTransition) {
-	m := toolbarMetricsFor(0)
-	strip := ui.Box(c).Height(toolbarHeight)
+	size := float32(w.windowSize)
+	m := toolbarMetricsFor(size)
+	padX, padY := float32(toolbarPadX), float32(toolbarPadY)
+	if compactToolbar(size) {
+		padX, padY = compactPadX, compactPadY
+	}
+	strip := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Height(toolbarHeight)
 	strip.Children(func() {
 		if !shown {
 			return
 		}
 		ui.Row(c).Fill().Center().Children(func() {
-			pill := ui.Row(c).Padding(toolbarPadY, toolbarPadX).Gap(m.gap).Radius(999).Background(pillColor).Border(1, pillBorder).Shadow(0, 2, 10, 0, pillShadow)
+			pill := ui.Row(c).Padding(padY, padX).Gap(m.gap).Radius(999).Background(pillColor).Shadow(0, 2, 10, 0, pillShadow)
 			pill.Children(func() {
-				w.placePicker(c, m, trans)
-				w.facePicker(c, m)
-				for _, spec := range w.toolbarControls() {
+				w.placeTrigger(c, m, trans, compactToolbar(size))
+				w.faceTrigger(c, m, compactToolbar(size))
+				for _, spec := range w.toolbarControls(size) {
 					toolbarIconButton(c, spec, m.button)
 				}
 			})
@@ -650,51 +965,25 @@ func (w *widget) toolbar(c *ui.Context, shown bool, trans faceTransition) {
 	})
 }
 
-func (w *widget) toolbarControls() [5]toolbarControl {
-	format := toolbarControl{icon: iconFormat24, label: w.formatLabel(w.hour12), color: iconColor, hoverColor: iconHoverColor, hoverBg: controlHoverBg, onClick: func() {
-		w.hour12 = !w.hour12
-		w.rememberLook()
+func (w *widget) toolbarControls(size float32) []toolbarControl {
+	settings := toolbarControl{icon: iconSettings, label: w.lang.tr("settings_title"), badge: w.updateAvailable != "" && compactToolbar(size), color: iconColor, hoverColor: iconHoverColor, hoverBg: controlHoverBg, onClick: func() {
+		if w.openSettings != nil {
+			w.openSettings()
+		}
 	}}
-	if w.hour12 {
-		format.icon = iconFormat12
-	}
-	if w.face != faceFlip {
-		format.disabled = true
-		format.label = w.lang.tr("format_unavailable")
-		format.onClick = nil
-	}
-	themeIcon := iconSun
-	if w.isDark() {
-		themeIcon = iconMoon
-	}
-	theme := toolbarControl{icon: themeIcon, label: w.themeLabel(), color: iconColor, hoverColor: iconHoverColor, hoverBg: controlHoverBg, onClick: w.toggleTheme}
-	if !faceHasTheme(w.face) {
-		theme.disabled = true
-		theme.label = w.lang.tr("theme_unavailable")
-		theme.onClick = nil
-	}
-	settings := toolbarControl{icon: iconSettings, label: w.lang.tr("settings_title"), color: iconColor, hoverColor: iconHoverColor, hoverBg: controlHoverBg, onClick: w.openSettings}
-	if w.openSettings == nil {
-		settings.disabled = true
-		settings.onClick = nil
-	}
 	pinColor, pinHover := iconColor, iconHoverColor
 	if w.pinned {
 		pinColor, pinHover = pinActiveColor, pinActiveColor
 	}
-	return [5]toolbarControl{
-		format,
-		theme,
-		settings,
-		{icon: iconPin, label: w.pinLabel(w.pinned), filled: w.pinned, color: pinColor, hoverColor: pinHover, hoverBg: controlHoverBg, onClick: func() {
-			w.setPinned(!w.pinned)
-		}},
-		{icon: iconClose, label: w.lang.tr("close"), color: iconColor, hoverColor: closeHoverColor, hoverBg: closeHoverBg, onClick: func() {
-			if w.closeWin != nil {
-				go w.closeWin()
-			}
-		}},
-	}
+	pin := toolbarControl{icon: iconPin, label: w.pinLabel(w.pinned), filled: w.pinned, color: pinColor, hoverColor: pinHover, hoverBg: controlHoverBg, onClick: func() {
+		w.setPinned(!w.pinned)
+	}}
+	close := toolbarControl{icon: iconClose, label: w.lang.tr("close"), color: iconColor, hoverColor: closeHoverColor, hoverBg: closeHoverBg, onClick: func() {
+		if w.closeWin != nil {
+			go w.closeWin()
+		}
+	}}
+	return []toolbarControl{settings, pin, close}
 }
 
 func fitSpanText(p *ui.Painter, s string, span ui.Span, maxW float32) string {
@@ -716,12 +1005,12 @@ func fitSpanText(p *ui.Painter, s string, span ui.Span, maxW float32) string {
 	return "…"
 }
 
-func (w *widget) placePicker(c *ui.Context, m toolbarMetrics, trans faceTransition) {
-	sel := ui.SelectBase(c.Key("place"), &w.zone)
-	if sel.Open() {
-		w.menuOpen = true
+func (w *widget) placeTrigger(c *ui.Context, m toolbarMetrics, trans faceTransition, compact bool) {
+	width := float32(placeTriggerW)
+	if compact {
+		width = m.button
 	}
-	trigger := sel.Trigger.Width(placeTriggerW).Height(m.button).Radius(m.button / 2).Label(w.lang.tr("choose_place"))
+	trigger := ui.ButtonBase(c.Key("place-trigger")).Width(width).Height(m.button).Radius(m.button / 2).Label(w.lang.tr("choose_place"))
 	hovered := trigger.Hovered()
 	pressed := trigger.Pressed()
 	bg := ui.Transparent
@@ -733,9 +1022,14 @@ func (w *widget) placePicker(c *ui.Context, m toolbarMetrics, trans faceTransiti
 	if pressed {
 		bg = controlPressBg
 	}
-	trigger.Background(bg)
+	trigger.Background(trigger.AnimateColor("bg", bg, toolbarColorAnim))
+	fg = trigger.AnimateColor("fg", fg, toolbarColorAnim)
 	trigger.Children(func() {
 		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+			if compact {
+				drawPlaceIcon(p, r.X+r.W/2, r.Y+r.H/2, m.button, fg)
+				return
+			}
 			area := ui.Rect{X: r.X + 8, Y: r.Y, W: r.W - 22, H: r.H}
 			fontSize := float32(10)
 			curCity := w.lang.placeCity(w.place().ID)
@@ -766,100 +1060,18 @@ func (w *widget) placePicker(c *ui.Context, m toolbarMetrics, trans faceTransiti
 			p.StrokePolyline([][2]float32{{chx - 2.2, chy - 1.0}, {chx, chy + 1.4}, {chx + 2.2, chy - 1.0}}, 1.3, fg.Alpha(0.75))
 		})
 	})
-	sel.Popup(func(panel ui.Element) {
-		panel.Margin(4, 0, 0, 0).Padding(4).Radius(12).Background(pillColor).Border(1, pillBorder).MaxHeight(272)
-		pinnedSet := map[string]bool{}
-		var pinned, others []int
-		for _, id := range w.pinnedPlaces {
-			i, ok := clock.FindPlace(id)
-			if !ok {
-				continue
-			}
-			canon := clock.Places[i].ID
-			if pinnedSet[canon] {
-				continue
-			}
-			pinnedSet[canon] = true
-			pinned = append(pinned, i)
-		}
-		for _, idx := range clock.MenuOrder() {
-			if !pinnedSet[clock.Places[idx].ID] {
-				others = append(others, idx)
-			}
-		}
-		item := func(idx int, isPinned bool) {
-			id := clock.Places[idx].ID
-			label := w.lang.placeLabel(id)
-			ui.Row(c).AlignItems(ui.Center).Gap(2).Children(func() {
-				row := sel.Item(idx).Grow(1).Height(24).Padding(0, 8).Radius(7)
-				if row.Highlighted() {
-					row.Background(controlHoverBg)
-				}
-				textColor := idleLabelColor
-				if idx == w.zone {
-					textColor = faceColor
-				}
-				row.Children(func() {
-					centeredUI(c, label, 11, 0, textColor)
-				})
-				pinText := w.lang.trf("pin_place_fmt", label)
-				if isPinned {
-					pinText = w.lang.trf("unpin_place_fmt", label)
-				}
-				pb := ui.ButtonBase(c.Key("place-pin-" + id)).Width(22).Height(22).Radius(999).Label(pinText)
-				hovered := pb.Hovered()
-				bg := ui.Transparent
-				if hovered {
-					bg = controlHoverBg
-					if pb.Pressed() {
-						bg = controlPressBg
-					}
-				}
-				pb.Background(bg)
-				pb.Draw(func(p *ui.Painter, r ui.Rect) {
-					fg := idleLabelColor.Alpha(0.55)
-					if isPinned {
-						fg = pinActiveColor
-					} else if hovered {
-						fg = iconHoverColor
-					}
-					drawToolbarIcon(p, iconPin, r.X+r.W/2, r.Y+r.H/2, 22, fg, isPinned)
-				})
-				pb.OnClick(func() {
-					w.togglePinned(id)
-				})
-			})
-		}
-		ui.Scroll(c).Shrink(1).Padding(0, 12, 0, 0).Children(func() {
-			if len(pinned) > 0 {
-				ui.Text(c, w.lang.tr("pinned")).FontSize(9).FontWeight(700).TextColor(idleLabelColor.Alpha(0.55)).Padding(4, 8)
-				for _, idx := range pinned {
-					item(idx, true)
-				}
-				if len(others) > 0 {
-					ui.Box(c).Height(1).Margin(4, 4, 4, 4).Background(pillBorder)
-				}
-			}
-			if len(others) > 0 {
-				ui.Text(c, w.lang.tr("all_places")).FontSize(9).FontWeight(700).TextColor(idleLabelColor.Alpha(0.55)).Padding(4, 8)
-				for _, idx := range others {
-					item(idx, false)
-				}
-			}
-		})
+	w.placeAnchor = trigger.Bounds()
+	trigger.OnClick(func() {
+		w.toggleDropdown(dropdownPlace, w.placeAnchor)
 	})
-	if sel.Trigger.Changed() {
-		w.rememberLook()
-	}
 }
 
-func (w *widget) facePicker(c *ui.Context, m toolbarMetrics) {
-	sel := ui.SelectBase(c.Key("face"), &w.face)
-	if sel.Open() {
-		w.menuOpen = true
-	}
+func (w *widget) faceTrigger(c *ui.Context, m toolbarMetrics, compact bool) {
 	triggerW := m.button + faceTriggerExtra
-	trigger := sel.Trigger.Width(triggerW).Height(m.button).Radius(m.button / 2).Label(w.lang.tr("choose_face"))
+	if compact {
+		triggerW = m.button
+	}
+	trigger := ui.ButtonBase(c.Key("face-trigger")).Width(triggerW).Height(m.button).Radius(m.button / 2).Label(w.lang.tr("choose_face"))
 	hovered := trigger.Hovered()
 	pressed := trigger.Pressed()
 	bg := ui.Transparent
@@ -871,49 +1083,30 @@ func (w *widget) facePicker(c *ui.Context, m toolbarMetrics) {
 	if pressed {
 		bg = controlPressBg
 	}
-	trigger.Background(bg)
+	trigger.Background(trigger.AnimateColor("bg", bg, toolbarColorAnim))
+	fg = trigger.AnimateColor("fg", fg, toolbarColorAnim)
 	trigger.Children(func() {
 		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
-			cx := r.X + r.W*0.43
 			cy := r.Y + r.H/2
-			drawFaceIcon(p, w.face, cx, cy, m.button, fg)
+			if compact {
+				drawFaceIcon(p, faceClassic, r.X+r.W/2, cy, m.button, fg, "")
+				return
+			}
+			cx := r.X + r.W*0.43
+			drawFaceIcon(p, faceClassic, cx, cy, m.button, fg, "")
 			chx := r.X + r.W - 8.5
 			chy := cy - 0.5
 			p.StrokePolyline([][2]float32{{chx - 2.2, chy - 1.0}, {chx, chy + 1.4}, {chx + 2.2, chy - 1.0}}, 1.3, fg.Alpha(0.75))
 		})
 	})
-	sel.Popup(func(panel ui.Element) {
-		panel.Margin(4, 0, 0, 0).Padding(4).Radius(12).Background(pillColor).Border(1, pillBorder)
-		for i := 0; i < faceCount; i++ {
-			item := sel.Item(i).Padding(5, 8).Radius(8)
-			if item.Highlighted() {
-				item.Background(controlHoverBg)
-			}
-			textColor := idleLabelColor
-			if i == w.face {
-				textColor = faceColor
-			}
-			item.Children(func() {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Width(18).Height(18).Draw(func(p *ui.Painter, r ui.Rect) {
-						drawFaceIcon(p, i, r.X+r.W/2, r.Y+r.H/2, 20, textColor)
-					})
-					centeredUI(c, w.lang.faceLabel(i), 11, 0, textColor)
-				})
-			})
-		}
+	w.faceAnchor = trigger.Bounds()
+	trigger.OnClick(func() {
+		w.toggleDropdown(dropdownFace, w.faceAnchor)
 	})
-	if sel.Trigger.Changed() {
-		w.rememberLook()
-	}
 }
 
-func toolbarIconButton(c *ui.Context, spec toolbarControl, size float32) {
-	width := size
-	if spec.icon == iconFormat12 || spec.icon == iconFormat24 {
-		width = size + formatButtonExtra
-	}
-	b := ui.ButtonBase(c).Width(width).Height(size).Radius(999).Label(spec.label).Disabled(spec.disabled).DimDisabled(false)
+func toolbarIconButton(c *ui.Context, spec toolbarControl, size float32) ui.Element {
+	b := ui.ButtonBase(c).Width(size).Height(size).Radius(999).Label(spec.label).Disabled(spec.disabled).DimDisabled(false)
 	hovered := b.Hovered() && !spec.disabled
 	bg := ui.Transparent
 	fg := spec.color
@@ -927,7 +1120,8 @@ func toolbarIconButton(c *ui.Context, spec toolbarControl, size float32) {
 	if spec.disabled {
 		fg = spec.color.Alpha(0.28)
 	}
-	b.Background(bg)
+	b.Background(b.AnimateColor("bg", bg, toolbarColorAnim))
+	fg = b.AnimateColor("fg", fg, toolbarColorAnim)
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
 		drawToolbarIcon(p, spec.icon, r.X+r.W/2, r.Y+r.H/2, size, fg, spec.filled)
 		if spec.badge {
@@ -939,30 +1133,29 @@ func toolbarIconButton(c *ui.Context, spec toolbarControl, size float32) {
 	if spec.onClick != nil {
 		b.OnClick(spec.onClick)
 	}
+	return b
 }
 
 func (w *widget) updateNotice(c *ui.Context) {
-	if w.updateAvailable == "" || w.now != nil {
+	if w.updateAvailable == "" || w.now != nil || compactToolbar(float32(w.windowSize)) {
 		return
 	}
 	accessible := w.lang.trf("update_available_fmt", w.updateAvailable)
 	text := w.lang.trf("update_notice_fmt", w.updateAvailable)
-	span := ui.Span{Text: text, Font: "Segoe UI, SF Pro Text, Helvetica Neue, Arial", Size: 11, Weight: 600, Color: faceColor}
+	span := ui.Span{Text: text, Font: "Segoe UI, SF Pro Text, Helvetica Neue, Arial", Size: 11, Weight: 600, Color: uiTextColor}
 	tw, _ := centeredSpanSize(span)
 	const padX, dotSize, gap = float32(10), float32(8), float32(6)
 	width := padX + dotSize + gap + tw + padX
 	b := ui.ButtonBase(c.Key("update-notice")).Label(accessible).Absolute().Right(12).Top(toolbarHeight + 8).Width(width).Height(28).Radius(999)
 	hovered := b.Hovered()
 	bg := pillColor
-	border := ui.RGBA(247, 242, 232, 0.16)
 	if hovered {
-		bg = ui.RGBA(52, 49, 43, 0.97)
-		border = ui.RGBA(247, 242, 232, 0.28)
+		bg = ui.RGBA(18, 18, 18, 0.95)
 	}
 	if b.Pressed() {
-		bg = ui.RGBA(62, 58, 50, 0.98)
+		bg = ui.RGBA(30, 30, 30, 0.96)
 	}
-	b.Background(bg).Border(1, border).Shadow(0, 2, 8, 0, ui.RGBA(0, 0, 0, 0.28))
+	b.Background(bg).Shadow(0, 2, 8, 0, ui.RGBA(0, 0, 0, 0.28))
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
 		cy := r.Y + r.H/2
 		var dot ui.Path
@@ -976,12 +1169,15 @@ func (w *widget) updateNotice(c *ui.Context) {
 	}
 }
 func (w *widget) resizeHandle(c *ui.Context, dragging bool) {
-	box := ui.Box(c).Absolute().Right(0).Bottom(0).Width(resizeZone).Height(resizeZone).Cursor(ui.CursorResizeNWSE)
+	zone := resizeZoneFor(w.windowSize)
+	hs := handleSizeFor(w.windowSize)
+	inset := handleInsetFor(w.windowSize)
+	box := ui.Box(c).Absolute().Right(0).Bottom(0).Width(zone).Height(zone).Cursor(ui.CursorResizeNWSE)
 	hovered := box.Hovered() && !dragging
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
-		x := r.X + resizeZone - handleSize - handleInset
-		y := r.Y + resizeZone - handleSize - handleInset
-		h := ui.Rect{X: x, Y: y, W: handleSize, H: handleSize}
+		x := r.X + zone - hs - inset
+		y := r.Y + zone - hs - inset
+		h := ui.Rect{X: x, Y: y, W: hs, H: hs}
 		fg := iconColor
 		width := float32(1.8)
 		if dragging {
@@ -989,20 +1185,23 @@ func (w *widget) resizeHandle(c *ui.Context, dragging bool) {
 		} else if hovered {
 			fg, width = iconHoverColor, 2.0
 		}
+		pad, edge := float32(7), float32(8)
+		if hs != handleSize {
+			pad, edge = 5, 5
+		}
 		pts := [][2]float32{
-			{h.X + 7, h.Y + h.H - 8},
-			{h.X + h.W - 8, h.Y + h.H - 8},
-			{h.X + h.W - 8, h.Y + 7},
+			{h.X + pad, h.Y + h.H - edge},
+			{h.X + h.W - edge, h.Y + h.H - edge},
+			{h.X + h.W - edge, h.Y + pad},
 		}
 		p.StrokePolyline(pts, width+2.8, ui.RGBA(12, 12, 12, 0.62))
 		p.StrokePolyline(pts, width, fg)
 	})
 	if dragging {
-		badge := ui.Box(c).Absolute().Right(handleInset).Bottom(resizeZone + 2).Width(54).Height(20)
+		badge := ui.Box(c).Absolute().Right(inset).Bottom(zone + 2).Width(54).Height(20)
 		badge.Draw(func(p *ui.Painter, r ui.Rect) {
 			p.Fill(r, pillColor, 6)
-			p.Stroke(r, pillBorder, 6, 1)
-			span := ui.Span{Text: fmt.Sprintf("%d px", w.dragSide), Size: 10, Weight: 600, Color: faceColor}
+			span := ui.Span{Text: fmt.Sprintf("%d px", w.dragSide), Size: 10, Weight: 600, Color: uiTextColor}
 			tw, th := p.MeasureText(0, span)
 			p.RichText(r.X+(r.W-tw)/2, r.Y+(r.H-th)/2, 0, span)
 		})
@@ -1024,36 +1223,6 @@ func drawToolbarIcon(p *ui.Painter, icon toolbarIcon, cx, cy, size float32, colo
 				p.StrokePath(pinIcon, 1.8/s, color)
 			}
 		})
-	case iconSun:
-		rad := size * 0.14
-		var sun ui.Path
-		sun.Circle(cx, cy, rad)
-		p.StrokePath(&sun, 1.5, color)
-		for i := 0; i < 8; i++ {
-			a := float64(i) * math.Pi / 4
-			x0 := cx + float32(math.Sin(a))*rad*1.65
-			y0 := cy - float32(math.Cos(a))*rad*1.65
-			x1 := cx + float32(math.Sin(a))*rad*2.25
-			y1 := cy - float32(math.Cos(a))*rad*2.25
-			p.Line(x0, y0, x1, y1, 1.5, color)
-		}
-	case iconMoon:
-		s := size * 0.62 / 24
-		p.Transform(ui.Scaling(s, s).Then(ui.Translation(cx-12*s, cy-12*s)), 0, 0, func() {
-			p.FillPath(moonIcon, color)
-		})
-	case iconFormat12, iconFormat24:
-		text := "24h"
-		if icon == iconFormat12 {
-			text = "12h"
-		}
-		span := ui.Span{Text: text, Font: "Bahnschrift, DIN Alternate, Segoe UI", Size: size * 0.42, Weight: 700, Color: color}
-		drawCenteredSpan(p, cx, cy, span)
-	case iconUpdate:
-		s := size * 0.68 / 24
-		p.Transform(ui.Scaling(s, s).Then(ui.Translation(cx-12*s, cy-12*s)), 0, 0, func() {
-			p.FillPath(updateIcon, color)
-		})
 	case iconSettings:
 		s := size * 0.70 / 24
 		p.Transform(ui.Scaling(s, s).Then(ui.Translation(cx-12*s, cy-12*s)), 0, 0, func() {
@@ -1062,7 +1231,20 @@ func drawToolbarIcon(p *ui.Painter, icon toolbarIcon, cx, cy, size float32, colo
 	}
 }
 
-func drawFaceIcon(p *ui.Painter, face int, cx, cy, size float32, color ui.Color) {
+func drawPlaceIcon(p *ui.Painter, cx, cy, size float32, color ui.Color) {
+	rad := size * 0.27
+	var globe ui.Path
+	globe.Circle(cx, cy, rad)
+	p.StrokePath(&globe, 1.4, color)
+	p.Line(cx-rad, cy, cx+rad, cy, 1.4, color)
+	var meridian ui.Path
+	meridian.MoveTo(cx, cy-rad)
+	meridian.CubeTo(cx-rad*0.9, cy-rad*0.5, cx-rad*0.9, cy+rad*0.5, cx, cy+rad)
+	meridian.CubeTo(cx+rad*0.9, cy+rad*0.5, cx+rad*0.9, cy-rad*0.5, cx, cy-rad)
+	p.StrokePath(&meridian, 1.4, color)
+}
+
+func drawFaceIcon(p *ui.Painter, face int, cx, cy, size float32, color ui.Color, handFamily string) {
 	switch face {
 	case faceHandwritten:
 		s := size * 0.62 / 24
@@ -1076,7 +1258,7 @@ func drawFaceIcon(p *ui.Painter, face int, cx, cy, size float32, color ui.Color)
 		p.Line(cx-size*0.14, cy-size*0.11, cx-size*0.14, cy+size*0.11, 1.4, color)
 		p.Line(cx+size*0.14, cy-size*0.11, cx+size*0.14, cy+size*0.11, 1.4, color)
 	case faceScript:
-		span := ui.Span{Text: "12", Font: handFont, Size: size * 0.52, Weight: 600, Color: color}
+		span := ui.Span{Text: "12", Font: handFamily, Size: size * 0.52, Weight: 600, Color: color}
 		w, h := p.MeasureText(0, span)
 		p.RichText(cx-w/2, cy-h/2-size*0.03, 0, span)
 	default:
@@ -1090,10 +1272,14 @@ func drawFaceIcon(p *ui.Painter, face int, cx, cy, size float32, color ui.Color)
 }
 
 func windowOptions(w *widget) mygo.WindowOptions {
+	size := defaultSize
+	if w.now != nil {
+		size = shotSize
+	}
 	opts := mygo.WindowOptions{
 		Title:         "Global Clock",
-		Width:         defaultSize,
-		Height:        defaultSize,
+		Width:         size,
+		Height:        size,
 		Frameless:     true,
 		Transparent:   true,
 		AlwaysOnTop:   defaultPinned,
@@ -1229,8 +1415,18 @@ func main() {
 		if *hour12Flag {
 			p.Hour12 = true
 		}
-		w.face, w.hour12 = p.Face, p.Hour12
+		w.face, w.hour12, w.handFont = p.Face, p.Hour12, p.Font
+		w.scriptColor = p.ScriptColor
+		w.previousLook = cloneLookPtr(p.Previous)
 		w.theme = normalizeTheme(p.Theme)
+		w.wallpapers = cloneFaceWallpapers(p.Wallpapers)
+		cfg := defaultWallpaperConfig()
+		if key := faceBackgroundKey(w.face); key != "" {
+			cfg = w.wallpapers[key]
+		}
+		if !w.loadWallpaperConfig(cfg) {
+			log.Printf("global-clock: loading wallpaper %q: failed", cfg.Spec)
+		}
 		if *darkFlag {
 			w.theme = "dark"
 		}
@@ -1240,9 +1436,37 @@ func main() {
 			save := coalesce(func(next prefs) { _ = savePrefs(path, next) })
 			w.saveLook = save
 		}
-		settings := &settingsWindow{w: w}
-		w.openSettings = settings.open
 		win := mygo.NewWindow(windowOptions(w))
+		w.onMain = func(fn func()) { win.Update(fn) }
+		w.backgroundParent = func() *mygo.Window {
+			return backgroundDialogParent(w.settingsWin, win)
+		}
+		w.backgroundPicker = func(title string, parent *mygo.Window) (string, error) {
+			paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+				Parent: parent,
+				Title:  title,
+				Filters: []mygo.FileFilter{{
+					Name:       "Images",
+					Extensions: []string{"png", "jpg", "jpeg", "webp", "bmp", "gif"},
+				}},
+			})
+			if err != nil || len(paths) == 0 {
+				return "", err
+			}
+			return paths[0], nil
+		}
+		w.gallery = defaultOnlineGallery()
+		if screenColorSupported {
+			w.sampleColor = sampleScreenColor
+			w.makeEyedropPreview = func() eyedropPreview {
+				return newEyedropperPreview(w)
+			}
+		}
+		host := &flyoutDropdowns{w: w, win: win}
+		w.menuHost = host
+		settings := newSettingsWindow(w, win)
+		w.settingsWin = settings
+		w.openSettings = settings.open
 		wireWindow(w, win)
 		mygo.Theme.OnUpdated(func() {
 			w.setSystemDark(mygo.Theme.IsDark())
@@ -1260,7 +1484,7 @@ func main() {
 					win.Focus()
 				}
 			},
-			settings:     settings.open,
+			settings:     w.openSettings,
 			checkUpdates: update.open,
 			quit:         mygo.App.Quit,
 		})
@@ -1341,6 +1565,23 @@ func resizeLimit(x, y int, work mygo.Rectangle) int {
 func wireWindow(w *widget, win *mygo.Window) {
 	w.resize = coalesce(func(side int) {
 		b := win.Bounds()
+		b.Width, b.Height = side, side
+		win.SetBounds(b)
+	})
+	w.resizeCentered = coalesce(func(side int) {
+		b := win.Bounds()
+		d := mygo.Screen.DisplayMatching(b)
+		x := centeredResizeLeft(b.X, b.Width, side)
+		if d.WorkArea.Width > 0 {
+			maxX := d.WorkArea.X + d.WorkArea.Width - side
+			if x > maxX {
+				x = maxX
+			}
+			if x < d.WorkArea.X {
+				x = d.WorkArea.X
+			}
+		}
+		b.X = x
 		b.Width, b.Height = side, side
 		win.SetBounds(b)
 	})
