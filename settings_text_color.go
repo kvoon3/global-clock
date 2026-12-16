@@ -267,7 +267,7 @@ func (w *widget) settingsColorPickerPanel(c *ui.Context, contentW float32) {
 		ui.Column(c).Width(contentW).Height(settingsPickerPreH).Center().Background(previewBg).Radius(14).Children(func() {
 			centeredUI(c, "12:34", 54, 600, w.pickerColor).Font(w.handFontFamily())
 		})
-		ui.Scroll(c).Grow(1).Width(contentW).Children(func() {
+		ui.Scroll(c).Key("settings-scroll-face-picker").Grow(1).Width(contentW).TrackScroll(w.settingsScroll("face-picker")).Children(func() {
 			ui.Row(c).Width(contentW).Justify(ui.Center).Children(func() {
 				ui.Themed(c, darkPickerTheme()).Background(ui.Transparent).Children(func() {
 					picker := ui.ColorPicker(c.Key("script-color-picker"), &w.pickerColor)

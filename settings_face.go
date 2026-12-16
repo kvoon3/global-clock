@@ -125,7 +125,7 @@ func (w *widget) setFaceDraft(face int) {
 	if face < 0 || face >= faceCount || w.face == face {
 		return
 	}
-	w.face = face
+	w.switchFace(face)
 	w.rememberLook()
 	w.notifyChanged()
 }
@@ -139,6 +139,9 @@ func (w *widget) settingsFacePage(c *ui.Context, cardW float32) {
 	}
 	if st.face == faceScript {
 		w.settingsTextColorSection(c, cardW)
+	}
+	if faceSupportsBackground(st.face) {
+		w.settingsBackgroundPage(c, cardW)
 	}
 }
 

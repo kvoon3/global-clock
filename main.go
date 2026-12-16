@@ -18,84 +18,88 @@ import (
 const appVersion = "0.4.0"
 
 type widget struct {
-	now                func(time.Time) time.Time
-	zone               int
-	face               int
-	theme              string
-	systemDark         bool
-	hour12             bool
-	handFont           string
-	settingsTab        int
-	pinned             bool
-	dragging           bool
-	interacting        bool
-	menu               dropdownKind
-	menuHost           dropdownHost
-	placeAnchor        ui.Rect
-	faceAnchor         ui.Rect
-	windowSize         int
-	dragStartX         float32
-	dragStartY         float32
-	dragStart          int
-	dragSide           int
-	dragMax            int
-	workLimit          func() int
-	resize             func(int)
-	resizeCentered     func(int)
-	closeWin           func()
-	pin                func(bool)
-	saveLook           func(prefs)
-	checkUpdate        func()
-	openSettings       func()
-	updateAvailable    string
-	refresh            func()
-	pinChanged         func(bool)
-	settingsWin        *settingsWindow
-	tray               *trayController
-	present            func()
-	lang               Lang
-	systemLang         Lang
-	langPref           string
-	loginOpen          func() bool
-	loginSet           func(bool) error
-	startAtLogin       bool
-	loginErr           bool
-	pinnedPlaces       []string
-	zoneReady          bool
-	prevZone           int
-	placeFromHands     clock.Hands
-	placeFromText      string
-	placeFromZone      int
-	placeAnimStart     time.Time
-	placeAnimating     bool
-	faceReady          bool
-	prevFace           int
-	switchFrom         int
-	switchStart        time.Time
-	switchAnimating    bool
-	animFace           int
-	flipDigits         string
-	flipFrom           string
-	flipStart          time.Time
-	flipAnimating      bool
-	scriptColor        string
-	pickerOpen         bool
-	zonePickerOpen     bool
-	pickerColor        ui.Color
-	deferPersistence   bool
-	previousLook       *prefs
-	sampleColor        colorSampler
-	makeEyedropPreview func() eyedropPreview
-	onMain             func(func())
-	wallpaper          wallpaperConfig
-	background         *ui.Bitmap
-	backgroundSpec     string
-	backgroundCache    map[string]*ui.Bitmap
-	backgroundErr      bool
-	wallpaperEpoch     time.Time
-	backgroundPicker   func(title string, parent *mygo.Window) (string, error)
-	backgroundParent   func() *mygo.Window
-	gallery            *onlineGallery
+	now                 func(time.Time) time.Time
+	zone                int
+	face                int
+	theme               string
+	systemDark          bool
+	hour12              bool
+	handFont            string
+	settingsTab         int
+	pinned              bool
+	dragging            bool
+	interacting         bool
+	menu                dropdownKind
+	menuHost            dropdownHost
+	placeAnchor         ui.Rect
+	faceAnchor          ui.Rect
+	windowSize          int
+	dragStartX          float32
+	dragStartY          float32
+	dragStart           int
+	dragSide            int
+	dragMax             int
+	workLimit           func() int
+	resize              func(int)
+	resizeCentered      func(int)
+	closeWin            func()
+	pin                 func(bool)
+	saveLook            func(prefs)
+	checkUpdate         func()
+	openSettings        func()
+	updateAvailable     string
+	refresh             func()
+	pinChanged          func(bool)
+	settingsWin         *settingsWindow
+	tray                *trayController
+	present             func()
+	lang                Lang
+	systemLang          Lang
+	langPref            string
+	loginOpen           func() bool
+	loginSet            func(bool) error
+	startAtLogin        bool
+	loginErr            bool
+	pinnedPlaces        []string
+	zoneReady           bool
+	prevZone            int
+	placeFromHands      clock.Hands
+	placeFromText       string
+	placeFromZone       int
+	placeAnimStart      time.Time
+	placeAnimating      bool
+	faceReady           bool
+	prevFace            int
+	switchFrom          int
+	switchStart         time.Time
+	switchAnimating     bool
+	animFace            int
+	flipDigits          string
+	flipFrom            string
+	flipStart           time.Time
+	flipAnimating       bool
+	scriptColor         string
+	pickerOpen          bool
+	zonePickerOpen      bool
+	cacheGalleryOpen    bool
+	previousPreviewOpen bool
+	pickerColor         ui.Color
+	deferPersistence    bool
+	draft               bool
+	previousLook        *prefs
+	sampleColor         colorSampler
+	makeEyedropPreview  func() eyedropPreview
+	onMain              func(func())
+	wallpapers          faceWallpapers
+	wallpaper           wallpaperConfig
+	background          *ui.Bitmap
+	backgroundSpec      string
+	backgroundCache     map[string]*ui.Bitmap
+	backgroundErr       bool
+	wallpaperEpoch      time.Time
+	backgroundPicker    func(title string, parent *mygo.Window) (string, error)
+	backgroundParent    func() *mygo.Window
+	gallery             *onlineGallery
 }
 
 var toolbarColorAnim = ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut}
@@ -200,6 +204,15 @@ func (w *widget) setLanguagePref(pref string) {
 }
 
 func (w *widget) setStartAtLogin(on bool) {
+	if w.draft {
+		if w.startAtLogin == on {
+			return
+		}
+		w.startAtLogin = on
+		w.loginErr = false
+		w.notifyChanged()
+		return
+	}
 	if w.loginSet == nil {
 		return
 	}
@@ -264,12 +277,12 @@ func (w *widget) setPinned(v bool) {
 		return
 	}
 	w.pinned = v
-	if w.pin != nil {
+	if !w.draft && w.pin != nil {
 		go w.pin(v)
 	}
 	w.rememberLook()
 	w.notifyChanged()
-	if w.pinChanged != nil {
+	if !w.draft && w.pinChanged != nil {
 		w.pinChanged(v)
 	}
 }
@@ -312,7 +325,7 @@ func (w *widget) togglePinned(id string) {
 func (w *widget) lookPrefs() prefs {
 	pins := make([]string, len(w.pinnedPlaces))
 	copy(pins, w.pinnedPlaces)
-	return prefs{Face: w.face, Theme: w.theme, Hour12: w.hour12, Zone: w.place().ID, Pinned: pins, Language: w.langPref, Font: w.handFont, ScriptColor: w.scriptColor, Wallpaper: normalizeWallpaperConfig(w.wallpaper)}
+	return prefs{Face: w.face, Theme: w.theme, Hour12: w.hour12, Zone: w.place().ID, Pinned: pins, Language: w.langPref, Font: w.handFont, ScriptColor: w.scriptColor, Wallpapers: w.snapshotWallpapers()}
 }
 
 func (w *widget) currentPrefs() prefs {
@@ -334,25 +347,54 @@ func (w *widget) rememberLook() {
 	w.persistLook()
 }
 
-func (w *widget) commitLookChange() {
-	if w.deferPersistence {
-		w.flushDraftLook()
+func (w *widget) currentSettings() *settingsWindow {
+	if w == nil {
+		return nil
+	}
+	if s := w.settingsWin; s != nil && s.drafting && s.w != nil {
+		return s
+	}
+	return nil
+}
+
+func (w *widget) activeDraft() *settingsWindow {
+	if w == nil || w.draft {
+		return nil
+	}
+	return w.currentSettings()
+}
+
+func (w *widget) quickSwitchFace(face int) {
+	if s := w.activeDraft(); s != nil {
+		s.w.switchFace(face)
+		s.saveDraft()
+		s.w.refreshSettings()
+		return
+	}
+	if !w.switchFace(face) {
 		return
 	}
 	w.rememberLook()
+	w.notifyChanged()
 }
 
-func (w *widget) flushDraftLook() {
-	if !w.deferPersistence {
+func (w *widget) quickSelectZone(idx int) {
+	if s := w.activeDraft(); s != nil {
+		s.w.zone = idx
+		s.saveDraft()
 		return
 	}
-	if w.settingsWin != nil {
-		w.settingsWin.saveDraft()
-		w.refreshSettings()
+	w.zone = idx
+	w.rememberLook()
+}
+
+func (w *widget) quickTogglePinnedPlace(id string) {
+	if s := w.activeDraft(); s != nil {
+		s.w.togglePinned(id)
+		s.saveDraft()
 		return
 	}
-	w.deferPersistence = false
-	w.persistLook()
+	w.togglePinned(id)
 }
 
 func (w *widget) applyLook(p prefs) {
@@ -368,9 +410,16 @@ func (w *widget) applyLook(p prefs) {
 	if i, ok := clock.FindPlace(p.Zone); ok {
 		w.zone = i
 	}
-	w.loadWallpaperConfig(p.Wallpaper)
+	w.wallpapers = cloneFaceWallpapers(p.Wallpapers)
+	cfg := defaultWallpaperConfig()
+	if key := faceBackgroundKey(w.face); key != "" {
+		cfg = w.wallpapers[key]
+	}
+	w.loadWallpaperConfig(cfg)
 	w.pickerOpen = false
 	w.zonePickerOpen = false
+	w.cacheGalleryOpen = false
+	w.previousPreviewOpen = false
 	if w.tray != nil {
 		w.tray.relocalize()
 	}
@@ -669,7 +718,10 @@ func (w *widget) view(c *ui.Context) {
 	if wSize > 0 {
 		cyFraction = 0.5 + inset/(2*wSize)
 	}
-	activeWallpaper := w.activeWallpaperSpec(now)
+	activeWallpaper := ""
+	if faceSupportsBackground(w.face) {
+		activeWallpaper = w.activeWallpaperSpec(now)
+	}
 	var staticBitmap *ui.Bitmap
 	if isStaticWallpaperSpec(activeWallpaper) {
 		staticBitmap = w.bitmapForWallpaper(activeWallpaper)
@@ -1277,8 +1329,13 @@ func main() {
 		w.scriptColor = p.ScriptColor
 		w.previousLook = cloneLookPtr(p.Previous)
 		w.theme = normalizeTheme(p.Theme)
-		if !w.loadWallpaperConfig(p.Wallpaper) {
-			log.Printf("global-clock: loading wallpaper %q: failed", p.Wallpaper.Spec)
+		w.wallpapers = cloneFaceWallpapers(p.Wallpapers)
+		cfg := defaultWallpaperConfig()
+		if key := faceBackgroundKey(w.face); key != "" {
+			cfg = w.wallpapers[key]
+		}
+		if !w.loadWallpaperConfig(cfg) {
+			log.Printf("global-clock: loading wallpaper %q: failed", cfg.Spec)
 		}
 		if *darkFlag {
 			w.theme = "dark"

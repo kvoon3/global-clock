@@ -67,7 +67,7 @@ func TestBackgroundSetPersists(t *testing.T) {
 	if w.backgroundErr {
 		t.Error("backgroundErr is true after setting a valid PNG")
 	}
-	if len(saved) != 1 || saved[0].Wallpaper.Spec != path {
+	if len(saved) != 1 || saved[0].Wallpapers[faceBackgroundFlip].Spec != path {
 		t.Errorf("saved = %+v, want one record with background %q", saved, path)
 	}
 	if w.setBackgroundImage("   ") {
@@ -236,7 +236,7 @@ func TestBackgroundInvalidKeepsPreviousAndClear(t *testing.T) {
 	if w.wallpaper.Spec != "" || w.background != nil || w.backgroundErr {
 		t.Errorf("after clear: path=%q background=%v err=%v, want cleared", w.wallpaper.Spec, w.background, w.backgroundErr)
 	}
-	if len(saved) != savedCount+1 || saved[len(saved)-1].Wallpaper.Spec != "" {
+	if len(saved) != savedCount+1 || saved[len(saved)-1].Wallpapers[faceBackgroundFlip].Spec != "" {
 		t.Errorf("saved after clear = %+v, want record with empty background", saved)
 	}
 	if c := pixelAt(renderWidgetImage(w, testSize, now), 160, 10); c.A != 0 {
@@ -324,7 +324,7 @@ func TestBackgroundChooseAndNoBackgroundTileFlow(t *testing.T) {
 		t.Errorf("after choose: refresh=%d, want main window refreshed", refreshCalls)
 	}
 	st.click("Save")
-	if len(saved) != 1 || saved[0].Wallpaper.Spec != imgPath {
+	if len(saved) != 1 || saved[0].Wallpapers[faceBackgroundFlip].Spec != imgPath {
 		t.Errorf("saved = %+v, want one record with background %q", saved, imgPath)
 	}
 	img := renderWidgetImage(w, testSize, now)
@@ -351,7 +351,7 @@ func TestBackgroundChooseAndNoBackgroundTileFlow(t *testing.T) {
 		t.Errorf("saved on No background preview = %+v, want draft only", saved)
 	}
 	st.click("Save")
-	if len(saved) != 2 || saved[1].Wallpaper.Spec != "" {
+	if len(saved) != 2 || saved[1].Wallpapers[faceBackgroundFlip].Spec != "" {
 		t.Errorf("saved after No background = %+v, want record with empty background", saved)
 	}
 	if c := pixelAt(renderWidgetImage(w, testSize, now), 160, 10); c.A != 0 {
@@ -521,7 +521,7 @@ func TestBuiltinBackgroundSetPersistsAndLoads(t *testing.T) {
 	if w.background != beach.Bitmap || w.backgroundErr {
 		t.Errorf("after setBuiltinBackground: bitmap=%v err=%v, want preset bitmap and no error", w.background == beach.Bitmap, w.backgroundErr)
 	}
-	if len(saved) != 1 || saved[0].Wallpaper.Spec != "builtin:beach" {
+	if len(saved) != 1 || saved[0].Wallpapers[faceBackgroundFlip].Spec != "builtin:beach" {
 		t.Errorf("saved = %+v, want one record with builtin:beach", saved)
 	}
 	if refreshCalls == 0 {
@@ -540,7 +540,7 @@ func TestBuiltinBackgroundSetPersistsAndLoads(t *testing.T) {
 	if w.wallpaper.Spec != "" || w.background != nil || w.backgroundErr {
 		t.Errorf("after clear: path=%q background=%v err=%v, want cleared", w.wallpaper.Spec, w.background, w.backgroundErr)
 	}
-	if len(saved) != 2 || saved[1].Wallpaper.Spec != "" {
+	if len(saved) != 2 || saved[1].Wallpapers[faceBackgroundFlip].Spec != "" {
 		t.Errorf("saved after clear = %+v, want empty background record", saved)
 	}
 	for _, p := range builtinBackgrounds {

@@ -1757,7 +1757,7 @@ func TestSettingsBackgroundPresetSelection(t *testing.T) {
 		t.Errorf("saved on preview = %+v, want draft only", saved)
 	}
 	st.click("Save")
-	if len(saved) != 1 || saved[0].Wallpaper.Spec != "builtin:beach" {
+	if len(saved) != 1 || saved[0].Wallpapers[faceBackgroundFlip].Spec != "builtin:beach" {
 		t.Errorf("saved = %+v, want background builtin:beach", saved)
 	}
 	if refreshCalls == 0 {
@@ -1800,7 +1800,7 @@ func TestSettingsBackgroundPresetSelection(t *testing.T) {
 		t.Errorf("selected tile center pixel = %v, want visible thumbnail image", c)
 	}
 	st.click("Save")
-	if len(saved) != 2 || saved[1].Wallpaper.Spec != "builtin:night-peak" {
+	if len(saved) != 2 || saved[1].Wallpapers[faceBackgroundFlip].Spec != "builtin:night-peak" {
 		t.Errorf("saved = %+v, want background builtin:night-peak", saved)
 	}
 	scrollSettingsBy(st, -5000)
@@ -1812,7 +1812,7 @@ func TestSettingsBackgroundPresetSelection(t *testing.T) {
 		t.Errorf("saved on No background preview = %+v, want draft only", saved)
 	}
 	st.click("Save")
-	if len(saved) != 3 || saved[2].Wallpaper.Spec != "" {
+	if len(saved) != 3 || saved[2].Wallpapers[faceBackgroundFlip].Spec != "" {
 		t.Errorf("saved after No background = %+v, want empty background", saved)
 	}
 	if got := countSettingsText(st.tt, "No image"); got != 1 {
@@ -1873,7 +1873,7 @@ func TestSettingsBackgroundPresetChinese(t *testing.T) {
 		t.Errorf("saved on preview = %+v, want draft only", saved)
 	}
 	st.click("保存")
-	if len(saved) != 1 || saved[0].Wallpaper.Spec != "builtin:beach" {
+	if len(saved) != 1 || saved[0].Wallpapers[faceBackgroundFlip].Spec != "builtin:beach" {
 		t.Errorf("saved = %+v, want background builtin:beach", saved)
 	}
 	if got := countSettingsText(st.tt, "海滩日落"); got != 2 {
@@ -1891,7 +1891,7 @@ func TestSettingsBackgroundPresetChinese(t *testing.T) {
 		t.Errorf("saved on preview = %+v, want draft only", saved)
 	}
 	st.click("保存")
-	if len(saved) != 2 || saved[1].Wallpaper.Spec != "" {
+	if len(saved) != 2 || saved[1].Wallpapers[faceBackgroundFlip].Spec != "" {
 		t.Errorf("saved after 无背景图 = %+v, want empty background", saved)
 	}
 	if got := countSettingsText(st.tt, "未设置"); got != 1 {
@@ -1950,8 +1950,8 @@ func TestSettingsRenderAllTabsAtFixedHeight(t *testing.T) {
 			w.settingsTab = settingsTabFace
 			w.scriptColor = "glass:prism"
 		}, append(sidebar, faceTop...)},
-		{"background", func(w *widget) { w.settingsTab = settingsTabBackground }, append(sidebar, "No image", "No background", "Choose Image…", "Mountain dusk", "Emerald lake")},
-		{"background-script", func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabBackground }, append(sidebar, "No image", "No background", "Choose Image…", "Mountain dusk", "Emerald lake")},
+		{"background", func(w *widget) { w.settingsTab = settingsTabFace }, append(sidebar, "No image", "No background", "Choose Image…", "Mountain dusk", "Emerald lake")},
+		{"background-script", func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabFace }, append(sidebar, "No image", "No background", "Choose Image…", "Mountain dusk", "Emerald lake")},
 		{"face-picker", func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabFace; w.pickerOpen = true }, append(sidebar, "Back", "Done", "Pick from Screen", "Saturation and brightness", "Hue", "Opacity")},
 		{"about", func(w *widget) { w.settingsTab = settingsTabAbout }, append(sidebar, "Updates", "Check for Updates", "Open Releases")},
 	}
@@ -2143,7 +2143,7 @@ func TestSettingsAboutPinnedToSidebarBottom(t *testing.T) {
 		{"script", faceScript, []string{"General", "Clock", "Face", "Background"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			w := &widget{pinned: defaultPinned, face: tc.face, lang: langEN, settingsTab: settingsTabBackground}
+			w := &widget{pinned: defaultPinned, face: tc.face, lang: langEN, settingsTab: settingsTabFace}
 			height := settingsWindowHeight(settingsTestWorkArea)
 			if height != settingsWindowH {
 				t.Fatalf("%s Background tab height = %d, want fixed %d", tc.name, height, settingsWindowH)
@@ -2224,7 +2224,7 @@ func TestSettingsTabNormalizesOnFaceChange(t *testing.T) {
 
 func TestSettingsMaxHeightScrollsOverflow(t *testing.T) {
 	now := defaultSettingsNow()
-	w := &widget{pinned: defaultPinned, face: faceScript, lang: langEN, settingsTab: settingsTabBackground}
+	w := &widget{pinned: defaultPinned, face: faceScript, lang: langEN, settingsTab: settingsTabFace}
 	work := mygo.Rectangle{X: 0, Y: 0, Width: 1200, Height: 440}
 	height := settingsWindowHeight(work)
 	if height != 424 {
@@ -2295,7 +2295,7 @@ func TestSettingsDynamicWallpapersAndRotation(t *testing.T) {
 		t.Errorf("Aurora Flow saved before Save: %+v", saved)
 	}
 	st.click("Save")
-	if len(saved) != 1 || saved[0].Wallpaper.Spec != "live:aurora" {
+	if len(saved) != 1 || saved[0].Wallpapers[faceBackgroundFlip].Spec != "live:aurora" {
 		t.Errorf("Aurora Flow not saved: %+v", saved)
 	}
 	st.frame()
@@ -2312,7 +2312,7 @@ func TestSettingsDynamicWallpapersAndRotation(t *testing.T) {
 		t.Errorf("Day Cycle saved before Save: %+v", saved)
 	}
 	st.click("Save")
-	if len(saved) != 2 || saved[1].Wallpaper.Spec != dayCycleSpec {
+	if len(saved) != 2 || saved[1].Wallpapers[faceBackgroundFlip].Spec != dayCycleSpec {
 		t.Errorf("Day Cycle not saved: %+v", saved)
 	}
 	st.frame()
@@ -2326,7 +2326,7 @@ func TestSettingsDynamicWallpapersAndRotation(t *testing.T) {
 		t.Fatalf("rotation enabled wallpaper = %+v", w.wallpaper)
 	}
 	st.click("Save")
-	if len(saved) != 3 || !reflect.DeepEqual(saved[2].Wallpaper, w.wallpaper) {
+	if len(saved) != 3 || !reflect.DeepEqual(saved[2].Wallpapers[faceBackgroundFlip], w.wallpaper) {
 		t.Errorf("rotation config not saved: %+v", saved)
 	}
 	rot := newSettingsTesterAt(t, w, settingsWindowW, settingsWindowHeight(settingsTestWorkArea), now)
@@ -2364,7 +2364,7 @@ func TestSettingsDynamicWallpapersAndRotation(t *testing.T) {
 		t.Errorf("interval after 30 min = %d", w.wallpaper.IntervalMinutes)
 	}
 	rot.click("Save")
-	if len(saved) == 0 || saved[len(saved)-1].Wallpaper.IntervalMinutes != 30 {
+	if len(saved) == 0 || saved[len(saved)-1].Wallpapers[faceBackgroundFlip].IntervalMinutes != 30 {
 		t.Errorf("interval change not saved: %+v", saved)
 	}
 	scrollSettingsBy(rot, -5000)
@@ -2374,7 +2374,7 @@ func TestSettingsDynamicWallpapersAndRotation(t *testing.T) {
 		t.Errorf("back to single wallpaper = %+v", w.wallpaper)
 	}
 	rot.click("Save")
-	if len(saved) == 0 || saved[len(saved)-1].Wallpaper.Spec != dayCycleSpec || saved[len(saved)-1].Wallpaper.Mode != wallpaperModeSingle {
+	if len(saved) == 0 || saved[len(saved)-1].Wallpapers[faceBackgroundFlip].Spec != dayCycleSpec || saved[len(saved)-1].Wallpapers[faceBackgroundFlip].Mode != wallpaperModeSingle {
 		t.Errorf("single wallpaper after rotation not saved: %+v", saved)
 	}
 }
@@ -2411,7 +2411,7 @@ func TestSettingsDynamicWallpapersChinese(t *testing.T) {
 		t.Errorf("极光流影 saved before Save: %+v", saved)
 	}
 	st.click("保存")
-	if len(saved) != 1 || saved[0].Wallpaper.Spec != "live:aurora" {
+	if len(saved) != 1 || saved[0].Wallpapers[faceBackgroundFlip].Spec != "live:aurora" {
 		t.Errorf("极光流影 not saved: %+v", saved)
 	}
 	scrollSettingsBy(st, -5000)
@@ -2421,7 +2421,7 @@ func TestSettingsDynamicWallpapersChinese(t *testing.T) {
 		t.Fatalf("mode after 轮换 = %+v", w.wallpaper)
 	}
 	st.click("保存")
-	if len(saved) != 2 || saved[1].Wallpaper.Mode != wallpaperModeRotation {
+	if len(saved) != 2 || saved[1].Wallpapers[faceBackgroundFlip].Mode != wallpaperModeRotation {
 		t.Errorf("轮换 not saved: %+v", saved)
 	}
 	rot := newSettingsTesterAt(t, w, settingsWindowW, settingsWindowHeight(settingsTestWorkArea), now)

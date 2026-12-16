@@ -116,7 +116,7 @@ func TestRotationWallpaperConfigAndPersistence(t *testing.T) {
 	if w.wallpaper.Mode != wallpaperModeRotation || w.wallpaper.IntervalMinutes != defaultRotationMinutes || !reflect.DeepEqual(w.wallpaper.Pool, []string{"builtin:beach"}) {
 		t.Fatalf("rotation enabled config = %+v", w.wallpaper)
 	}
-	if len(saved) == 0 || !reflect.DeepEqual(saved[len(saved)-1].Wallpaper, w.wallpaper) {
+	if len(saved) == 0 || !reflect.DeepEqual(saved[len(saved)-1].Wallpapers[faceBackgroundFlip], w.wallpaper) {
 		t.Errorf("rotation enable did not persist config: saved=%+v config=%+v", saved, w.wallpaper)
 	}
 	if !w.toggleRotationItem("live:aurora") {
@@ -154,14 +154,14 @@ func TestRotationWallpaperConfigAndPersistence(t *testing.T) {
 	if got := resolveWallpaperSpec(cfg, base.Add(60*time.Minute)); got != "builtin:beach" {
 		t.Errorf("bucket 2 = %q, want builtin:beach", got)
 	}
-	if len(saved) == 0 || saved[len(saved)-1].Wallpaper.IntervalMinutes != 30 {
+	if len(saved) == 0 || saved[len(saved)-1].Wallpapers[faceBackgroundFlip].IntervalMinutes != 30 {
 		t.Errorf("interval not persisted: %+v", saved)
 	}
 	prefsPath := filepath.Join(dir, "settings.json")
 	if err := savePrefs(prefsPath, saved[len(saved)-1]); err != nil {
 		t.Fatal(err)
 	}
-	if got := loadPrefs(prefsPath).Wallpaper; !reflect.DeepEqual(got, w.wallpaper) {
+	if got := loadPrefs(prefsPath).Wallpapers[faceBackgroundFlip]; !reflect.DeepEqual(got, w.wallpaper) {
 		t.Errorf("persisted wallpaper roundtrip = %+v, want %+v", got, w.wallpaper)
 	}
 	if w.toggleRotationItem(customPath); w.wallpaper.Mode != wallpaperModeRotation || len(w.wallpaper.Pool) != 1 {
@@ -255,7 +255,7 @@ func TestRotationChooseImageAddsToPool(t *testing.T) {
 	if w.wallpaper.Mode != wallpaperModeRotation || !reflect.DeepEqual(w.wallpaper.Pool, []string{"builtin:beach", imgPath}) {
 		t.Errorf("rotation pool after choose = %+v, want beach and custom image", w.wallpaper)
 	}
-	if len(saved) != 1 || !reflect.DeepEqual(saved[0].Wallpaper.Pool, w.wallpaper.Pool) {
+	if len(saved) != 1 || !reflect.DeepEqual(saved[0].Wallpapers[faceBackgroundFlip].Pool, w.wallpaper.Pool) {
 		t.Errorf("chosen rotation image not saved: %+v", saved)
 	}
 	w.backgroundPicker = func(string, *mygo.Window) (string, error) {

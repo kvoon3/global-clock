@@ -473,7 +473,7 @@ func TestOnlineGallerySelectDownloadsCachesAndPersists(t *testing.T) {
 		t.Errorf("saved before Save = %+v, want draft only", rig.saved)
 	}
 	rig.st.click("Save")
-	if len(rig.saved) != 1 || rig.saved[0].Wallpaper.Spec != spec {
+	if len(rig.saved) != 1 || rig.saved[0].Wallpapers[faceBackgroundFlip].Spec != spec {
 		t.Errorf("saved after Save = %+v, want one record with %s", rig.saved, spec)
 	}
 	fullURL := "https://picsum.photos/id/" + photos[0].ID + "/1600/1000"
@@ -533,15 +533,15 @@ func TestOnlineGalleryRestartLoadsFromCacheWithoutNetwork(t *testing.T) {
 		cacheDir: cacheDir,
 	}
 	prefsPath := filepath.Join(t.TempDir(), "settings.json")
-	if err := savePrefs(prefsPath, prefs{Face: faceClassic, Wallpaper: wallpaperConfig{Mode: wallpaperModeSingle, Spec: "online:10"}}); err != nil {
+	if err := savePrefs(prefsPath, prefs{Face: faceClassic, Wallpapers: legacyFaceWallpapers(wallpaperConfig{Mode: wallpaperModeSingle, Spec: "online:10"})}); err != nil {
 		t.Fatal(err)
 	}
 	loaded := loadPrefs(prefsPath)
-	if loaded.Wallpaper.Spec != "online:10" {
-		t.Fatalf("persisted online spec = %q, want online:10", loaded.Wallpaper.Spec)
+	if loaded.Wallpapers[faceBackgroundFlip].Spec != "online:10" {
+		t.Fatalf("persisted online spec = %q, want online:10", loaded.Wallpapers[faceBackgroundFlip].Spec)
 	}
 	w := &widget{face: faceClassic, lang: langEN, gallery: g, saveLook: func(prefs) {}}
-	if !w.loadWallpaperConfig(loaded.Wallpaper) {
+	if !w.loadWallpaperConfig(loaded.Wallpapers[faceBackgroundFlip]) {
 		t.Fatal("loadWallpaperConfig failed for cached online background")
 	}
 	if w.background == nil || w.backgroundErr || w.backgroundSpec != "online:10" || w.wallpaper.Spec != "online:10" {
@@ -641,7 +641,7 @@ func TestOnlineGalleryDownloadFailureKeepsPreviousAndAllowsRetry(t *testing.T) {
 		t.Errorf("after retry: background=%v spec=%q err=%v", rig.w.background != nil, rig.w.backgroundSpec, rig.w.backgroundErr)
 	}
 	rig.st.click("Save")
-	if len(rig.saved) != 1 || rig.saved[0].Wallpaper.Spec != spec {
+	if len(rig.saved) != 1 || rig.saved[0].Wallpapers[faceBackgroundFlip].Spec != spec {
 		t.Errorf("saved after retry = %+v, want %s", rig.saved, spec)
 	}
 	if _, err := os.Stat(galleryCachePath(dir, photos[0].ID)); err != nil {
@@ -712,7 +712,7 @@ func TestOnlineGalleryLatestDownloadWins(t *testing.T) {
 		t.Errorf("saved before Save = %+v, want draft only", rig.saved)
 	}
 	rig.st.click("Save")
-	if len(rig.saved) != 1 || rig.saved[0].Wallpaper.Spec != specB {
+	if len(rig.saved) != 1 || rig.saved[0].Wallpapers[faceBackgroundFlip].Spec != specB {
 		t.Errorf("saved after stale download = %+v, want only %s", rig.saved, specB)
 	}
 	img := renderWidgetImage(rig.w, testSize, now)
@@ -762,7 +762,7 @@ func TestOnlineGalleryRotationModeTogglesPool(t *testing.T) {
 		t.Errorf("saved before Save = %+v, want draft only", rig.saved)
 	}
 	rig.st.click("Save")
-	if len(rig.saved) != 1 || rig.saved[0].Wallpaper.Mode != wallpaperModeRotation || !reflect.DeepEqual(rig.saved[0].Wallpaper.Pool, []string{"builtin:beach", spec}) {
+	if len(rig.saved) != 1 || rig.saved[0].Wallpapers[faceBackgroundFlip].Mode != wallpaperModeRotation || !reflect.DeepEqual(rig.saved[0].Wallpapers[faceBackgroundFlip].Pool, []string{"builtin:beach", spec}) {
 		t.Errorf("saved after adding online photo = %+v", rig.saved)
 	}
 	if _, err := os.Stat(galleryCachePath(dir, photos[0].ID)); err != nil {
@@ -796,7 +796,7 @@ func TestOnlineGalleryRotationModeTogglesPool(t *testing.T) {
 		t.Errorf("saved before Save = %+v, want draft only", rig.saved)
 	}
 	rig.st.click("Save")
-	if len(rig.saved) != 2 || !reflect.DeepEqual(rig.saved[1].Wallpaper.Pool, []string{"builtin:beach"}) {
+	if len(rig.saved) != 2 || !reflect.DeepEqual(rig.saved[1].Wallpapers[faceBackgroundFlip].Pool, []string{"builtin:beach"}) {
 		t.Errorf("saved after removing online photo = %+v", rig.saved)
 	}
 	if got := len(probe.fetches()); got != fetchesBefore {
@@ -891,7 +891,7 @@ func TestOnlineGalleryChineseLabels(t *testing.T) {
 		t.Errorf("saved before Save = %+v, want draft only", rig.saved)
 	}
 	rig.st.click("保存")
-	if len(rig.saved) != 1 || rig.saved[0].Wallpaper.Spec != spec {
+	if len(rig.saved) != 1 || rig.saved[0].Wallpapers[faceBackgroundFlip].Spec != spec {
 		t.Errorf("saved after Chinese download = %+v, want %s", rig.saved, spec)
 	}
 	rig.st.frame()
@@ -1091,12 +1091,12 @@ func TestWallpaperOnlineSpecNormalizationAndPool(t *testing.T) {
 		t.Errorf("rotation online status = %q, want Rotating · Online photo", got)
 	}
 	prefsPath := filepath.Join(t.TempDir(), "settings.json")
-	p := prefs{Face: faceClassic, Wallpaper: wallpaperConfig{Mode: wallpaperModeRotation, Spec: "online:10", Pool: []string{"online:10", "builtin:beach"}, IntervalMinutes: 15}}
+	p := prefs{Face: faceClassic, Wallpapers: legacyFaceWallpapers(wallpaperConfig{Mode: wallpaperModeRotation, Spec: "online:10", Pool: []string{"online:10", "builtin:beach"}, IntervalMinutes: 15})}
 	if err := savePrefs(prefsPath, p); err != nil {
 		t.Fatal(err)
 	}
-	if got := loadPrefs(prefsPath).Wallpaper; !reflect.DeepEqual(got, normalizeWallpaperConfig(p.Wallpaper)) {
-		t.Errorf("online wallpaper prefs roundtrip = %+v, want %+v", got, normalizeWallpaperConfig(p.Wallpaper))
+	if got := loadPrefs(prefsPath).Wallpapers[faceBackgroundFlip]; !reflect.DeepEqual(got, normalizeWallpaperConfig(p.Wallpapers[faceBackgroundFlip])) {
+		t.Errorf("online wallpaper prefs roundtrip = %+v, want %+v", got, normalizeWallpaperConfig(p.Wallpapers[faceBackgroundFlip]))
 	}
 	cacheDir := t.TempDir()
 	full := testGalleryPNG(t, 32, 20, color.RGBA{R: 0, G: 200, B: 0, A: 255})

@@ -28,7 +28,7 @@ func TestPrefsRoundTrip(t *testing.T) {
 		Face: faceHandwritten, Theme: "dark", Hour12: true, Zone: "tokyo",
 		Pinned: []string{"tokyo", "belgrade"}, Language: "zh-Hans", Font: "caveat",
 		ScriptColor: "#ef4444",
-		Wallpaper:   wallpaperConfig{Mode: wallpaperModeRotation, Spec: "builtin:beach", Pool: []string{"builtin:beach", "live:aurora", dayCycleSpec}, IntervalMinutes: 15},
+		Wallpapers:  legacyFaceWallpapers(wallpaperConfig{Mode: wallpaperModeRotation, Spec: "builtin:beach", Pool: []string{"builtin:beach", "live:aurora", dayCycleSpec}, IntervalMinutes: 15}),
 	}
 	if err := savePrefs(path, want); err != nil {
 		t.Fatalf("savePrefs: %v", err)
@@ -52,7 +52,7 @@ func TestPrefsRoundTrip(t *testing.T) {
 		t.Fatalf("savePrefs invalid face: %v", err)
 	}
 	got := loadPrefs(path)
-	if got.Face != faceClassic || got.Hour12 || got.Theme != "" || got.Font != "" || !reflect.DeepEqual(got.Pinned, defaultPinnedPlaces()) || got.Wallpaper.Spec != "" {
+	if got.Face != faceClassic || got.Hour12 || got.Theme != "" || got.Font != "" || !reflect.DeepEqual(got.Pinned, defaultPinnedPlaces()) || got.Wallpapers[faceBackgroundFlip].Spec != "" {
 		t.Fatalf("invalid saved prefs loaded as %+v, want defaults", got)
 	}
 	raw, _ = os.ReadFile(path)
@@ -84,8 +84,8 @@ func TestPrefsLegacyV1Compatibility(t *testing.T) {
 	if !reflect.DeepEqual(got.Pinned, []string{"tokyo", "belgrade"}) {
 		t.Errorf("legacy pinned = %v", got.Pinned)
 	}
-	if !reflect.DeepEqual(got.Wallpaper, wantWallpaper) {
-		t.Errorf("legacy wallpaper = %+v, want %+v", got.Wallpaper, wantWallpaper)
+	if !reflect.DeepEqual(got.Wallpapers[faceBackgroundFlip], wantWallpaper) {
+		t.Errorf("legacy wallpaper = %+v, want %+v", got.Wallpapers[faceBackgroundFlip], wantWallpaper)
 	}
 	saved := filepath.Join(dir, "upgraded.json")
 	if err := savePrefs(saved, got); err != nil {
@@ -105,7 +105,7 @@ func TestPrefsLegacyV1Compatibility(t *testing.T) {
 		"badSet":    {`{"background": "set:nope"}`, ""},
 		"liveSpace": {`{"background": " live:stars "}`, "live:stars"},
 	} {
-		if got := loadPrefs(writePrefsFile(t, dir, name+".json", tc.raw)).Wallpaper.Spec; got != tc.want {
+		if got := loadPrefs(writePrefsFile(t, dir, name+".json", tc.raw)).Wallpapers[faceBackgroundFlip].Spec; got != tc.want {
 			t.Errorf("%s spec = %q, want %q", name, got, tc.want)
 		}
 	}
@@ -124,25 +124,25 @@ func TestPrefsWallpaperConfigMigrationAndNormalization(t *testing.T) {
   }
 }`
 	got := loadPrefs(writePrefsFile(t, dir, "rotation.json", rotation))
-	if got.Wallpaper.Mode != wallpaperModeRotation || got.Wallpaper.IntervalMinutes != defaultRotationMinutes {
-		t.Fatalf("rotation normalize = %+v, want rotation with default interval", got.Wallpaper)
+	if got.Wallpapers[faceBackgroundFlip].Mode != wallpaperModeRotation || got.Wallpapers[faceBackgroundFlip].IntervalMinutes != defaultRotationMinutes {
+		t.Fatalf("rotation normalize = %+v, want rotation with default interval", got.Wallpapers[faceBackgroundFlip])
 	}
 	wantPool := []string{"builtin:beach", "live:aurora", dayCycleSpec, "/tmp/custom.png"}
-	if !reflect.DeepEqual(got.Wallpaper.Pool, wantPool) {
-		t.Errorf("rotation pool = %v, want %v", got.Wallpaper.Pool, wantPool)
+	if !reflect.DeepEqual(got.Wallpapers[faceBackgroundFlip].Pool, wantPool) {
+		t.Errorf("rotation pool = %v, want %v", got.Wallpapers[faceBackgroundFlip].Pool, wantPool)
 	}
-	if got.Wallpaper.Spec != "builtin:forest" {
-		t.Errorf("single spec fallback = %q, want builtin:forest", got.Wallpaper.Spec)
+	if got.Wallpapers[faceBackgroundFlip].Spec != "builtin:forest" {
+		t.Errorf("single spec fallback = %q, want builtin:forest", got.Wallpapers[faceBackgroundFlip].Spec)
 	}
 	emptyPool := `{"version":2,"face":0,"wallpaper":{"mode":"rotation","spec":"builtin:beach","pool":["builtin:nope"],"intervalMinutes":15}}`
 	got = loadPrefs(writePrefsFile(t, dir, "empty-pool.json", emptyPool))
-	if got.Wallpaper.Mode != wallpaperModeSingle || len(got.Wallpaper.Pool) != 0 || got.Wallpaper.IntervalMinutes != 0 {
-		t.Errorf("empty rotation pool normalized to %+v, want single", got.Wallpaper)
+	if got.Wallpapers[faceBackgroundFlip].Mode != wallpaperModeSingle || len(got.Wallpapers[faceBackgroundFlip].Pool) != 0 || got.Wallpapers[faceBackgroundFlip].IntervalMinutes != 0 {
+		t.Errorf("empty rotation pool normalized to %+v, want single", got.Wallpapers[faceBackgroundFlip])
 	}
 	unknownMode := `{"version":2,"face":0,"wallpaper":{"mode":"weird","spec":"live:water","pool":["builtin:beach"],"intervalMinutes":30}}`
 	got = loadPrefs(writePrefsFile(t, dir, "unknown-mode.json", unknownMode))
-	if got.Wallpaper.Mode != wallpaperModeSingle || got.Wallpaper.Spec != "live:water" || len(got.Wallpaper.Pool) != 0 || got.Wallpaper.IntervalMinutes != 0 {
-		t.Errorf("unknown mode normalized to %+v, want single without pool", got.Wallpaper)
+	if got.Wallpapers[faceBackgroundFlip].Mode != wallpaperModeSingle || got.Wallpapers[faceBackgroundFlip].Spec != "live:water" || len(got.Wallpapers[faceBackgroundFlip].Pool) != 0 || got.Wallpapers[faceBackgroundFlip].IntervalMinutes != 0 {
+		t.Errorf("unknown mode normalized to %+v, want single without pool", got.Wallpapers[faceBackgroundFlip])
 	}
 	for _, minutes := range []int{5, 15, 30, 60, 1440} {
 		cfg := normalizeWallpaperConfig(wallpaperConfig{Mode: wallpaperModeRotation, Pool: []string{"builtin:beach"}, IntervalMinutes: minutes})

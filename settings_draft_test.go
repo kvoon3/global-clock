@@ -108,7 +108,7 @@ func TestSettingsPreviousLookPersistsAcrossRestart(t *testing.T) {
 		Language:    "zh-Hans",
 		Font:        "caveat",
 		ScriptColor: "glass:prism",
-		Wallpaper:   wallpaperConfig{Mode: wallpaperModeRotation, Pool: []string{"online:124", "builtin:beach"}, IntervalMinutes: 30},
+		Wallpapers:  legacyFaceWallpapers(wallpaperConfig{Mode: wallpaperModeRotation, Pool: []string{"online:124", "builtin:beach"}, IntervalMinutes: 30}),
 	}
 	want := prefs{
 		Face:        faceClassic,
@@ -119,7 +119,7 @@ func TestSettingsPreviousLookPersistsAcrossRestart(t *testing.T) {
 		Language:    "en",
 		Font:        "",
 		ScriptColor: "gradient:ocean",
-		Wallpaper:   wallpaperConfig{Mode: wallpaperModeSingle, Spec: "builtin:beach"},
+		Wallpapers:  legacyFaceWallpapers(wallpaperConfig{Mode: wallpaperModeSingle, Spec: "builtin:beach"}),
 		Previous:    &wantPrev,
 	}
 	if err := savePrefs(path, want); err != nil {
@@ -147,7 +147,7 @@ func TestSettingsPreviousLookPersistsAcrossRestart(t *testing.T) {
 		zoneIdx = i
 	}
 	w := &widget{pinned: defaultPinned, face: got.Face, theme: got.Theme, hour12: got.Hour12, zone: zoneIdx, lang: langEN, langPref: got.Language, handFont: got.Font, scriptColor: got.ScriptColor, pinnedPlaces: got.Pinned, previousLook: cloneLookPtr(got.Previous)}
-	if !w.loadWallpaperConfig(got.Wallpaper) {
+	if !w.loadWallpaperConfig(got.Wallpapers[faceBackgroundFlip]) {
 		t.Fatal("loadWallpaperConfig failed for persisted look")
 	}
 	st := newSettingsTester(t, w, now)
@@ -250,7 +250,7 @@ func TestClearGalleryCacheKeepsDraftBaselineOnlineImage(t *testing.T) {
 	s := newSettingsWindow(w, nil)
 	w.settingsWin = s
 	w.deferPersistence = true
-	s.baseline = normalizePrefs(prefs{Wallpaper: wallpaperConfig{Mode: wallpaperModeSingle, Spec: "online:10"}})
+	s.baseline = normalizePrefs(prefs{Wallpapers: legacyFaceWallpapers(wallpaperConfig{Mode: wallpaperModeSingle, Spec: "online:10"})})
 	w.clearGalleryCache()
 	for _, id := range []string{"10", "11"} {
 		if _, err := os.Stat(galleryCachePath(dir, id)); err != nil {

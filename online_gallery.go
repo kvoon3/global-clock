@@ -701,19 +701,34 @@ func (w *widget) applyOnlineBackground(id string, bmp *ui.Bitmap) {
 	w.notifyChanged()
 }
 
+func addWallpaperOnlineIDs(keep map[string]bool, cfg wallpaperConfig) {
+	if cfg.Mode == wallpaperModeRotation {
+		for _, spec := range cfg.Pool {
+			if id, ok := onlinePhotoID(spec); ok {
+				keep[id] = true
+			}
+		}
+		return
+	}
+	if id, ok := onlinePhotoID(cfg.Spec); ok {
+		keep[id] = true
+	}
+}
+
 func (w *widget) inUseOnlineIDs() map[string]bool {
 	keep := map[string]bool{}
-	add := func(spec string) {
-		if id, ok := onlinePhotoID(spec); ok {
-			keep[id] = true
-		}
+	for _, cfg := range w.snapshotWallpapers() {
+		addWallpaperOnlineIDs(keep, cfg)
 	}
-	if w.wallpaper.Mode == wallpaperModeRotation {
-		for _, spec := range w.wallpaper.Pool {
-			add(spec)
+	if s := w.currentSettings(); s != nil && s.w == w {
+		for _, cfg := range s.baseline.Wallpapers {
+			addWallpaperOnlineIDs(keep, cfg)
 		}
-	} else {
-		add(w.wallpaper.Spec)
+		if s.base != nil {
+			for _, cfg := range s.base.snapshotWallpapers() {
+				addWallpaperOnlineIDs(keep, cfg)
+			}
+		}
 	}
 	if w.gallery != nil {
 		if snap := w.gallery.snapshot(); snap.downloading != "" {
@@ -729,18 +744,6 @@ func (w *widget) clearGalleryCache() {
 		return
 	}
 	keep := w.inUseOnlineIDs()
-	if w.settingsWin != nil && w.deferPersistence {
-		cfg := w.settingsWin.baseline.Wallpaper
-		if cfg.Mode == wallpaperModeRotation {
-			for _, spec := range cfg.Pool {
-				if id, ok := onlinePhotoID(spec); ok {
-					keep[id] = true
-				}
-			}
-		} else if id, ok := onlinePhotoID(cfg.Spec); ok {
-			keep[id] = true
-		}
-	}
 	_, _ = g.clearOnlineCache(keep)
 	for spec := range w.backgroundCache {
 		id, ok := onlinePhotoID(spec)

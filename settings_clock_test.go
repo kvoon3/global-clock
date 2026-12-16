@@ -291,13 +291,13 @@ func TestSettingsClockControls(t *testing.T) {
 	loginFail := false
 	var loginCalls []bool
 	w := &widget{
-		pinned:       defaultPinned,
-		face:         faceClassic,
-		lang:         langEN,
-		now:          fixedClockSettingsNow(),
-		saveLook:     func(p prefs) { saved = append(saved, p) },
-		pin:          func(v bool) { pinCh <- v },
-		loginOpen:    func() bool { return loginOn },
+		pinned:    defaultPinned,
+		face:      faceClassic,
+		lang:      langEN,
+		now:       fixedClockSettingsNow(),
+		saveLook:  func(p prefs) { saved = append(saved, p) },
+		pin:       func(v bool) { pinCh <- v },
+		loginOpen: func() bool { return loginOn },
 		loginSet: func(v bool) error {
 			loginCalls = append(loginCalls, v)
 			if loginFail {

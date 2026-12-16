@@ -171,8 +171,7 @@ func (w *widget) placeMenuView(c *ui.Context) ui.Element {
 					centeredUI(c, label, 11, 0, fg)
 				})
 				b.OnClick(func() {
-					w.zone = idx
-					w.commitLookChange()
+					w.quickSelectZone(idx)
 					w.closeDropdown()
 				})
 				pinText := w.lang.trf("pin_place_fmt", label)
@@ -200,8 +199,7 @@ func (w *widget) placeMenuView(c *ui.Context) ui.Element {
 					drawToolbarIcon(p, iconPin, r.X+r.W/2, r.Y+r.H/2, 22, pinColor, isPinned)
 				})
 				pb.OnClick(func() {
-					w.togglePinned(id)
-					w.flushDraftLook()
+					w.quickTogglePinnedPlace(id)
 				})
 			})
 		}
@@ -256,8 +254,7 @@ func (w *widget) faceMenuView(c *ui.Context) ui.Element {
 				})
 			})
 			b.OnClick(func() {
-				w.face = i
-				w.commitLookChange()
+				w.quickSwitchFace(i)
 				w.refreshSettings()
 				w.closeDropdown()
 			})

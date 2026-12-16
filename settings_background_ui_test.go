@@ -1116,7 +1116,7 @@ func TestBackgroundDraftPreviewSaveAndPrevious(t *testing.T) {
 		t.Error("unsaved preview indicator not shown")
 	}
 	st.click("Save")
-	if len(saved) != 1 || saved[0].Wallpaper.Spec != "builtin:beach" {
+	if len(saved) != 1 || saved[0].Wallpapers[faceBackgroundFlip].Spec != "builtin:beach" {
 		t.Fatalf("saved after Save = %+v, want builtin:beach", saved)
 	}
 	st.click("Starry peak")

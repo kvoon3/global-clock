@@ -112,3 +112,64 @@ func wallpaperInRotationPool(cfg wallpaperConfig, spec string) bool {
 	}
 	return false
 }
+
+const (
+	faceBackgroundFlip   = "flip"
+	faceBackgroundScript = "script"
+)
+
+type faceWallpapers map[string]wallpaperConfig
+
+func faceSupportsBackground(face int) bool {
+	return face == faceFlip || face == faceScript
+}
+
+func faceBackgroundKey(face int) string {
+	switch face {
+	case faceFlip:
+		return faceBackgroundFlip
+	case faceScript:
+		return faceBackgroundScript
+	}
+	return ""
+}
+
+func defaultFaceWallpapers() faceWallpapers {
+	return faceWallpapers{
+		faceBackgroundFlip:   defaultWallpaperConfig(),
+		faceBackgroundScript: defaultWallpaperConfig(),
+	}
+}
+
+func normalizeFaceWallpapers(in faceWallpapers) faceWallpapers {
+	out := defaultFaceWallpapers()
+	for key := range out {
+		if cfg, ok := in[key]; ok {
+			out[key] = normalizeWallpaperConfig(cfg)
+		}
+	}
+	return out
+}
+
+func cloneFaceWallpapers(in faceWallpapers) faceWallpapers {
+	return normalizeFaceWallpapers(in)
+}
+
+func legacyFaceWallpapers(cfg wallpaperConfig) faceWallpapers {
+	out := defaultFaceWallpapers()
+	cfg = normalizeWallpaperConfig(cfg)
+	out[faceBackgroundFlip] = cfg
+	out[faceBackgroundScript] = cfg
+	return out
+}
+
+func wallpaperForFace(wps faceWallpapers, face int) wallpaperConfig {
+	if !faceSupportsBackground(face) {
+		return defaultWallpaperConfig()
+	}
+	cfg, ok := normalizeFaceWallpapers(wps)[faceBackgroundKey(face)]
+	if !ok {
+		return defaultWallpaperConfig()
+	}
+	return cfg
+}

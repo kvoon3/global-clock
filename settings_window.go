@@ -11,8 +11,11 @@ const (
 	settingsTabGeneral = iota
 	settingsTabClock
 	settingsTabFace
-	settingsTabBackground
 	settingsTabAbout
+)
+
+const (
+	settingsTabCount = settingsTabAbout + 1
 )
 
 const (
@@ -46,15 +49,23 @@ const (
 )
 
 type settingsWindow struct {
-	w            *widget
-	main         *mygo.Window
-	win          *mygo.Window
-	full         bool
-	closing      bool
-	hidden       bool
-	closed       bool
-	normalBounds mygo.Rectangle
-	baseline     prefs
+	base                 *widget
+	w                    *widget
+	main                 *mygo.Window
+	win                  *mygo.Window
+	full                 bool
+	closing              bool
+	hidden               bool
+	closed               bool
+	normalBounds         mygo.Rectangle
+	drafting             bool
+	baseline             prefs
+	savedPinned          bool
+	savedStartAtLogin    bool
+	scrollStates         map[string]*ui.ScrollState
+	previousPreviewLook  prefs
+	previousPreviewDirty bool
+	previousPreviewOpen  bool
 }
 
 func backgroundDialogParent(settings *settingsWindow, main *mygo.Window) *mygo.Window {
@@ -64,8 +75,18 @@ func backgroundDialogParent(settings *settingsWindow, main *mygo.Window) *mygo.W
 	return main
 }
 
-func newSettingsWindow(w *widget, main *mygo.Window) *settingsWindow {
-	return &settingsWindow{w: w, main: main}
+func newSettingsWindow(base *widget, main *mygo.Window) *settingsWindow {
+	return &settingsWindow{base: base, main: main}
+}
+
+func (s *settingsWindow) lang() Lang {
+	if s.w != nil {
+		return s.w.lang
+	}
+	if s.base != nil {
+		return s.base.lang
+	}
+	return langEN
 }
 
 func settingsWindowHeight(work mygo.Rectangle) int {
@@ -82,7 +103,7 @@ func settingsWindowHeight(work mygo.Rectangle) int {
 }
 
 func settingsVisibleTabs(w *widget) []int {
-	return []int{settingsTabGeneral, settingsTabClock, settingsTabFace, settingsTabBackground, settingsTabAbout}
+	return []int{settingsTabGeneral, settingsTabClock, settingsTabFace, settingsTabAbout}
 }
 
 func settingsNormalizeTab(w *widget) {
@@ -102,8 +123,6 @@ func settingsTabLabel(w *widget, id int) string {
 		return w.lang.tr("settings_clock")
 	case settingsTabFace:
 		return w.lang.tr("settings_tab_face")
-	case settingsTabBackground:
-		return w.lang.tr("settings_background")
 	default:
 		return w.lang.tr("settings_tab_about")
 	}
@@ -115,7 +134,7 @@ func settingsWindowPosition(work mygo.Rectangle, width, height int) (int, int) {
 
 func (s *settingsWindow) windowOptions(x, y, height int) mygo.WindowOptions {
 	return mygo.WindowOptions{
-		Title:             s.w.lang.tr("settings_title"),
+		Title:             s.lang().tr("settings_title"),
 		Width:             settingsWindowW,
 		Height:            height,
 		Position:          &mygo.Point{X: x, Y: y},
@@ -142,11 +161,13 @@ func (s *settingsWindow) workArea() mygo.Rectangle {
 }
 
 func (s *settingsWindow) open() {
-	w := s.w
-	w.settingsWin = s
-	w.refreshLoginState()
-	settingsNormalizeTab(w)
 	s.beginDraft()
+	w := s.w
+	if s.base != nil {
+		s.base.refreshLoginState()
+		w.startAtLogin = s.base.startAtLogin
+	}
+	settingsNormalizeTab(w)
 	if s.win != nil {
 		s.closing = false
 		s.hidden = false
@@ -175,20 +196,23 @@ func (s *settingsWindow) open() {
 		s.closing = false
 		s.hidden = false
 		s.closed = true
-		if w.settingsWin == s {
-			w.settingsWin = nil
-		}
 		s.finishDraft()
-		w.pickerOpen = false
-		w.zonePickerOpen = false
+		if s.base != nil {
+			s.base.pickerOpen = false
+			s.base.zonePickerOpen = false
+			s.base.cacheGalleryOpen = false
+			s.base.previousPreviewOpen = false
+		}
 	})
 	win.Show()
 	win.Focus()
 }
 
 func (s *settingsWindow) close() {
-	s.w.pickerOpen = false
-	s.w.zonePickerOpen = false
+	if s.w != nil {
+		s.w.pickerOpen = false
+		s.w.zonePickerOpen = false
+	}
 	if s.win == nil {
 		s.closed = true
 		s.finishDraft()
@@ -227,7 +251,13 @@ func (s *settingsWindow) invalidate() {
 	if s.win == nil {
 		return
 	}
-	s.win.SetTitle(s.w.lang.tr("settings_title"))
+	lang := langEN
+	if s.w != nil {
+		lang = s.w.lang
+	} else if s.base != nil {
+		lang = s.base.lang
+	}
+	s.win.SetTitle(lang.tr("settings_title"))
 	if !s.full {
 		s.syncHeight()
 	}

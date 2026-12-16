@@ -16,8 +16,8 @@ func currentAppVersion() string {
 }
 
 func (s *settingsWindow) view(c *ui.Context) {
-	settingsNormalizeTab(s.w)
 	s.beginDraft()
+	settingsNormalizeTab(s.w)
 	c.Root().Background(ui.Transparent)
 	root := ui.Column(c).Fill().Background(ui.RGB(0, 0, 0)).Padding(settingsPad).Gap(settingsRootGap)
 	if s.full {
@@ -204,18 +204,26 @@ func (s *settingsWindow) contentBox(c *ui.Context, contentW float32) {
 				w.settingsTimezonePanel(c, contentW)
 				return
 			}
+			if w.settingsTab == settingsTabFace && w.previousPreviewOpen {
+				s.settingsPreviousPage(c, contentW)
+				return
+			}
+			if w.settingsTab == settingsTabFace && w.cacheGalleryOpen {
+				w.settingsCacheGalleryPage(c, contentW)
+				return
+			}
 			if w.settingsTab == settingsTabFace && w.pickerOpen {
 				w.settingsColorPickerPanel(c, contentW)
 				return
 			}
-			ui.Scroll(c).Fill().Gap(settingsPageGap).Children(func() {
+			key := fmt.Sprintf("page-%d", w.settingsTab)
+			st := s.scrollState(key)
+			ui.Scroll(c).Key("settings-scroll-" + key).Fill().Gap(settingsPageGap).TrackScroll(st).Children(func() {
 				switch w.settingsTab {
 				case settingsTabClock:
 					w.settingsClockSection(c, contentW)
 				case settingsTabFace:
 					w.settingsFacePage(c, contentW)
-				case settingsTabBackground:
-					w.settingsBackgroundPage(c, contentW)
 				case settingsTabAbout:
 					w.settingsAboutPage(c, contentW)
 				default:
@@ -229,14 +237,14 @@ func (s *settingsWindow) contentBox(c *ui.Context, contentW float32) {
 func (s *settingsWindow) footer(c *ui.Context, contentW float32) {
 	w := s.w
 	dirty := s.hasUnsavedChanges()
-	canPrevious := dirty || w.previousLook != nil
+	canPrevious := dirty || (s.base != nil && s.base.previousLook != nil)
 	ui.Row(c).Width(contentW).Height(settingsFooterH).AlignItems(ui.Center).Gap(10).Children(func() {
 		if dirty {
 			ui.Text(c, w.lang.tr("settings_unsaved_preview")).FontSize(11).FontWeight(600).TextColor(idleLabelColor.Alpha(0.75)).SingleLine().Grow(1)
 		} else {
 			ui.Box(c).Grow(1)
 		}
-		settingsFooterButton(c, "settings-previous", w.lang.tr("btn_previous_settings"), false, canPrevious, s.restorePrevious)
+		s.footerPreviousControl(c, canPrevious)
 		settingsFooterButton(c, "settings-save", w.lang.tr("btn_save"), true, dirty, s.saveDraft)
 	})
 }

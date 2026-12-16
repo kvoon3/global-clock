@@ -61,7 +61,7 @@ func (w *widget) settingsTimezonePanel(c *ui.Context, contentW float32) {
 			})
 			ui.Text(c, w.lang.tr("settings_time_zone_picker")).FontSize(15).FontWeight(700).TextColor(uiTextColor).SingleLine()
 		})
-		ui.Scroll(c).Grow(1).Width(contentW).Gap(4).Children(func() {
+		ui.Scroll(c).Key("settings-scroll-clock-zone").Grow(1).Width(contentW).Gap(4).TrackScroll(w.settingsScroll("clock-zone")).Children(func() {
 			if len(pinned) > 0 {
 				ui.Text(c, w.lang.tr("pinned")).FontSize(10).FontWeight(700).TextColor(idleLabelColor.Alpha(0.62)).Padding(6, 4)
 				for _, row := range pinned {

@@ -54,12 +54,16 @@ func (w *widget) loadBackground(spec string) bool {
 	spec = normalizeWallpaperSpec(raw)
 	if raw != "" && spec == "" {
 		w.wallpaper = wallpaperConfig{Mode: wallpaperModeSingle}
+		w.storeCurrentWallpaper()
 		w.background = nil
 		w.backgroundSpec = ""
 		w.backgroundErr = true
 		return false
 	}
 	w.wallpaper = wallpaperConfig{Mode: wallpaperModeSingle, Spec: spec}
+	if faceSupportsBackground(w.face) {
+		w.storeCurrentWallpaper()
+	}
 	if spec == "" {
 		w.background = nil
 		w.backgroundSpec = ""
@@ -87,6 +91,15 @@ func (w *widget) loadBackground(spec string) bool {
 
 func (w *widget) loadWallpaperConfig(cfg wallpaperConfig) bool {
 	cfg = normalizeWallpaperConfig(cfg)
+	if !faceSupportsBackground(w.face) {
+		w.ensureWallpapers()
+		w.wallpaper = defaultWallpaperConfig()
+		w.background = nil
+		w.backgroundSpec = ""
+		w.backgroundErr = false
+		return true
+	}
+	w.ensureWallpapers()[faceBackgroundKey(w.face)] = cfg
 	w.wallpaper = cfg
 	w.backgroundErr = false
 	if cfg.Mode == wallpaperModeSingle {
@@ -118,11 +131,12 @@ func (w *widget) loadWallpaperConfig(cfg wallpaperConfig) bool {
 
 func (w *widget) setWallpaperSpec(spec string) bool {
 	spec = normalizeWallpaperSpec(spec)
-	if spec == "" {
+	if spec == "" || !faceSupportsBackground(w.face) {
 		return false
 	}
 	if isDynamicWallpaperSpec(spec) {
 		w.wallpaper = wallpaperConfig{Mode: wallpaperModeSingle, Spec: spec}
+		w.storeCurrentWallpaper()
 		w.background = nil
 		w.backgroundSpec = spec
 		w.backgroundErr = false
@@ -137,6 +151,7 @@ func (w *widget) setWallpaperSpec(spec string) bool {
 		return false
 	}
 	w.wallpaper = wallpaperConfig{Mode: wallpaperModeSingle, Spec: spec}
+	w.storeCurrentWallpaper()
 	w.background = b
 	w.backgroundSpec = spec
 	w.backgroundErr = false
@@ -162,10 +177,14 @@ func (w *widget) setBuiltinBackground(id string) bool {
 }
 
 func (w *widget) clearBackground() {
+	if !faceSupportsBackground(w.face) {
+		return
+	}
 	if w.wallpaper.Mode == wallpaperModeSingle && w.wallpaper.Spec == "" && w.background == nil && !w.backgroundErr {
 		return
 	}
 	w.wallpaper = defaultWallpaperConfig()
+	w.storeCurrentWallpaper()
 	w.background = nil
 	w.backgroundSpec = ""
 	w.backgroundErr = false
@@ -174,7 +193,7 @@ func (w *widget) clearBackground() {
 }
 
 func (w *widget) setRotationMode(on bool) {
-	if on == (w.wallpaper.Mode == wallpaperModeRotation) {
+	if !faceSupportsBackground(w.face) || on == (w.wallpaper.Mode == wallpaperModeRotation) {
 		return
 	}
 	cfg := w.wallpaper
@@ -224,13 +243,14 @@ func (w *widget) setRotationMode(on bool) {
 			w.backgroundErr = false
 		}
 	}
+	w.storeCurrentWallpaper()
 	w.rememberLook()
 	w.notifyChanged()
 }
 
 func (w *widget) toggleRotationItem(spec string) bool {
 	spec = normalizeWallpaperSpec(spec)
-	if spec == "" || w.wallpaper.Mode != wallpaperModeRotation {
+	if spec == "" || !faceSupportsBackground(w.face) || w.wallpaper.Mode != wallpaperModeRotation {
 		return false
 	}
 	cfg := w.wallpaper
@@ -249,6 +269,7 @@ func (w *widget) toggleRotationItem(spec string) bool {
 	cfg.Pool = next
 	cfg = normalizeWallpaperConfig(cfg)
 	w.wallpaper = cfg
+	w.storeCurrentWallpaper()
 	w.backgroundErr = false
 	if cfg.Mode == wallpaperModeSingle {
 		w.background = nil
@@ -267,7 +288,7 @@ func (w *widget) toggleRotationItem(spec string) bool {
 
 func (w *widget) addRotationWallpaper(path string) bool {
 	path = normalizeWallpaperSpec(path)
-	if path == "" || w.wallpaper.Mode != wallpaperModeRotation {
+	if path == "" || !faceSupportsBackground(w.face) || w.wallpaper.Mode != wallpaperModeRotation {
 		return false
 	}
 	if isStaticWallpaperSpec(path) {
@@ -282,6 +303,7 @@ func (w *widget) addRotationWallpaper(path string) bool {
 		cfg.Pool = append(cfg.Pool, path)
 	}
 	w.wallpaper = normalizeWallpaperConfig(cfg)
+	w.storeCurrentWallpaper()
 	w.backgroundErr = false
 	w.rememberLook()
 	w.notifyChanged()
@@ -290,11 +312,12 @@ func (w *widget) addRotationWallpaper(path string) bool {
 
 func (w *widget) setRotationInterval(minutes int) {
 	cfg := w.wallpaper
-	if cfg.Mode != wallpaperModeRotation {
+	if !faceSupportsBackground(w.face) || cfg.Mode != wallpaperModeRotation {
 		return
 	}
 	cfg.IntervalMinutes = normalizeRotationInterval(minutes)
 	w.wallpaper = normalizeWallpaperConfig(cfg)
+	w.storeCurrentWallpaper()
 	w.rememberLook()
 	w.notifyChanged()
 }
@@ -335,12 +358,15 @@ func (w *widget) bitmapForWallpaper(spec string) *ui.Bitmap {
 }
 
 func (w *widget) activeWallpaperSpec(now time.Time) string {
+	if !faceSupportsBackground(w.face) {
+		return ""
+	}
 	return resolveWallpaperSpec(w.wallpaper, now)
 }
 
 func (w *widget) chooseBackground() {
 	picker := w.backgroundPicker
-	if picker == nil {
+	if picker == nil || !faceSupportsBackground(w.face) {
 		return
 	}
 	var parent *mygo.Window
