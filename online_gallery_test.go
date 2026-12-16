@@ -1065,7 +1065,7 @@ func TestOnlineGalleryDefaultsAndParsing(t *testing.T) {
 	if !strings.HasPrefix(onlineGalleryUserAgent, "global-clock/") || strings.ContainsAny(onlineGalleryUserAgent, "\r\n") {
 		t.Errorf("User-Agent = %q, want a generic global-clock agent", onlineGalleryUserAgent)
 	}
-	if onlineGalleryListURL != "https://picsum.photos/v2/list?page=1&limit=12" {
+	if onlineGalleryListURL != "https://picsum.photos/v2/list?page=11&limit=12" {
 		t.Errorf("list URL = %q", onlineGalleryListURL)
 	}
 	if got := onlineThumbURL("42"); got != "https://picsum.photos/id/42/400/240" {

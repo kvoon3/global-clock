@@ -18,7 +18,7 @@ import (
 
 const (
 	onlineGalleryPrefix    = "online:"
-	onlineGalleryListURL   = "https://picsum.photos/v2/list?page=1&limit=12"
+	onlineGalleryListURL   = "https://picsum.photos/v2/list?page=11&limit=12"
 	onlineGalleryUserAgent = "global-clock/" + appVersion
 	onlineImageMaxBytes    = 32 << 20
 	onlineThumbMaxSide     = 240
