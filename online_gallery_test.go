@@ -115,7 +115,7 @@ func newGalleryRig(t *testing.T, g *onlineGallery, lang Lang, now time.Time) *ga
 	rig := &galleryRig{t: t, now: now, pump: &testMainPump{}}
 	rig.w = &widget{
 		pinned:   defaultPinned,
-		face:     faceClassic,
+		face:     faceFlip,
 		lang:     lang,
 		now:      func(time.Time) time.Time { return now },
 		gallery:  g,
@@ -229,7 +229,7 @@ func TestOnlineGalleryLoadsAndRendersTiles(t *testing.T) {
 		cacheDir: dir,
 	}
 	rig := newGalleryRig(t, g, langEN, now)
-	rig.st.switchTab("Background")
+	openBackgroundPage(rig.st)
 	waitGallerySignal(t, listStarted, "catalog list fetch")
 	rig.st.frame()
 	scrollSettingsToTop(rig.st, "Online gallery")
@@ -325,7 +325,7 @@ func TestOnlineGalleryThumbnailsPlaceholderThenRender(t *testing.T) {
 		cacheDir: t.TempDir(),
 	}
 	rig := newGalleryRig(t, g, langEN, now)
-	rig.st.switchTab("Background")
+	openBackgroundPage(rig.st)
 	rig.pump.wait(t, "catalog loaded", func() bool { return g.snapshot().state == galleryLoaded })
 	rig.st.frame()
 	scrollSettingsToTop(rig.st, "Online gallery")
@@ -375,7 +375,7 @@ func TestOnlineGalleryErrorAndRetry(t *testing.T) {
 		cacheDir: t.TempDir(),
 	}
 	rig := newGalleryRig(t, g, langEN, now)
-	rig.st.switchTab("Background")
+	openBackgroundPage(rig.st)
 	rig.pump.wait(t, "catalog failure", func() bool { return g.snapshot().state == galleryFailed })
 	rig.st.frame()
 	scrollSettingsToTop(rig.st, "Online gallery")
@@ -435,7 +435,7 @@ func TestOnlineGallerySelectDownloadsCachesAndPersists(t *testing.T) {
 		cacheDir: dir,
 	}
 	rig := newGalleryRig(t, g, langEN, now)
-	rig.st.switchTab("Background")
+	openBackgroundPage(rig.st)
 	rig.pump.wait(t, "catalog loaded", func() bool { return g.snapshot().state == galleryLoaded })
 	rig.st.frame()
 	rig.pump.wait(t, "thumbnails loaded", func() bool { return len(g.snapshot().thumbs) == 12 })
@@ -462,12 +462,16 @@ func TestOnlineGallerySelectDownloadsCachesAndPersists(t *testing.T) {
 	}
 	close(releaseFull)
 	spec := "online:" + photos[0].ID
-	rig.pump.wait(t, "online background applied", func() bool { return rig.w.wallpaper.Spec == spec })
-	if rig.w.background == nil || rig.w.backgroundErr || rig.w.backgroundSpec != spec {
-		t.Errorf("after download: background=%v spec=%q err=%v", rig.w.background != nil, rig.w.backgroundSpec, rig.w.backgroundErr)
+	d := rig.draft()
+	rig.pump.wait(t, "online background applied", func() bool { return d.wallpaper.Spec == spec })
+	if d.background == nil || d.backgroundErr || d.backgroundSpec != spec {
+		t.Errorf("after download: background=%v spec=%q err=%v", d.background != nil, d.backgroundSpec, d.backgroundErr)
 	}
-	if rig.w.wallpaper.Mode != wallpaperModeSingle {
-		t.Errorf("after download: mode = %q, want single", rig.w.wallpaper.Mode)
+	if d.wallpaper.Mode != wallpaperModeSingle {
+		t.Errorf("after download: mode = %q, want single", d.wallpaper.Mode)
+	}
+	if rig.w.wallpaper.Spec == spec {
+		t.Error("draft download modified the desktop widget before Save")
 	}
 	if len(rig.saved) != 0 {
 		t.Errorf("saved before Save = %+v, want draft only", rig.saved)
@@ -512,7 +516,7 @@ func TestOnlineGallerySelectDownloadsCachesAndPersists(t *testing.T) {
 	if got := len(probe.fetches()); got != countBefore {
 		t.Errorf("re-clicking the selected online tile fetched %d URLs, want 0", got-countBefore)
 	}
-	scrollSettingsBy(rig.st, -5000)
+	scrollSettingsToTop(rig.st, "Background")
 	assertSettingsLabelsInside(t, rig.st.tt, []string{"Background", "Online photo"}, rig.st.width, rig.st.height)
 	img := renderWidgetImage(rig.w, testSize, now)
 	if c := pixelAt(img, 160, 10); !isBackgroundGreen(c) {
@@ -540,7 +544,7 @@ func TestOnlineGalleryRestartLoadsFromCacheWithoutNetwork(t *testing.T) {
 	if loaded.Wallpapers[faceBackgroundFlip].Spec != "online:10" {
 		t.Fatalf("persisted online spec = %q, want online:10", loaded.Wallpapers[faceBackgroundFlip].Spec)
 	}
-	w := &widget{face: faceClassic, lang: langEN, gallery: g, saveLook: func(prefs) {}}
+	w := &widget{face: faceFlip, lang: langEN, gallery: g, saveLook: func(prefs) {}}
 	if !w.loadWallpaperConfig(loaded.Wallpapers[faceBackgroundFlip]) {
 		t.Fatal("loadWallpaperConfig failed for cached online background")
 	}
@@ -561,7 +565,7 @@ func TestOnlineGalleryRestartLoadsFromCacheWithoutNetwork(t *testing.T) {
 	if b, err := readOnlineBackground(cacheDir, "online:bad"); err == nil || b != nil {
 		t.Errorf("readOnlineBackground(online:bad) = %v, %v, want error", b, err)
 	}
-	missing := &widget{face: faceClassic, lang: langEN, gallery: &onlineGallery{cacheDir: t.TempDir(), fetch: g.fetch}}
+	missing := &widget{face: faceFlip, lang: langEN, gallery: &onlineGallery{cacheDir: t.TempDir(), fetch: g.fetch}}
 	if missing.loadWallpaperConfig(wallpaperConfig{Mode: wallpaperModeSingle, Spec: "online:404"}) {
 		t.Error("loadWallpaperConfig succeeded for an uncached online photo")
 	}
@@ -603,11 +607,12 @@ func TestOnlineGalleryDownloadFailureKeepsPreviousAndAllowsRetry(t *testing.T) {
 		cacheDir: dir,
 	}
 	rig := newGalleryRig(t, g, langEN, now)
-	if !rig.w.setBuiltinBackground("beach") {
+	d := rig.draft()
+	if !d.setBuiltinBackground("beach") {
 		t.Fatal("setBuiltinBackground(beach) failed")
 	}
 	beach, _ := lookupBuiltinBackground("beach")
-	rig.st.switchTab("Background")
+	openBackgroundPage(rig.st)
 	rig.pump.wait(t, "catalog loaded", func() bool { return g.snapshot().state == galleryLoaded })
 	rig.st.frame()
 	rig.pump.wait(t, "thumbnails loaded", func() bool { return len(g.snapshot().thumbs) == 12 })
@@ -617,8 +622,11 @@ func TestOnlineGalleryDownloadFailureKeepsPreviousAndAllowsRetry(t *testing.T) {
 	label := rig.w.lang.trf("settings_background_online_by_fmt", photos[0].Author)
 	rig.st.click(label)
 	rig.pump.wait(t, "download failure", func() bool { return g.snapshot().downloadErr })
-	if rig.w.wallpaper.Spec != "builtin:beach" || rig.w.background != beach.Bitmap || rig.w.backgroundErr {
-		t.Errorf("after failed download: wallpaper=%+v background=%v err=%v, want previous beach", rig.w.wallpaper, rig.w.background == beach.Bitmap, rig.w.backgroundErr)
+	if d.wallpaper.Spec != "builtin:beach" || d.background != beach.Bitmap || d.backgroundErr {
+		t.Errorf("after failed download: wallpaper=%+v background=%v err=%v, want previous beach", d.wallpaper, d.background == beach.Bitmap, d.backgroundErr)
+	}
+	if rig.w.wallpaper.Spec != "" {
+		t.Errorf("desktop widget wallpaper = %q before Save, want untouched", rig.w.wallpaper.Spec)
 	}
 	if len(rig.saved) != 0 {
 		t.Errorf("saved after failed download = %+v, want draft only", rig.saved)
@@ -636,9 +644,9 @@ func TestOnlineGalleryDownloadFailureKeepsPreviousAndAllowsRetry(t *testing.T) {
 	failFull.Store(false)
 	rig.st.click(label)
 	spec := "online:" + photos[0].ID
-	rig.pump.wait(t, "retry applied", func() bool { return rig.w.wallpaper.Spec == spec })
-	if rig.w.background == nil || rig.w.backgroundErr || rig.w.backgroundSpec != spec {
-		t.Errorf("after retry: background=%v spec=%q err=%v", rig.w.background != nil, rig.w.backgroundSpec, rig.w.backgroundErr)
+	rig.pump.wait(t, "retry applied", func() bool { return d.wallpaper.Spec == spec })
+	if d.background == nil || d.backgroundErr || d.backgroundSpec != spec {
+		t.Errorf("after retry: background=%v spec=%q err=%v", d.background != nil, d.backgroundSpec, d.backgroundErr)
 	}
 	rig.st.click("Save")
 	if len(rig.saved) != 1 || rig.saved[0].Wallpapers[faceBackgroundFlip].Spec != spec {
@@ -686,7 +694,7 @@ func TestOnlineGalleryLatestDownloadWins(t *testing.T) {
 		cacheDir: t.TempDir(),
 	}
 	rig := newGalleryRig(t, g, langEN, now)
-	rig.st.switchTab("Background")
+	openBackgroundPage(rig.st)
 	rig.pump.wait(t, "catalog loaded", func() bool { return g.snapshot().state == galleryLoaded })
 	rig.st.frame()
 	rig.pump.wait(t, "thumbnails loaded", func() bool { return len(g.snapshot().thumbs) == 12 })
@@ -701,12 +709,16 @@ func TestOnlineGalleryLatestDownloadWins(t *testing.T) {
 	waitGallerySignal(t, secondStarted, "second download")
 	close(releaseSecond)
 	specB := "online:" + photos[1].ID
-	rig.pump.wait(t, "second download applied", func() bool { return rig.w.wallpaper.Spec == specB })
+	d := rig.draft()
+	rig.pump.wait(t, "second download applied", func() bool { return d.wallpaper.Spec == specB })
 	afterSecond := rig.pump.posts()
 	close(releaseFirst)
 	rig.pump.waitPosts(t, afterSecond+1)
-	if rig.w.wallpaper.Spec != specB {
-		t.Errorf("stale download overwrote selection: spec = %q, want %q", rig.w.wallpaper.Spec, specB)
+	if d.wallpaper.Spec != specB {
+		t.Errorf("stale download overwrote selection: spec = %q, want %q", d.wallpaper.Spec, specB)
+	}
+	if rig.w.wallpaper.Spec != "" {
+		t.Errorf("desktop widget wallpaper = %q before Save, want untouched", rig.w.wallpaper.Spec)
 	}
 	if len(rig.saved) != 0 {
 		t.Errorf("saved before Save = %+v, want draft only", rig.saved)
@@ -740,8 +752,9 @@ func TestOnlineGalleryRotationModeTogglesPool(t *testing.T) {
 		cacheDir: dir,
 	}
 	rig := newGalleryRig(t, g, langEN, now)
-	rig.w.wallpaper = wallpaperConfig{Mode: wallpaperModeRotation, Pool: []string{"builtin:beach"}, IntervalMinutes: 15}
-	rig.st.switchTab("Background")
+	d := rig.draft()
+	d.wallpaper = wallpaperConfig{Mode: wallpaperModeRotation, Pool: []string{"builtin:beach"}, IntervalMinutes: 15}
+	openBackgroundPage(rig.st)
 	rig.pump.wait(t, "catalog loaded", func() bool { return g.snapshot().state == galleryLoaded })
 	rig.st.frame()
 	rig.pump.wait(t, "thumbnails loaded", func() bool { return len(g.snapshot().thumbs) == 12 })
@@ -754,9 +767,9 @@ func TestOnlineGalleryRotationModeTogglesPool(t *testing.T) {
 	label := rig.w.lang.trf("settings_background_online_by_fmt", photos[0].Author)
 	spec := "online:" + photos[0].ID
 	rig.st.click(label)
-	rig.pump.wait(t, "online photo added to pool", func() bool { return wallpaperInRotationPool(rig.w.wallpaper, spec) })
-	if rig.w.wallpaper.Mode != wallpaperModeRotation || !reflect.DeepEqual(rig.w.wallpaper.Pool, []string{"builtin:beach", spec}) {
-		t.Errorf("rotation pool after adding online photo = %+v", rig.w.wallpaper)
+	rig.pump.wait(t, "online photo added to pool", func() bool { return wallpaperInRotationPool(d.wallpaper, spec) })
+	if d.wallpaper.Mode != wallpaperModeRotation || !reflect.DeepEqual(d.wallpaper.Pool, []string{"builtin:beach", spec}) {
+		t.Errorf("rotation pool after adding online photo = %+v", d.wallpaper)
 	}
 	if len(rig.saved) != 0 {
 		t.Errorf("saved before Save = %+v, want draft only", rig.saved)
@@ -768,7 +781,7 @@ func TestOnlineGalleryRotationModeTogglesPool(t *testing.T) {
 	if _, err := os.Stat(galleryCachePath(dir, photos[0].ID)); err != nil {
 		t.Errorf("rotation online add did not cache file: %v", err)
 	}
-	if rig.w.backgroundErr {
+	if d.backgroundErr {
 		t.Error("backgroundErr set after rotation online add")
 	}
 	rig.st.frame()
@@ -789,8 +802,8 @@ func TestOnlineGalleryRotationModeTogglesPool(t *testing.T) {
 	rig.st.click(label)
 	rig.st.frame()
 	rig.pump.run()
-	if !reflect.DeepEqual(rig.w.wallpaper.Pool, []string{"builtin:beach"}) {
-		t.Errorf("pool after removing online photo = %v, want builtin:beach only", rig.w.wallpaper.Pool)
+	if !reflect.DeepEqual(d.wallpaper.Pool, []string{"builtin:beach"}) {
+		t.Errorf("pool after removing online photo = %v, want builtin:beach only", d.wallpaper.Pool)
 	}
 	if len(rig.saved) != 1 {
 		t.Errorf("saved before Save = %+v, want draft only", rig.saved)
@@ -803,7 +816,7 @@ func TestOnlineGalleryRotationModeTogglesPool(t *testing.T) {
 		t.Errorf("removing online photo from pool fetched %d URLs, want 0", got-fetchesBefore)
 	}
 	rig.st.click(label)
-	rig.pump.wait(t, "online photo re-added to pool", func() bool { return wallpaperInRotationPool(rig.w.wallpaper, spec) })
+	rig.pump.wait(t, "online photo re-added to pool", func() bool { return wallpaperInRotationPool(d.wallpaper, spec) })
 	if got := len(probe.fetches()); got != fetchesBefore {
 		t.Errorf("re-adding cached online photo fetched %d URLs, want 0", got-fetchesBefore)
 	}
@@ -851,7 +864,7 @@ func TestOnlineGalleryChineseLabels(t *testing.T) {
 		cacheDir: t.TempDir(),
 	}
 	rig := newGalleryRig(t, g, langZH, now)
-	rig.st.switchTab("背景图片")
+	openBackgroundPage(rig.st)
 	waitGallerySignal(t, listStarted, "catalog list fetch")
 	rig.st.frame()
 	scrollSettingsToTop(rig.st, "在线图库")
@@ -886,7 +899,7 @@ func TestOnlineGalleryChineseLabels(t *testing.T) {
 	assertSettingsLabelsInside(t, rig.st.tt, []string{"无法下载该图片。"}, rig.st.width, rig.st.height)
 	rig.st.click("摄影：摄影师 1")
 	spec := "online:" + photos[0].ID
-	rig.pump.wait(t, "retry applied", func() bool { return rig.w.wallpaper.Spec == spec })
+	rig.pump.wait(t, "retry applied", func() bool { return rig.draft().wallpaper.Spec == spec })
 	if len(rig.saved) != 0 {
 		t.Errorf("saved before Save = %+v, want draft only", rig.saved)
 	}
@@ -902,7 +915,7 @@ func TestOnlineGalleryChineseLabels(t *testing.T) {
 	if _, ok := rig.st.tt.Find("正在下载…"); ok {
 		t.Error("Chinese downloading label still shown after download finished")
 	}
-	scrollSettingsBy(rig.st, -5000)
+	scrollSettingsToTop(rig.st, "背景图片")
 	assertSettingsLabelsInside(t, rig.st.tt, []string{"背景图片", "在线图片", "无背景图"}, rig.st.width, rig.st.height)
 	if _, ok := rig.st.tt.Find("未设置"); ok {
 		t.Error("Chinese panel still shows 未设置 after choosing an online photo")
@@ -911,10 +924,13 @@ func TestOnlineGalleryChineseLabels(t *testing.T) {
 
 func TestOnlineGalleryNilAndLazyStart(t *testing.T) {
 	now := defaultSettingsNow()
-	w := &widget{pinned: defaultPinned, face: faceClassic, lang: langEN, now: func(time.Time) time.Time { return now }}
+	w := &widget{pinned: defaultPinned, face: faceFlip, lang: langEN, now: func(time.Time) time.Time { return now }}
 	st := newSettingsTester(t, w, now)
-	st.switchTab("Background")
-	assertSettingsLabelsInside(t, st.tt, []string{"Background", "No image", "No background", "Choose Image…"}, st.width, st.height)
+	openBackgroundPage(st)
+	scrollSettingsToTop(st, "Background")
+	assertSettingsLabelsInside(t, st.tt, []string{"Background", "No image", "No background"}, st.width, st.height)
+	scrollSettingsToTop(st, "Choose Image…")
+	assertSettingsLabelsInside(t, st.tt, []string{"Choose Image…"}, st.width, st.height)
 	for _, label := range []string{"Online gallery", "Loading gallery…", "Photos from Picsum"} {
 		if _, ok := st.tt.Find(label); ok {
 			t.Errorf("nil gallery settings panel shows %q", label)
@@ -934,7 +950,7 @@ func TestOnlineGalleryNilAndLazyStart(t *testing.T) {
 	if got := probe.listCount(); got != 0 {
 		t.Errorf("catalog listed %d times before Background tab opened, want 0", got)
 	}
-	rig.st.switchTab("Background")
+	openBackgroundPage(rig.st)
 	rig.pump.wait(t, "catalog loaded", func() bool { return g.snapshot().state == galleryLoaded })
 	rig.st.frame()
 	rig.st.frame()
@@ -1105,7 +1121,7 @@ func TestWallpaperOnlineSpecNormalizationAndPool(t *testing.T) {
 	}
 	probe := &galleryProbe{}
 	w := &widget{
-		face:     faceClassic,
+		face:     faceFlip,
 		lang:     langEN,
 		now:      func(time.Time) time.Time { return base },
 		saveLook: func(prefs) {},
@@ -1192,5 +1208,129 @@ func TestLoadOnlineBackgroundKeepsBitmapWhenCacheWriteFails(t *testing.T) {
 	}
 	if _, statErr := os.Stat(galleryCachePath(cacheDir, "7")); statErr == nil {
 		t.Error("cache file exists under blocked path")
+	}
+}
+
+func TestOnlineCacheGalleryEntriesThumbAndDelete(t *testing.T) {
+	dir := t.TempDir()
+	for i, id := range []string{"10", "11", "12"} {
+		data := testGalleryPNG(t, 24, 16, color.RGBA{R: uint8(30 + i*60), G: 180, B: uint8(200 - i*50), A: 255})
+		if err := writeGalleryCache(dir, id, data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	g := &onlineGallery{
+		cacheDir: dir,
+		fetch:    func(url string) ([]byte, error) { return nil, errors.New("offline") },
+	}
+	entries := g.cachedPhotos()
+	if len(entries) != 3 {
+		t.Fatalf("cachedPhotos len = %d, want 3", len(entries))
+	}
+	for i, wantID := range []string{"10", "11", "12"} {
+		if entries[i].ID != wantID || entries[i].Path != galleryCachePath(dir, wantID) {
+			t.Errorf("cachedPhotos[%d] = %+v, want id %s path %s", i, entries[i], wantID, galleryCachePath(dir, wantID))
+		}
+	}
+	bmp10 := g.cacheThumb("10")
+	if bmp10 == nil {
+		t.Fatal("cacheThumb(10) = nil, want decoded image")
+	}
+	if again := g.cacheThumb("10"); again != bmp10 {
+		t.Error("cacheThumb(10) decoded again instead of returning cached bitmap")
+	}
+	if g.cacheThumb("10x") != nil || g.cacheThumb("999") != nil {
+		t.Error("cacheThumb returned an image for an invalid or missing id")
+	}
+	corrupt := filepath.Join(dir, "13.img")
+	if err := os.WriteFile(corrupt, []byte("not an image"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if g.cacheThumb("13") != nil {
+		t.Error("cacheThumb decoded a corrupt cache file")
+	}
+	if err := os.Remove(corrupt); err != nil {
+		t.Fatal(err)
+	}
+	if removed, err := g.deleteCachedPhoto("10", map[string]bool{"10": true}); removed || err != nil {
+		t.Errorf("deleteCachedPhoto protected 10 = (%v, %v), want (false, nil)", removed, err)
+	}
+	if _, err := os.Stat(galleryCachePath(dir, "10")); err != nil {
+		t.Errorf("protected cache file 10 removed: %v", err)
+	}
+	if removed, err := g.deleteCachedPhoto("11", nil); !removed || err != nil {
+		t.Errorf("deleteCachedPhoto 11 = (%v, %v), want (true, nil)", removed, err)
+	}
+	if _, err := os.Stat(galleryCachePath(dir, "11")); !os.IsNotExist(err) {
+		t.Errorf("deleted cache file 11 still exists: %v", err)
+	}
+	if g.cacheThumb("11") != nil {
+		t.Error("cacheThumb(11) still returned a bitmap after deletion")
+	}
+	if snap := g.snapshot(); snap.removedID != "11" {
+		t.Errorf("snapshot removedID = %q, want 11", snap.removedID)
+	}
+	if got := g.cachedPhotos(); len(got) != 2 {
+		t.Errorf("cachedPhotos after delete len = %d, want 2", len(got))
+	}
+	seqA, _, ok := g.beginDownload("10")
+	if !ok {
+		t.Fatal("beginDownload(10) failed")
+	}
+	seqB, _, ok := g.beginDownload("12")
+	if !ok {
+		t.Fatal("beginDownload(12) failed")
+	}
+	for _, id := range []string{"10", "12"} {
+		if removed, err := g.deleteCachedPhoto(id, nil); removed || err != nil {
+			t.Errorf("deleteCachedPhoto in-flight %s = (%v, %v), want (false, nil)", id, removed, err)
+		}
+		if _, err := os.Stat(galleryCachePath(dir, id)); err != nil {
+			t.Errorf("in-flight cache file %s removed: %v", id, err)
+		}
+	}
+	if g.finishDownload(seqA, nil) {
+		t.Error("stale finishDownload accepted as current")
+	}
+	if removed, err := g.deleteCachedPhoto("10", nil); !removed || err != nil {
+		t.Errorf("deleteCachedPhoto 10 after stale download finished = (%v, %v), want (true, nil)", removed, err)
+	}
+	if removed, err := g.deleteCachedPhoto("12", nil); removed || err != nil {
+		t.Errorf("deleteCachedPhoto current in-flight 12 = (%v, %v), want (false, nil)", removed, err)
+	}
+	if !g.finishDownload(seqB, nil) {
+		t.Error("current finishDownload rejected")
+	}
+	if removed, err := g.deleteCachedPhoto("12", nil); !removed || err != nil {
+		t.Errorf("deleteCachedPhoto 12 after finish = (%v, %v), want (true, nil)", removed, err)
+	}
+	for _, id := range []string{"10", "11", "12"} {
+		data := testGalleryPNG(t, 12, 8, color.RGBA{R: 90, G: 40, B: 160, A: 255})
+		if err := writeGalleryCache(dir, id, data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b10 := g.cacheThumb("10")
+	if b10 == nil || g.cacheThumb("11") == nil || g.cacheThumb("12") == nil {
+		t.Fatal("cacheThumb failed after cached files were rewritten")
+	}
+	removed, err := g.clearOnlineCache(map[string]bool{"10": true})
+	if err != nil || removed != 2 {
+		t.Fatalf("clearOnlineCache keep 10 = (%d, %v), want (2, nil)", removed, err)
+	}
+	if g.cacheThumb("10") != b10 {
+		t.Error("kept image thumb lost after clearing unrelated cache files")
+	}
+	if g.cacheThumb("11") != nil || g.cacheThumb("12") != nil {
+		t.Error("cleared image thumbs still returned from cache map")
+	}
+	if snap := g.snapshot(); snap.cacheNotice != 2 || snap.removedID != "" {
+		t.Errorf("snapshot after clear = notice %d removedID %q, want notice 2 and no removedID", snap.cacheNotice, snap.removedID)
+	}
+	if data, err := os.ReadFile(filepath.Join(dir, "notes.txt")); err != nil || string(data) != "keep" {
+		t.Errorf("unrelated cache dir file changed: %q, %v", data, err)
 	}
 }

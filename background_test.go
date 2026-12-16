@@ -280,7 +280,7 @@ func TestBackgroundChooseAndNoBackgroundTileFlow(t *testing.T) {
 	refreshCalls := 0
 	w := &widget{
 		pinned:   true,
-		face:     faceClassic,
+		face:     faceFlip,
 		lang:     langEN,
 		saveLook: func(p prefs) { saved = append(saved, p) },
 		refresh:  func() { refreshCalls++ },
@@ -295,7 +295,7 @@ func TestBackgroundChooseAndNoBackgroundTileFlow(t *testing.T) {
 		close(done)
 	}
 	st := newSettingsTester(t, w, now)
-	st.switchTab("Background")
+	openBackgroundPage(st)
 	scrollSettingsToTop(st, "Choose Image…")
 	if err := st.tt.Click("Choose Image…"); err != nil {
 		t.Fatalf("clicking Choose Image…: %v", err)
@@ -314,38 +314,53 @@ func TestBackgroundChooseAndNoBackgroundTileFlow(t *testing.T) {
 	if pickedTitle != w.lang.tr("settings_background_pick_title") {
 		t.Errorf("picker title = %q, want %q", pickedTitle, w.lang.tr("settings_background_pick_title"))
 	}
-	if w.wallpaper.Spec != imgPath || w.background == nil || w.backgroundErr {
-		t.Errorf("after choose: path=%q background=%v err=%v, want %q loaded", w.wallpaper.Spec, w.background != nil, w.backgroundErr, imgPath)
+	d := st.s.w
+	if d.wallpaper.Spec != imgPath || d.background == nil || d.backgroundErr {
+		t.Errorf("after choose draft: path=%q background=%v err=%v, want %q loaded", d.wallpaper.Spec, d.background != nil, d.backgroundErr, imgPath)
+	}
+	if w.wallpaper.Spec != "" || w.background != nil {
+		t.Errorf("desktop widget changed before Save: path=%q background=%v", w.wallpaper.Spec, w.background != nil)
 	}
 	if len(saved) != 0 {
 		t.Errorf("saved on choose preview = %+v, want draft only", saved)
 	}
-	if refreshCalls == 0 {
-		t.Errorf("after choose: refresh=%d, want main window refreshed", refreshCalls)
+	if refreshCalls != 0 {
+		t.Errorf("after choose preview: main refresh calls = %d, want 0 until Save", refreshCalls)
 	}
 	st.click("Save")
 	if len(saved) != 1 || saved[0].Wallpapers[faceBackgroundFlip].Spec != imgPath {
 		t.Errorf("saved = %+v, want one record with background %q", saved, imgPath)
+	}
+	if refreshCalls == 0 {
+		t.Errorf("after Save: refresh=%d, want main window refreshed", refreshCalls)
+	}
+	if w.wallpaper.Spec != imgPath || w.background == nil || w.backgroundErr {
+		t.Errorf("after Save desktop: path=%q background=%v err=%v, want %q", w.wallpaper.Spec, w.background != nil, w.backgroundErr, imgPath)
 	}
 	img := renderWidgetImage(w, testSize, now)
 	if c := pixelAt(img, 160, 10); !isBackgroundGreen(c) {
 		t.Errorf("background pixel after choose = %v, want green", c)
 	}
 	st.frame()
-	assertSettingsLabelsInside(t, st.tt, []string{"Background", "sky.png", "Choose Image…", "No background"}, st.width, st.height)
+	scrollSettingsBy(st, -5000)
+	scrollSettingsToTop(st, "Background")
+	assertSettingsLabelsInside(t, st.tt, []string{"Background", "sky.png", "No background"}, st.width, st.height)
 	if _, ok := st.tt.Find("No image"); ok {
 		t.Error("panel still shows No image after choosing an image")
 	}
 	if _, ok := st.tt.Find("Remove"); ok {
 		t.Error("panel shows Remove button after choosing an image")
 	}
+	scrollSettingsToTop(st, "Choose Image…")
+	assertSettingsLabelsInside(t, st.tt, []string{"Choose Image…"}, st.width, st.height)
 	scrollSettingsBy(st, -5000)
+	scrollSettingsToTop(st, "Background")
 	if err := st.tt.Click("No background"); err != nil {
 		t.Fatalf("clicking No background: %v", err)
 	}
 	st.tt.Frame()
-	if w.wallpaper.Spec != "" || w.background != nil || w.backgroundErr {
-		t.Errorf("after No background: path=%q background=%v err=%v, want cleared", w.wallpaper.Spec, w.background, w.backgroundErr)
+	if d.wallpaper.Spec != "" || d.background != nil || d.backgroundErr {
+		t.Errorf("after No background draft: path=%q background=%v err=%v, want cleared", d.wallpaper.Spec, d.background != nil, d.backgroundErr)
 	}
 	if len(saved) != 1 {
 		t.Errorf("saved on No background preview = %+v, want draft only", saved)
@@ -358,12 +373,16 @@ func TestBackgroundChooseAndNoBackgroundTileFlow(t *testing.T) {
 		t.Errorf("background pixel after No background = %v, want transparent", c)
 	}
 	st.frame()
-	assertSettingsLabelsInside(t, st.tt, []string{"Background", "No image", "No background", "Choose Image…"}, st.width, st.height)
+	scrollSettingsBy(st, -5000)
+	scrollSettingsToTop(st, "Background")
+	assertSettingsLabelsInside(t, st.tt, []string{"Background", "No image", "No background"}, st.width, st.height)
 	for _, label := range []string{"Remove", "sky.png"} {
 		if _, ok := st.tt.Find(label); ok {
 			t.Errorf("panel shows %q after clearing the background", label)
 		}
 	}
+	scrollSettingsToTop(st, "Choose Image…")
+	assertSettingsLabelsInside(t, st.tt, []string{"Choose Image…"}, st.width, st.height)
 }
 
 func TestBackgroundPickerCancelKeepsState(t *testing.T) {
@@ -609,7 +628,7 @@ func TestBackgroundErrorFitsSettingsPanel(t *testing.T) {
 	dir := t.TempDir()
 	good := writeTestPNG(t, dir, "green.png", color.RGBA{R: 0, G: 200, B: 0, A: 255})
 	var saved []prefs
-	w := &widget{pinned: true, face: faceClassic, lang: langEN, saveLook: func(p prefs) { saved = append(saved, p) }}
+	w := &widget{pinned: true, face: faceFlip, lang: langEN, saveLook: func(p prefs) { saved = append(saved, p) }}
 	renderBackgroundWidget(t, w, good)
 	if w.setBackgroundImage(filepath.Join(dir, "missing.png")) {
 		t.Fatal("setBackgroundImage accepted a missing file")
@@ -618,10 +637,13 @@ func TestBackgroundErrorFitsSettingsPanel(t *testing.T) {
 		t.Fatal("backgroundErr is false after a failed background change")
 	}
 	st := newSettingsTester(t, w, now)
-	st.switchTab("Background")
+	openBackgroundPage(st)
+	scrollSettingsToTop(st, "Background")
 	assertSettingsLabelsInside(t, st.tt, []string{
-		"Background", "green.png", "Couldn't load that image.", "No background", "Choose Image…",
+		"Background", "green.png", "Couldn't load that image.", "No background",
 	}, st.width, st.height)
+	scrollSettingsToTop(st, "Choose Image…")
+	assertSettingsLabelsInside(t, st.tt, []string{"Choose Image…"}, st.width, st.height)
 	if _, ok := st.tt.Find("Remove"); ok {
 		t.Error("panel shows Remove button")
 	}

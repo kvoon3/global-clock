@@ -10,11 +10,17 @@ import (
 )
 
 const (
-	backgroundTileH         = 84
-	backgroundLiveTileH     = 104
-	backgroundTileGap       = 10
-	backgroundTileRadius    = 11
-	backgroundRevealFeather = 22
+	backgroundTileH          = 84
+	backgroundLiveTileH      = 104
+	backgroundTileGap        = 10
+	backgroundTileRadius     = 11
+	backgroundRevealFeather  = 22
+	backgroundOnlineGridRows = 4
+	backgroundOnlineGridCols = 3
+	backgroundOnlineGridH    = backgroundOnlineGridRows*backgroundTileH + (backgroundOnlineGridRows-1)*backgroundTileGap
+	backgroundOnlineStatusH  = 18
+	backgroundPagerW         = 104
+	backgroundPagerH         = 34
 )
 
 var (
@@ -64,6 +70,9 @@ func (w *widget) backgroundStatusLabel() string {
 }
 
 func (w *widget) settingsBackgroundPage(c *ui.Context, cardW float32) {
+	if !faceSupportsBackground(w.face) {
+		return
+	}
 	w.startGalleryCatalog(false)
 	w.settingsBackgroundSection(c, cardW)
 	w.settingsDynamicSection(c, cardW)
@@ -74,6 +83,7 @@ func (w *widget) settingsBackgroundPage(c *ui.Context, cardW float32) {
 func (w *widget) settingsBackgroundSection(c *ui.Context, cardW float32) {
 	rotating := w.wallpaper.Mode == wallpaperModeRotation
 	settingsSection(c, w.lang.tr("settings_background"), cardW, func(innerW float32) {
+		ui.Text(c, w.lang.tr("settings_face_background_hint")).FontSize(11.5).TextColor(idleLabelColor.Alpha(0.72)).SingleLine()
 		ui.Row(c).Width(innerW).AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Text(c, w.lang.tr("settings_background_mode")).Width(60).FontSize(12).FontWeight(600).TextColor(uiTextColor).SingleLine()
 			settingsChoice(c, "settings-bg-mode-single", w.lang.tr("settings_background_mode_single"), !rotating, func() { w.setRotationMode(false) })
@@ -274,21 +284,34 @@ func (w *widget) settingsOnlineSection(c *ui.Context, cardW float32) {
 	snap := g.snapshot()
 	settingsSection(c, w.lang.tr("settings_background_online"), cardW, func(innerW float32) {
 		ui.Text(c, w.lang.tr("settings_background_online_hint")).FontSize(11.5).TextColor(idleLabelColor.Alpha(0.72)).SingleLine()
-		w.settingsOnlinePager(c, innerW, snap)
-		statusKey := ""
-		statusColor := idleLabelColor
-		if snap.downloading != "" {
-			statusKey = "settings_background_online_downloading"
-			statusColor = uiTextColor
-		} else if snap.downloadErr {
-			statusKey = "settings_background_online_download_error"
-			statusColor = pinActiveColor
-		}
-		ui.Row(c).Width(innerW).Height(18).AlignItems(ui.Center).Children(func() {
-			if statusKey != "" {
-				ui.Text(c, w.lang.tr(statusKey)).FontSize(11.5).FontWeight(600).TextColor(statusColor).SingleLine()
+		statusText, statusColor := w.onlineStatus(snap)
+		ui.Row(c).Key("settings-bg-online-status").Width(innerW).Height(backgroundOnlineStatusH).AlignItems(ui.Center).Children(func() {
+			if statusText != "" {
+				ui.Text(c, statusText).FontSize(11.5).FontWeight(600).TextColor(statusColor).SingleLine()
 			}
 		})
+		w.settingsOnlineGrid(c, innerW, snap)
+		w.settingsOnlinePager(c, innerW, snap)
+		ui.Text(c, w.lang.tr("settings_background_online_source")).FontSize(10).TextColor(idleLabelColor.Alpha(0.5)).SingleLine()
+	})
+}
+
+func (w *widget) onlineStatus(snap gallerySnapshot) (string, ui.Color) {
+	switch {
+	case snap.downloading != "":
+		return w.lang.tr("settings_background_online_downloading"), uiTextColor
+	case snap.state == galleryLoading || snap.state == galleryIdle:
+		return w.lang.tr("settings_background_online_loading"), idleLabelColor
+	case snap.downloadErr:
+		return w.lang.tr("settings_background_online_download_error"), pinActiveColor
+	case snap.state == galleryLoaded && snap.atEnd:
+		return w.lang.tr("settings_background_online_empty"), idleLabelColor
+	}
+	return "", idleLabelColor
+}
+
+func (w *widget) settingsOnlineGrid(c *ui.Context, innerW float32, snap gallerySnapshot) {
+	ui.Column(c).Key("settings-bg-online-grid").Width(innerW).Height(backgroundOnlineGridH).Gap(backgroundTileGap).Children(func() {
 		switch snap.state {
 		case galleryFailed:
 			ui.Row(c).Width(innerW).AlignItems(ui.Center).Gap(10).Children(func() {
@@ -296,34 +319,43 @@ func (w *widget) settingsOnlineSection(c *ui.Context, cardW float32) {
 				settingsButton(c, "settings-bg-online-retry", w.lang.tr("settings_background_online_retry"), false, w.retryGallery)
 			})
 		case galleryLoaded:
-			if snap.atEnd {
-				ui.Text(c, w.lang.tr("settings_background_online_empty")).FontSize(11.5).FontWeight(600).TextColor(idleLabelColor).SingleLine()
+			if len(snap.photos) == 0 {
+				w.settingsOnlineSkeleton(c, innerW, true)
+				return
 			}
-			if len(snap.photos) > 0 {
-				ui.Column(c).Width(innerW).Gap(backgroundTileGap).Children(func() {
-					for i := 0; i < len(snap.photos); i += 3 {
-						ui.Row(c).Width(innerW).Gap(backgroundTileGap).Children(func() {
-							for j := i; j < i+3; j++ {
-								if j >= len(snap.photos) {
-									ui.Box(c).Grow(1).Height(backgroundTileH)
-									continue
-								}
-								w.settingsOnlineTile(c, snap, snap.photos[j])
-							}
-						})
+			for row := 0; row < backgroundOnlineGridRows; row++ {
+				ui.Row(c).Width(innerW).Gap(backgroundTileGap).Children(func() {
+					for col := 0; col < backgroundOnlineGridCols; col++ {
+						i := row*backgroundOnlineGridCols + col
+						if i < len(snap.photos) {
+							w.settingsOnlineTile(c, snap, snap.photos[i])
+							continue
+						}
+						ui.Box(c).Grow(1).Height(backgroundTileH)
 					}
 				})
 			}
 		default:
-			ui.Text(c, w.lang.tr("settings_background_online_loading")).FontSize(12).FontWeight(600).TextColor(idleLabelColor).SingleLine()
-			ui.Row(c).Width(innerW).Gap(backgroundTileGap).Children(func() {
-				for i := 0; i < 3; i++ {
-					ui.Box(c).Grow(1).Height(backgroundTileH).Radius(backgroundTileRadius).Background(ui.RGBA(255, 255, 255, 0.05))
-				}
-			})
+			w.settingsOnlineSkeleton(c, innerW, false)
 		}
-		ui.Text(c, w.lang.tr("settings_background_online_source")).FontSize(10).TextColor(idleLabelColor.Alpha(0.5)).SingleLine()
 	})
+}
+
+func (w *widget) settingsOnlineSkeleton(c *ui.Context, innerW float32, static bool) {
+	for row := 0; row < backgroundOnlineGridRows; row++ {
+		ui.Row(c).Width(innerW).Gap(backgroundTileGap).Children(func() {
+			for col := 0; col < backgroundOnlineGridCols; col++ {
+				ui.Box(c).Grow(1).Height(backgroundTileH).Draw(func(p *ui.Painter, r ui.Rect) {
+					if static || p.Preferences().ReduceMotion {
+						drawGalleryPlaceholder(p, r)
+						return
+					}
+					drawLoadingTile(p, r, p.Now())
+					p.AnimationFrame()
+				})
+			}
+		})
+	}
 }
 
 func (w *widget) settingsOnlinePager(c *ui.Context, innerW float32, snap gallerySnapshot) {
@@ -333,14 +365,42 @@ func (w *widget) settingsOnlinePager(c *ui.Context, innerW float32, snap gallery
 	}
 	loading := snap.state == galleryLoading
 	prevEnabled := !loading && page > 1
-	nextEnabled := !loading && snap.state != galleryIdle && !snap.atEnd
-	ui.Row(c).Width(innerW).AlignItems(ui.Center).Gap(8).Children(func() {
-		settingsActionButton(c, "settings-bg-online-prev", w.lang.tr("settings_background_online_prev"), settingsChoiceH, prevEnabled, w.galleryPrevPage)
-		ui.Box(c).Grow(1)
+	nextEnabled := !loading && snap.state == galleryLoaded && !snap.atEnd
+	prevLabel := w.lang.tr("settings_background_online_prev")
+	nextLabel := w.lang.tr("settings_background_online_next")
+	ui.Row(c).Key("settings-bg-online-pager").Width(innerW).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+		settingsPagerButton(c, "settings-bg-online-prev", prevLabel, "‹ "+prevLabel, prevEnabled, w.galleryPrevPage)
 		ui.Text(c, w.lang.trf("settings_background_online_page_fmt", page)).FontSize(12).FontWeight(600).TextColor(uiTextColor).SingleLine()
-		ui.Box(c).Grow(1)
-		settingsActionButton(c, "settings-bg-online-next", w.lang.tr("settings_background_online_next"), settingsChoiceH, nextEnabled, w.galleryNextPage)
+		settingsPagerButton(c, "settings-bg-online-next", nextLabel, nextLabel+" ›", nextEnabled, w.galleryNextPage)
 	})
+}
+
+func settingsPagerButton(c *ui.Context, key, label, visual string, enabled bool, onClick func()) {
+	b := ui.ButtonBase(c.Key(key)).Label(label).Width(backgroundPagerW).Height(backgroundPagerH).Radius(backgroundPagerH / 2).Disabled(!enabled).DimDisabled(false)
+	hovered := b.Hovered() && enabled
+	pressed := b.Pressed() && enabled
+	targetBg := ui.Transparent
+	targetFg := uiTextColor
+	border := pillBorder
+	if !enabled {
+		targetFg = ui.RGBA(255, 255, 255, 0.32)
+		border = ui.RGBA(255, 255, 255, 0.07)
+	} else if hovered {
+		targetBg = controlHoverBg
+		if pressed {
+			targetBg = controlPressBg
+		}
+	}
+	anim := ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut}
+	bg := b.AnimateColor("bg", targetBg, anim)
+	fg := b.AnimateColor("fg", targetFg, anim)
+	b.Background(bg).Border(1, border)
+	b.Children(func() {
+		centeredUI(c, visual, 12, 600, fg)
+	})
+	if enabled {
+		b.OnClick(onClick)
+	}
 }
 
 func (w *widget) settingsOnlineTile(c *ui.Context, snap gallerySnapshot, photo onlinePhoto) {
@@ -471,6 +531,7 @@ func (w *widget) settingsCacheSection(c *ui.Context, cardW float32) {
 			ui.Text(c, w.lang.trf("settings_background_cache_cleared_fmt", notice)).FontSize(11.5).FontWeight(600).TextColor(uiTextColor).SingleLine()
 		}
 		ui.Row(c).Width(innerW).Gap(10).Children(func() {
+			settingsActionButton(c, "settings-bg-cache-view", w.lang.tr("settings_background_cache_view"), settingsButtonH, true, w.openCacheGallery)
 			settingsActionButton(c, "settings-bg-cache-clear", w.lang.tr("settings_background_cache_clear"), settingsButtonH, len(cached) > 0, w.clearGalleryCache)
 		})
 	})

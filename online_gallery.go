@@ -61,7 +61,10 @@ type onlineGallery struct {
 	reveals       map[string]time.Time
 	downloading   string
 	downloadSeq   int
+	downloads     map[int]string
 	downloadErr   bool
+	cacheThumbs   map[string]*ui.Bitmap
+	cacheRemoved  string
 	cacheNotice   int
 	cacheNoticeOn bool
 	list          func(page int) ([]onlinePhoto, error)
@@ -78,6 +81,12 @@ type gallerySnapshot struct {
 	downloading string
 	downloadErr bool
 	cacheNotice int
+	removedID   string
+}
+
+type cachedOnlinePhoto struct {
+	ID   string
+	Path string
 }
 
 func defaultGalleryCacheDir() string {
@@ -298,6 +307,7 @@ func (g *onlineGallery) snapshot() gallerySnapshot {
 		downloading: g.downloading,
 		downloadErr: g.downloadErr,
 		cacheNotice: notice,
+		removedID:   g.cacheRemoved,
 	}
 }
 
@@ -324,6 +334,7 @@ func (g *onlineGallery) beginPageLocked(page int, force bool) (int, bool) {
 	g.thumbBusy = map[string]bool{}
 	g.thumbFailed = map[string]bool{}
 	g.cacheNoticeOn = false
+	g.cacheRemoved = ""
 	return g.epoch, true
 }
 
@@ -488,6 +499,10 @@ func (g *onlineGallery) beginDownload(id string) (int, func(string) ([]byte, err
 		return 0, nil, false
 	}
 	g.downloadSeq++
+	if g.downloads == nil {
+		g.downloads = map[int]string{}
+	}
+	g.downloads[g.downloadSeq] = id
 	g.downloading = id
 	g.downloadErr = false
 	g.cacheNoticeOn = false
@@ -497,12 +512,31 @@ func (g *onlineGallery) beginDownload(id string) (int, func(string) ([]byte, err
 func (g *onlineGallery) finishDownload(seq int, err error) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	delete(g.downloads, seq)
 	if seq != g.downloadSeq {
 		return false
 	}
 	g.downloading = ""
 	g.downloadErr = err != nil
 	return true
+}
+
+func (g *onlineGallery) inFlightDownloadIDs() map[string]bool {
+	if g == nil {
+		return nil
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	out := map[string]bool{}
+	if g.downloading != "" {
+		out[g.downloading] = true
+	}
+	for _, id := range g.downloads {
+		if id != "" {
+			out[id] = true
+		}
+	}
+	return out
 }
 
 func (g *onlineGallery) resetCacheNotice() {
@@ -545,6 +579,95 @@ func (g *onlineGallery) cachedOnlineCount() int {
 	return len(g.cachedOnlineIDs())
 }
 
+func (g *onlineGallery) cachedPhotos() []cachedOnlinePhoto {
+	dir := g.cacheDirectory()
+	if dir == "" {
+		return nil
+	}
+	ids := cachedOnlineIDsIn(dir)
+	out := make([]cachedOnlinePhoto, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, cachedOnlinePhoto{ID: id, Path: galleryCachePath(dir, id)})
+	}
+	return out
+}
+
+func (g *onlineGallery) cacheThumb(id string) *ui.Bitmap {
+	if g == nil || !isOnlinePhotoID(id) {
+		return nil
+	}
+	dir := g.cacheDirectory()
+	if dir == "" {
+		return nil
+	}
+	g.mu.Lock()
+	if bmp, ok := g.cacheThumbs[id]; ok && bmp != nil {
+		g.mu.Unlock()
+		return bmp
+	}
+	g.mu.Unlock()
+	data, err := os.ReadFile(galleryCachePath(dir, id))
+	if err != nil {
+		return nil
+	}
+	bmp, err := ui.DecodeBitmapScaled(data, 320)
+	if err != nil || bmp == nil {
+		return nil
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if _, err := os.Stat(galleryCachePath(dir, id)); err != nil {
+		return nil
+	}
+	if g.cacheThumbs == nil {
+		g.cacheThumbs = map[string]*ui.Bitmap{}
+	}
+	if existing := g.cacheThumbs[id]; existing != nil {
+		return existing
+	}
+	g.cacheThumbs[id] = bmp
+	return bmp
+}
+
+func (g *onlineGallery) resetCacheRemovedNotice() {
+	if g == nil {
+		return
+	}
+	g.mu.Lock()
+	g.cacheRemoved = ""
+	g.mu.Unlock()
+}
+
+func (g *onlineGallery) deleteCachedPhoto(id string, keep map[string]bool) (bool, error) {
+	if g == nil || !isOnlinePhotoID(id) {
+		return false, nil
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if keep[id] || g.downloading == id {
+		return false, nil
+	}
+	for _, inFlight := range g.downloads {
+		if inFlight == id {
+			return false, nil
+		}
+	}
+	if g.cacheDir == "" {
+		return false, nil
+	}
+	err := os.Remove(galleryCachePath(g.cacheDir, id))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
+		return false, err
+	}
+	delete(g.cacheThumbs, id)
+	g.cacheRemoved = id
+	g.cacheNoticeOn = false
+	return true, nil
+}
+
 func clearOnlineCacheIn(dir string, keep map[string]bool) (int, error) {
 	removed := 0
 	var firstErr error
@@ -573,6 +696,15 @@ func (g *onlineGallery) clearOnlineCache(keep map[string]bool) (int, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	removed, err := clearOnlineCacheIn(g.cacheDir, keep)
+	for id := range g.cacheThumbs {
+		if keep[id] {
+			continue
+		}
+		if _, statErr := os.Stat(galleryCachePath(g.cacheDir, id)); statErr != nil {
+			delete(g.cacheThumbs, id)
+		}
+	}
+	g.cacheRemoved = ""
 	g.cacheNotice = removed
 	g.cacheNoticeOn = true
 	return removed, err
@@ -734,6 +866,9 @@ func (w *widget) inUseOnlineIDs() map[string]bool {
 		if snap := w.gallery.snapshot(); snap.downloading != "" {
 			keep[snap.downloading] = true
 		}
+		for id := range w.gallery.inFlightDownloadIDs() {
+			keep[id] = true
+		}
 	}
 	return keep
 }
@@ -749,6 +884,40 @@ func (w *widget) clearGalleryCache() {
 		id, ok := onlinePhotoID(spec)
 		if ok && !keep[id] {
 			delete(w.backgroundCache, spec)
+		}
+	}
+	w.refreshSettings()
+}
+
+func (w *widget) openCacheGallery() {
+	if w.gallery == nil {
+		return
+	}
+	w.gallery.resetCacheRemovedNotice()
+	w.cacheGalleryOpen = true
+	w.refreshSettings()
+}
+
+func (w *widget) closeCacheGallery() {
+	w.cacheGalleryOpen = false
+	w.refreshSettings()
+}
+
+func (w *widget) deleteCachedPhoto(id string) {
+	g := w.gallery
+	if g == nil || !isOnlinePhotoID(id) {
+		return
+	}
+	keep := w.inUseOnlineIDs()
+	if keep[id] {
+		return
+	}
+	removed, _ := g.deleteCachedPhoto(id, keep)
+	if removed {
+		spec := onlineGalleryPrefix + id
+		delete(w.backgroundCache, spec)
+		if s := w.currentSettings(); s != nil && s.base != nil {
+			delete(s.base.backgroundCache, spec)
 		}
 	}
 	w.refreshSettings()
