@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"global-clock/clock"
@@ -11,10 +12,23 @@ import (
 
 const (
 	settingsFile       = "settings.json"
-	prefsSchemaVersion = 2
+	prefsSchemaVersion = 3
 )
 
 type prefs struct {
+	Face        int             `json:"face"`
+	Theme       string          `json:"theme,omitempty"`
+	Hour12      bool            `json:"hour12"`
+	Zone        string          `json:"zone,omitempty"`
+	Pinned      []string        `json:"pinned"`
+	Language    string          `json:"language,omitempty"`
+	Font        string          `json:"font,omitempty"`
+	ScriptColor string          `json:"scriptColor,omitempty"`
+	Wallpaper   wallpaperConfig `json:"wallpaper"`
+	Previous    *prefs          `json:"-"`
+}
+
+type storedLook struct {
 	Face        int             `json:"face"`
 	Theme       string          `json:"theme,omitempty"`
 	Hour12      bool            `json:"hour12"`
@@ -39,6 +53,7 @@ type storedPrefs struct {
 	ScriptColor string           `json:"scriptColor,omitempty"`
 	Background  string           `json:"background,omitempty"`
 	Wallpaper   *wallpaperConfig `json:"wallpaper,omitempty"`
+	Previous    *storedLook      `json:"previous,omitempty"`
 }
 
 func defaultPrefs() prefs {
@@ -98,6 +113,54 @@ func storedWallpaper(st storedPrefs) wallpaperConfig {
 	return wallpaperConfig{Mode: wallpaperModeSingle, Spec: st.Background}
 }
 
+func cloneLook(p prefs) prefs {
+	p.Previous = nil
+	if p.Pinned != nil {
+		p.Pinned = append([]string(nil), p.Pinned...)
+	}
+	if p.Wallpaper.Pool != nil {
+		p.Wallpaper.Pool = append([]string(nil), p.Wallpaper.Pool...)
+	}
+	return p
+}
+
+func cloneLookPtr(p *prefs) *prefs {
+	if p == nil {
+		return nil
+	}
+	c := cloneLook(*p)
+	return &c
+}
+
+func lookToStored(p prefs) storedLook {
+	cfg := p.Wallpaper
+	return storedLook{
+		Face:        p.Face,
+		Theme:       p.Theme,
+		Hour12:      p.Hour12,
+		Zone:        p.Zone,
+		Pinned:      p.Pinned,
+		Language:    p.Language,
+		Font:        p.Font,
+		ScriptColor: p.ScriptColor,
+		Wallpaper:   cfg,
+	}
+}
+
+func lookFromStored(sl storedLook) prefs {
+	return normalizePrefs(prefs{
+		Face:        sl.Face,
+		Theme:       sl.Theme,
+		Hour12:      sl.Hour12,
+		Zone:        sl.Zone,
+		Pinned:      sl.Pinned,
+		Language:    sl.Language,
+		Font:        sl.Font,
+		ScriptColor: sl.ScriptColor,
+		Wallpaper:   sl.Wallpaper,
+	})
+}
+
 func loadPrefs(path string) prefs {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -132,10 +195,16 @@ func loadPrefs(path string) prefs {
 			p.Zone = ""
 		}
 	}
+	if st.Previous != nil {
+		prev := lookFromStored(*st.Previous)
+		p.Previous = &prev
+	}
 	return p
 }
 
 func normalizePrefs(p prefs) prefs {
+	prevPtr := p.Previous
+	p = cloneLook(p)
 	if p.Face < 0 || p.Face >= faceCount {
 		p.Face = faceClassic
 	}
@@ -152,7 +221,28 @@ func normalizePrefs(p prefs) prefs {
 	p.Font = normalizeHandFont(p.Font)
 	p.ScriptColor = normalizeScriptColor(p.ScriptColor)
 	p.Wallpaper = normalizeWallpaperConfig(p.Wallpaper)
+	if prevPtr != nil {
+		prev := normalizePrefs(*prevPtr)
+		p.Previous = &prev
+	}
 	return p
+}
+
+func lookEqual(a, b prefs) bool {
+	a = normalizePrefs(cloneLook(a))
+	b = normalizePrefs(cloneLook(b))
+	return a.Face == b.Face &&
+		a.Theme == b.Theme &&
+		a.Hour12 == b.Hour12 &&
+		a.Zone == b.Zone &&
+		slices.Equal(a.Pinned, b.Pinned) &&
+		a.Language == b.Language &&
+		a.Font == b.Font &&
+		a.ScriptColor == b.ScriptColor &&
+		a.Wallpaper.Mode == b.Wallpaper.Mode &&
+		a.Wallpaper.Spec == b.Wallpaper.Spec &&
+		slices.Equal(a.Wallpaper.Pool, b.Wallpaper.Pool) &&
+		a.Wallpaper.IntervalMinutes == b.Wallpaper.IntervalMinutes
 }
 
 func savePrefs(path string, p prefs) error {
@@ -169,6 +259,10 @@ func savePrefs(path string, p prefs) error {
 		Font:        p.Font,
 		ScriptColor: p.ScriptColor,
 		Wallpaper:   &cfg,
+	}
+	if p.Previous != nil {
+		prev := lookToStored(cloneLook(*p.Previous))
+		st.Previous = &prev
 	}
 	data, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {

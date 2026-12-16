@@ -80,7 +80,10 @@ type widget struct {
 	flipAnimating      bool
 	scriptColor        string
 	pickerOpen         bool
+	zonePickerOpen     bool
 	pickerColor        ui.Color
+	deferPersistence   bool
+	previousLook       *prefs
 	sampleColor        colorSampler
 	makeEyedropPreview func() eyedropPreview
 	onMain             func(func())
@@ -306,12 +309,51 @@ func (w *widget) togglePinned(id string) {
 	w.refreshDropdown()
 }
 
-func (w *widget) rememberLook() {
+func (w *widget) lookPrefs() prefs {
+	pins := make([]string, len(w.pinnedPlaces))
+	copy(pins, w.pinnedPlaces)
+	return prefs{Face: w.face, Theme: w.theme, Hour12: w.hour12, Zone: w.place().ID, Pinned: pins, Language: w.langPref, Font: w.handFont, ScriptColor: w.scriptColor, Wallpaper: normalizeWallpaperConfig(w.wallpaper)}
+}
+
+func (w *widget) currentPrefs() prefs {
+	p := normalizePrefs(w.lookPrefs())
+	p.Previous = cloneLookPtr(w.previousLook)
+	return p
+}
+
+func (w *widget) persistLook() {
 	if w.saveLook != nil {
-		pins := make([]string, len(w.pinnedPlaces))
-		copy(pins, w.pinnedPlaces)
-		w.saveLook(prefs{Face: w.face, Theme: w.theme, Hour12: w.hour12, Zone: w.place().ID, Pinned: pins, Language: w.langPref, Font: w.handFont, ScriptColor: w.scriptColor, Wallpaper: normalizeWallpaperConfig(w.wallpaper)})
+		w.saveLook(w.currentPrefs())
 	}
+}
+
+func (w *widget) rememberLook() {
+	if w.deferPersistence {
+		return
+	}
+	w.persistLook()
+}
+
+func (w *widget) applyLook(p prefs) {
+	p = normalizePrefs(cloneLook(p))
+	w.face = p.Face
+	w.theme = p.Theme
+	w.hour12 = p.Hour12
+	w.handFont = p.Font
+	w.scriptColor = p.ScriptColor
+	w.pinnedPlaces = append([]string(nil), p.Pinned...)
+	w.langPref = p.Language
+	w.lang = languageForPref(p.Language, w.systemLang)
+	if i, ok := clock.FindPlace(p.Zone); ok {
+		w.zone = i
+	}
+	w.loadWallpaperConfig(p.Wallpaper)
+	w.pickerOpen = false
+	w.zonePickerOpen = false
+	if w.tray != nil {
+		w.tray.relocalize()
+	}
+	w.notifyChanged()
 }
 
 func clamp01(v float64) float64 {
@@ -1212,6 +1254,7 @@ func main() {
 		}
 		w.face, w.hour12, w.handFont = p.Face, p.Hour12, p.Font
 		w.scriptColor = p.ScriptColor
+		w.previousLook = cloneLookPtr(p.Previous)
 		w.theme = normalizeTheme(p.Theme)
 		if !w.loadWallpaperConfig(p.Wallpaper) {
 			log.Printf("global-clock: loading wallpaper %q: failed", p.Wallpaper.Spec)

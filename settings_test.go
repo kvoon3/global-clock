@@ -1453,8 +1453,8 @@ func TestSettingsTabTransition(t *testing.T) {
 		t.Fatalf("clicking Handwriting tab: %v", err)
 	}
 	st.tt.Frame()
-	if w.settingsTab != settingsTabHandwriting {
-		t.Fatalf("settingsTab = %d after Handwriting click, want %d", w.settingsTab, settingsTabHandwriting)
+	if w.settingsTab != settingsTabFace {
+		t.Fatalf("settingsTab = %d after Handwriting click, want %d", w.settingsTab, settingsTabFace)
 	}
 	if !st.tt.FramePending() {
 		t.Fatal("tab switch did not request transition frames")
@@ -1724,21 +1724,21 @@ func TestSettingsRenderAllTabsAtFixedHeight(t *testing.T) {
 	}{
 		{"general", nil, append(classicSidebar, "Appearance", "Theme", "System", "Language", "简体中文")},
 		{"clock", func(w *widget) { w.settingsTab = settingsTabClock }, append(classicSidebar, "Time format", "24-hour", "12-hour", "Always on top", "Start with Windows")},
-		{"handwriting", func(w *widget) { w.face = faceHandwritten; w.settingsTab = settingsTabHandwriting }, append(handSidebar, "Used by the handwritten faces.", "System script", "Caveat", "Pacifico")},
-		{"text-color", func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabTextColor }, append(scriptSidebar, "Style", "Solid", "Gradient", "Liquid Glass", "Black / White", "White", "Custom…")},
+		{"handwriting", func(w *widget) { w.face = faceHandwritten; w.settingsTab = settingsTabFace }, append(handSidebar, "Used by the handwritten faces.", "System script", "Caveat", "Pacifico")},
+		{"text-color", func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabFace }, append(scriptSidebar, "Style", "Solid", "Gradient", "Liquid Glass", "Black / White", "White", "Custom…")},
 		{"text-color-gradient", func(w *widget) {
 			w.face = faceScript
-			w.settingsTab = settingsTabTextColor
+			w.settingsTab = settingsTabFace
 			w.scriptColor = "gradient:sunset"
 		}, append(scriptSidebar, "Style", "Solid", "Gradient", "Liquid Glass", "Sunset", "Ocean", "Aurora", "Candy", "Gold", "Neon", "Galaxy", "Mint", "A shimmering blend across the clock text.")},
 		{"text-color-glass", func(w *widget) {
 			w.face = faceScript
-			w.settingsTab = settingsTabTextColor
+			w.settingsTab = settingsTabFace
 			w.scriptColor = "glass:prism"
 		}, append(scriptSidebar, "Style", "Solid", "Gradient", "Liquid Glass", "Clear", "Frosted", "Prism", "Refracts the background through the letters.")},
 		{"background", func(w *widget) { w.settingsTab = settingsTabBackground }, append(classicSidebar, "No image", "No background", "Choose Image…", "Mountain dusk", "Emerald lake")},
 		{"background-script", func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabBackground }, append(scriptSidebar, "No image", "No background", "Choose Image…", "Mountain dusk", "Emerald lake")},
-		{"text-color-picker", func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabTextColor; w.pickerOpen = true }, append(scriptSidebar, "Back", "Done", "Pick from Screen", "Saturation and brightness", "Hue", "Opacity")},
+		{"text-color-picker", func(w *widget) { w.face = faceScript; w.settingsTab = settingsTabFace; w.pickerOpen = true }, append(scriptSidebar, "Back", "Done", "Pick from Screen", "Saturation and brightness", "Hue", "Opacity")},
 		{"about", func(w *widget) { w.settingsTab = settingsTabAbout }, append(classicSidebar, "Updates", "Check for Updates", "Open Releases")},
 	}
 	for _, tc := range cases {
@@ -1970,7 +1970,7 @@ func TestSettingsAboutPinnedToSidebarBottom(t *testing.T) {
 
 func TestSettingsTabNormalizesOnFaceChange(t *testing.T) {
 	now := defaultSettingsNow()
-	w := &widget{pinned: defaultPinned, face: faceScript, lang: langEN, settingsTab: settingsTabTextColor}
+	w := &widget{pinned: defaultPinned, face: faceScript, lang: langEN, settingsTab: settingsTabFace}
 	st := newSettingsTester(t, w, now)
 	if _, ok := st.tt.Find("Black / White"); !ok {
 		t.Fatal("Text color page missing before the face change")

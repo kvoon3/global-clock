@@ -37,7 +37,7 @@ func TestPrefsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, wantField := range []string{`"version": 2`, `"font": "caveat"`, `"scriptColor": "#ef4444"`, `"wallpaper"`, `"live:aurora"`, `"intervalMinutes": 15`} {
+	for _, wantField := range []string{`"version": 3`, `"font": "caveat"`, `"scriptColor": "#ef4444"`, `"wallpaper"`, `"live:aurora"`, `"intervalMinutes": 15`} {
 		if !containsString(string(raw), wantField) {
 			t.Errorf("saved settings missing %s: %s", wantField, raw)
 		}

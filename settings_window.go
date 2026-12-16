@@ -10,31 +10,39 @@ import (
 const (
 	settingsTabGeneral = iota
 	settingsTabClock
-	settingsTabHandwriting
-	settingsTabTextColor
+	settingsTabFace
 	settingsTabBackground
 	settingsTabAbout
 )
 
 const (
-	settingsWindowW    = 560
-	settingsWindowH    = 680
-	settingsWindowMaxH = 800
-	settingsMinH       = 420
-	settingsWindowEdge = 48
-	settingsPad        = 16
-	settingsRootGap    = 12
-	settingsHeaderH    = 28
-	settingsSidebarW   = 112
-	settingsSidebarPad = 4
-	settingsSidebarGap = 2
-	settingsTabItemH   = 36
-	settingsTabTextPad = 14
-	settingsBodyGap    = 14
-	settingsContentW   = settingsWindowW - 2*settingsPad - settingsSidebarW - settingsBodyGap
-	settingsCloseDelay = 170 * time.Millisecond
-	settingsTabSlide   = 220 * time.Millisecond
-	settingsLiveTileH  = 78
+	settingsWindowW     = 640
+	settingsWindowH     = 720
+	settingsWindowMaxH  = 800
+	settingsMinH        = 480
+	settingsWindowEdge  = 48
+	settingsPad         = 20
+	settingsRootGap     = 16
+	settingsHeaderH     = 32
+	settingsSidebarW    = 132
+	settingsSidebarPad  = 6
+	settingsSidebarGap  = 4
+	settingsTabItemH    = 42
+	settingsTabTextPad  = 16
+	settingsBodyGap     = 20
+	settingsContentW    = settingsWindowW - 2*settingsPad - settingsSidebarW - settingsBodyGap
+	settingsCloseDelay  = 170 * time.Millisecond
+	settingsTabSlide    = 220 * time.Millisecond
+	settingsLiveTileH   = 96
+	settingsPageGap     = 16
+	settingsSectionPadV = 18
+	settingsSectionPadH = 18
+	settingsSectionGap  = 12
+	settingsChoiceH     = 32
+	settingsButtonH     = 36
+	settingsSwitchW     = 44
+	settingsSwitchH     = 24
+	settingsFooterH     = 52
 )
 
 type settingsWindow struct {
@@ -46,6 +54,7 @@ type settingsWindow struct {
 	hidden       bool
 	closed       bool
 	normalBounds mygo.Rectangle
+	baseline     prefs
 }
 
 func backgroundDialogParent(settings *settingsWindow, main *mygo.Window) *mygo.Window {
@@ -73,14 +82,7 @@ func settingsWindowHeight(work mygo.Rectangle) int {
 }
 
 func settingsVisibleTabs(w *widget) []int {
-	tabs := []int{settingsTabGeneral, settingsTabClock}
-	if faceUsesHandFont(w.face) {
-		tabs = append(tabs, settingsTabHandwriting)
-	}
-	if w.face == faceScript {
-		tabs = append(tabs, settingsTabTextColor)
-	}
-	return append(tabs, settingsTabBackground, settingsTabAbout)
+	return []int{settingsTabGeneral, settingsTabClock, settingsTabFace, settingsTabBackground, settingsTabAbout}
 }
 
 func settingsNormalizeTab(w *widget) {
@@ -98,10 +100,8 @@ func settingsTabLabel(w *widget, id int) string {
 		return w.lang.tr("settings_tab_general")
 	case settingsTabClock:
 		return w.lang.tr("settings_clock")
-	case settingsTabHandwriting:
-		return w.lang.tr("settings_handwriting")
-	case settingsTabTextColor:
-		return w.lang.tr("settings_text_color")
+	case settingsTabFace:
+		return w.lang.tr("settings_tab_face")
 	case settingsTabBackground:
 		return w.lang.tr("settings_background")
 	default:
@@ -146,6 +146,7 @@ func (s *settingsWindow) open() {
 	w.settingsWin = s
 	w.refreshLoginState()
 	settingsNormalizeTab(w)
+	s.beginDraft()
 	if s.win != nil {
 		s.closing = false
 		s.hidden = false
@@ -177,7 +178,9 @@ func (s *settingsWindow) open() {
 		if w.settingsWin == s {
 			w.settingsWin = nil
 		}
+		s.finishDraft()
 		w.pickerOpen = false
+		w.zonePickerOpen = false
 	})
 	win.Show()
 	win.Focus()
@@ -185,8 +188,10 @@ func (s *settingsWindow) open() {
 
 func (s *settingsWindow) close() {
 	s.w.pickerOpen = false
+	s.w.zonePickerOpen = false
 	if s.win == nil {
 		s.closed = true
+		s.finishDraft()
 		return
 	}
 	if s.closing {
