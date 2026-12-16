@@ -341,7 +341,7 @@ func (w *widget) applyLook(p prefs) {
 	w.hour12 = p.Hour12
 	w.handFont = p.Font
 	w.scriptColor = p.ScriptColor
-	w.pinnedPlaces = append([]string(nil), p.Pinned...)
+	w.pinnedPlaces = append([]string{}, p.Pinned...)
 	w.langPref = p.Language
 	w.lang = languageForPref(p.Language, w.systemLang)
 	if i, ok := clock.FindPlace(p.Zone); ok {

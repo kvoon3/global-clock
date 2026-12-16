@@ -116,10 +116,10 @@ func storedWallpaper(st storedPrefs) wallpaperConfig {
 func cloneLook(p prefs) prefs {
 	p.Previous = nil
 	if p.Pinned != nil {
-		p.Pinned = append([]string(nil), p.Pinned...)
+		p.Pinned = append([]string{}, p.Pinned...)
 	}
 	if p.Wallpaper.Pool != nil {
-		p.Wallpaper.Pool = append([]string(nil), p.Wallpaper.Pool...)
+		p.Wallpaper.Pool = append([]string{}, p.Wallpaper.Pool...)
 	}
 	return p
 }

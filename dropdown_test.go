@@ -310,8 +310,8 @@ func TestFaceSelectionRefreshesSettings(t *testing.T) {
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	w := &widget{pinned: defaultPinned, face: faceClassic, lang: langEN, settingsTab: settingsTabClock}
 	st := newSettingsTester(t, w, now)
-	if _, ok := st.tt.Find("Handwriting"); ok {
-		t.Fatal("classic settings already show Handwriting")
+	if _, ok := st.tt.Find("Face"); !ok {
+		t.Fatal("settings sidebar missing Face tab")
 	}
 	w.openDropdown(dropdownFace, ui.Rect{X: 10, Y: 10, W: 22, H: 22})
 	panel := dropdownPanelTester(t, w, dropdownFace, now)
@@ -323,8 +323,9 @@ func TestFaceSelectionRefreshesSettings(t *testing.T) {
 		t.Fatalf("face = %d after choosing Handwritten face, want %d", w.face, faceHandwritten)
 	}
 	st.frame()
-	if _, ok := st.tt.Find("Handwriting"); !ok {
-		t.Error("settings sidebar did not show the Handwriting tab after choosing a handwritten face")
+	st.switchTab("Face")
+	if _, ok := st.tt.Find("Caveat"); !ok {
+		t.Error("Face tab did not show handwriting font choices after choosing a handwritten face")
 	}
 }
 

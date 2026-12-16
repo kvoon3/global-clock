@@ -874,14 +874,18 @@ func TestTimeFormatToggleOnFlipClock(t *testing.T) {
 	if !w.hour12 {
 		t.Fatal("hour12 is false after clicking 12-hour")
 	}
-	if len(saved) != 1 || !saved[0].Hour12 {
-		t.Fatalf("saved = %+v, want one record with hour12 true", saved)
+	if len(saved) != 0 {
+		t.Fatalf("saved = %+v, want draft preview before Save", saved)
 	}
 	if refreshed == 0 {
 		t.Fatalf("12-hour: refresh=%d, want main window refreshed", refreshed)
 	}
 	if bytes.Equal(before, tt.Image().Pix) {
 		t.Error("turning on 12-hour time did not change the flip clock rendering")
+	}
+	panel.click("Save")
+	if len(saved) != 1 || !saved[0].Hour12 {
+		t.Fatalf("saved = %+v, want one record with hour12 true after Save", saved)
 	}
 	if err := panel.tt.Click("24-hour"); err != nil {
 		t.Fatalf("clicking 24-hour: %v", err)
@@ -891,8 +895,9 @@ func TestTimeFormatToggleOnFlipClock(t *testing.T) {
 	if w.hour12 {
 		t.Fatal("hour12 is true after clicking 24-hour")
 	}
+	panel.click("Save")
 	if len(saved) != 2 || saved[1].Hour12 {
-		t.Fatalf("saved = %+v, want second record with hour12 false", saved)
+		t.Fatalf("saved = %+v, want second record with hour12 false after Save", saved)
 	}
 }
 
@@ -918,8 +923,9 @@ func TestTimeFormatToggleWorksOnEveryFace(t *testing.T) {
 		if !w.hour12 {
 			t.Errorf("face %d: hour12 is false after clicking 12-hour", face)
 		}
+		panel.click("Save")
 		if len(saved) != 1 || !saved[0].Hour12 {
-			t.Errorf("face %d: saved = %+v, want one record with hour12 true", face, saved)
+			t.Errorf("face %d: saved = %+v, want one record with hour12 true after Save", face, saved)
 		}
 		if refreshed == 0 {
 			t.Errorf("face %d: refresh=%d, want main window refreshed", face, refreshed)
@@ -936,8 +942,9 @@ func TestTimeFormatToggleWorksOnEveryFace(t *testing.T) {
 		if w.hour12 {
 			t.Errorf("face %d: hour12 is true after clicking 24-hour", face)
 		}
+		panel.click("Save")
 		if len(saved) != 2 || saved[1].Hour12 {
-			t.Errorf("face %d: saved = %+v, want second record with hour12 false", face, saved)
+			t.Errorf("face %d: saved = %+v, want second record with hour12 false after Save", face, saved)
 		}
 	}
 }
