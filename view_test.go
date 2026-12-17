@@ -26,6 +26,30 @@ func faceCenter() (int, int) {
 	return testSize / 2, toolbarHeight + (testSize-toolbarHeight)/2
 }
 
+func liveFaceRect() ui.Rect {
+	inset := toolbarHeightFor(float32(testSize))
+	band := (&widget{}).devFaceBand()
+	return ui.Rect{X: 0, Y: inset, W: float32(testSize), H: float32(testSize) - inset - band}
+}
+
+func liveFaceCenter() (int, int) {
+	cx, cy, _, _ := faceMetrics(liveFaceRect())
+	return int(math.Round(float64(cx))), int(math.Round(float64(cy)))
+}
+
+func liveSampleRay(img image.Image, scale, angle, radius float64, half int, pred func(color.RGBA) bool) int {
+	cx, cy := liveFaceCenter()
+	_, _, _, u := faceMetrics(liveFaceRect())
+	return sampleRayFrom(cx, cy, img, scale, angle, radius*float64(u), half, pred)
+}
+
+func liveAssertRay(t *testing.T, img image.Image, name string, scale, angle, radius float64, half, want int, pred func(color.RGBA) bool) {
+	t.Helper()
+	if got := liveSampleRay(img, scale, angle, radius, half, pred); got < want {
+		t.Errorf("%s: %d matching pixels at %.2f°, radius %.0f, want at least %d", name, got, angle*180/math.Pi, radius, want)
+	}
+}
+
 func countDarkInStrip(img image.Image) int {
 	b := img.Bounds()
 	n := 0
@@ -64,6 +88,10 @@ func pixelAt(img image.Image, x, y int) color.RGBA {
 
 func sampleRay(img image.Image, scale, angle, radius float64, half int, pred func(color.RGBA) bool) int {
 	cx, cy := faceCenter()
+	return sampleRayFrom(cx, cy, img, scale, angle, radius, half, pred)
+}
+
+func sampleRayFrom(cx, cy int, img image.Image, scale, angle, radius float64, half int, pred func(color.RGBA) bool) int {
 	x := int(math.Round(float64(cx)*scale + math.Sin(angle)*radius*scale))
 	y := int(math.Round(float64(cy)*scale - math.Cos(angle)*radius*scale))
 	b := img.Bounds()
@@ -96,7 +124,7 @@ func TestViewDrawsDeterministicPixels(t *testing.T) {
 	tt.Frame()
 	img := tt.Image()
 
-	cx, cy := faceCenter()
+	cx, cy := liveFaceCenter()
 	if c := pixelAt(img, cx, cy); !isDark(c) {
 		t.Errorf("center pixel = %v, want the dark hub", c)
 	}
@@ -104,11 +132,11 @@ func TestViewDrawsDeterministicPixels(t *testing.T) {
 	hour := deg((10 + 8.0/60 + 42.0/3600) * 30)
 	minute := deg((8 + 42.0/60) * 6)
 	second := deg(42 * 6)
-	assertRay(t, img, "hour hand", 1, hour, hourR, 2, 8, isDark)
-	assertRay(t, img, "minute hand", 1, minute, minuteR, 2, 6, isDark)
-	assertRay(t, img, "second hand", 1, second, secondR, 3, 3, isRed)
+	liveAssertRay(t, img, "hour hand", 1, hour, hourR, 2, 8, isDark)
+	liveAssertRay(t, img, "minute hand", 1, minute, minuteR, 2, 6, isDark)
+	liveAssertRay(t, img, "second hand", 1, second, secondR, 3, 3, isRed)
 
-	if n := sampleRay(img, 1, deg(180), bareR, 2, isCream); n < 20 {
+	if n := liveSampleRay(img, 1, deg(180), bareR, 2, isCream); n < 20 {
 		t.Errorf("bare face sample has %d cream pixels of 25", n)
 	}
 }
@@ -118,12 +146,12 @@ func TestViewTicksEverySecond(t *testing.T) {
 	start := time.Date(2026, 6, 15, 10, 8, 42, 0, clock.Belgrade)
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: start})
 	tt.Frame()
-	assertRay(t, tt.Image(), "second at :42", 1, deg(252), secondR, 3, 3, isRed)
+	liveAssertRay(t, tt.Image(), "second at :42", 1, deg(252), secondR, 3, 3, isRed)
 
 	tt.Advance(time.Second)
 	img := tt.Image()
-	assertRay(t, img, "second at :43", 1, deg(258), secondR, 3, 3, isRed)
-	if n := sampleRay(img, 1, deg(252), secondR, 3, isRed); n != 0 {
+	liveAssertRay(t, img, "second at :43", 1, deg(258), secondR, 3, 3, isRed)
+	if n := liveSampleRay(img, 1, deg(252), secondR, 3, isRed); n != 0 {
 		t.Errorf("second hand still red at :42's position (%d pixels) after a second", n)
 	}
 }
@@ -133,15 +161,15 @@ func TestViewMinuteRollover(t *testing.T) {
 	start := time.Date(2026, 6, 15, 10, 59, 0, 0, clock.Belgrade)
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: start})
 	tt.Frame()
-	assertRay(t, tt.Image(), "minute before rollover", 1, deg(354), minuteR, 2, 6, isDark)
+	liveAssertRay(t, tt.Image(), "minute before rollover", 1, deg(354), minuteR, 2, 6, isDark)
 
 	tt.Advance(time.Minute)
 	img := tt.Image()
-	assertRay(t, img, "minute at 11:00", 1, 0, minuteR, 2, 6, isDark)
-	if n := sampleRay(img, 1, deg(354), minuteR, 2, isDark); n != 0 {
+	liveAssertRay(t, img, "minute at 11:00", 1, 0, minuteR, 2, 6, isDark)
+	if n := liveSampleRay(img, 1, deg(354), minuteR, 2, isDark); n != 0 {
 		t.Errorf("minute hand still at :59's position (%d pixels) at 11:00", n)
 	}
-	assertRay(t, img, "hour at 11:00", 1, deg(330), hourR, 2, 8, isDark)
+	liveAssertRay(t, img, "hour at 11:00", 1, deg(330), hourR, 2, 8, isDark)
 }
 
 func TestViewHourHandFollowsMinutes(t *testing.T) {
@@ -153,9 +181,9 @@ func TestViewHourHandFollowsMinutes(t *testing.T) {
 	}
 	ten := render(time.Date(2026, 6, 15, 10, 0, 0, 0, clock.Belgrade))
 	twelve := render(time.Date(2026, 6, 15, 10, 12, 0, 0, clock.Belgrade))
-	assertRay(t, ten, "hour at 10:00", 1, deg(300), hourR, 2, 8, isDark)
-	assertRay(t, twelve, "hour at 10:12", 1, deg(306), hourR, 2, 8, isDark)
-	if n := sampleRay(twelve, 1, deg(300), hourR, 1, isDark); n != 0 {
+	liveAssertRay(t, ten, "hour at 10:00", 1, deg(300), hourR, 2, 8, isDark)
+	liveAssertRay(t, twelve, "hour at 10:12", 1, deg(306), hourR, 2, 8, isDark)
+	if n := liveSampleRay(twelve, 1, deg(300), hourR, 1, isDark); n != 0 {
 		t.Errorf("hour hand still at 10:00's position at 10:12 (%d pixels)", n)
 	}
 }
@@ -175,8 +203,8 @@ func TestArmsNextSecondOnRebuild(t *testing.T) {
 	if got, want := tt.Now(), start.Add(time.Second); !got.Equal(want) {
 		t.Fatalf("tester is at %v, want %v", got, want)
 	}
-	assertRay(t, tt.Image(), "second reached :43", 1, deg(258), secondR, 3, 3, isRed)
-	if n := sampleRay(tt.Image(), 1, deg(252), secondR, 3, isRed); n != 0 {
+	liveAssertRay(t, tt.Image(), "second reached :43", 1, deg(258), secondR, 3, 3, isRed)
+	if n := liveSampleRay(tt.Image(), 1, deg(252), secondR, 3, isRed); n != 0 {
 		t.Errorf("second hand did not reach :43 (%d red pixels left at :42)", n)
 	}
 
@@ -188,7 +216,7 @@ func TestArmsNextSecondOnRebuild(t *testing.T) {
 	if got, want := tt.Now(), start.Add(1400*time.Millisecond); !got.Equal(want) {
 		t.Fatalf("tester is at %v, want %v", got, want)
 	}
-	assertRay(t, tt.Image(), "second stays at :43", 1, deg(258), secondR, 3, 3, isRed)
+	liveAssertRay(t, tt.Image(), "second stays at :43", 1, deg(258), secondR, 3, 3, isRed)
 }
 
 func TestShotModeRendersFixedTime(t *testing.T) {
@@ -242,7 +270,7 @@ func TestZoneSwitchChangesHands(t *testing.T) {
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 	tt.Frame()
-	assertRay(t, tt.Image(), "Belgrade hour at 14:00", 1, deg(60), hourR, 2, 6, isDark)
+	liveAssertRay(t, tt.Image(), "Belgrade hour at 14:00", 1, deg(60), hourR, 2, 6, isDark)
 	before := append([]byte(nil), tt.Image().Pix...)
 
 	tt.Move(160, 200)
@@ -275,8 +303,8 @@ func TestZoneSwitchChangesHands(t *testing.T) {
 	if bytes.Equal(mid, append([]byte(nil), after.Pix...)) {
 		t.Error("hand transition did not move between mid-flight and settled frames")
 	}
-	assertRay(t, after, "Shanghai hour at 20:00", 1, deg(240), hourR, 2, 6, isDark)
-	if n := sampleRay(after, 1, deg(60), hourR, 2, isDark); n > 4 {
+	liveAssertRay(t, after, "Shanghai hour at 20:00", 1, deg(240), hourR, 2, 6, isDark)
+	if n := liveSampleRay(after, 1, deg(60), hourR, 2, isDark); n > 4 {
 		t.Errorf("hour hand still at Belgrade's 14:00 position (%d dark pixels)", n)
 	}
 }
@@ -1494,10 +1522,16 @@ func TestCompactFaceBelowToolbar(t *testing.T) {
 	w := &widget{pinned: defaultPinned, hour12: true}
 	tt := ui.NewTesterWith(w.view, size, size, ui.TesterOptions{Now: now})
 	tt.Frame()
-	bounds := func(img image.Image, yMin int) (minX, maxX, minY, maxY, n int) {
+	band := w.devFaceBand()
+	faceRect := ui.Rect{X: 0, Y: toolbarHeightFor(float32(size)), W: float32(size), H: float32(size) - band - toolbarHeightFor(float32(size))}
+	faceCX, faceCY, faceR, _ := faceMetrics(faceRect)
+	expMinX, expMaxX := int(math.Round(float64(faceCX-faceR))), int(math.Round(float64(faceCX+faceR)))
+	expMinY, expMaxY := int(math.Round(float64(faceCY-faceR))), int(math.Round(float64(faceCY+faceR)))
+	avail := size - int(band)
+	bounds := func(img image.Image, yMin, yMax int) (minX, maxX, minY, maxY, n int) {
 		zone := int(resizeZoneFor(size))
 		minX, maxX, minY, maxY = size, -1, size, -1
-		for y := yMin; y < size; y++ {
+		for y := yMin; y < yMax; y++ {
 			for x := 0; x < size; x++ {
 				if x >= size-zone && y >= size-zone {
 					continue
@@ -1513,17 +1547,27 @@ func TestCompactFaceBelowToolbar(t *testing.T) {
 		}
 		return
 	}
-	minX, maxX, minY, maxY, n := bounds(tt.Image(), 0)
+	near := func(got, want int) bool {
+		d := got - want
+		if d < 0 {
+			d = -d
+		}
+		return d <= 3
+	}
+	minX, maxX, minY, maxY, n := bounds(tt.Image(), 0, avail)
 	if n == 0 {
 		t.Fatal("idle compact face rendered no opaque pixels")
 	}
 	if minY < toolbarHeight {
 		t.Errorf("idle face top at y %d, want zero opaque pixels in the toolbar band rows 0..%d", minY, toolbarHeight)
 	}
+	if !near(minX, expMinX) || !near(maxX, expMaxX) || !near(minY, expMinY) || !near(maxY, expMaxY) {
+		t.Errorf("idle face bounds x %d..%d y %d..%d, want the dial disc x %d..%d y %d..%d", minX, maxX, minY, maxY, expMinX, expMaxX, expMinY, expMaxY)
+	}
 	cx := float64(minX+maxX) / 2
 	cy := float64(minY+maxY) / 2
-	if math.Abs(cx-65) > 2 || math.Abs(cy-85) > 2 {
-		t.Errorf("idle face center = (%.1f, %.1f), want near (65, 85) centered below the toolbar band", cx, cy)
+	if math.Abs(cx-float64(faceCX)) > 2 || math.Abs(cy-float64(faceCY)) > 2 {
+		t.Errorf("idle face center = (%.1f, %.1f), want near (%.1f, %.1f)", cx, cy, float64(faceCX), float64(faceCY))
 	}
 
 	tt.Move(65, 65)
@@ -1539,15 +1583,15 @@ func TestCompactFaceBelowToolbar(t *testing.T) {
 			t.Errorf("hovered compact toolbar: %q spans x %.1f..%.1f y %.1f..%.1f, want inside 0..%d x 0..%.0f", label, r.X, r.X+r.W, r.Y, r.Y+r.H, size, top)
 		}
 	}
-	minX, maxX, _, maxY, n = bounds(tt.Image(), toolbarHeight)
+	minX, maxX, _, maxY, n = bounds(tt.Image(), toolbarHeight, avail)
 	if n == 0 {
 		t.Fatal("hovered compact face rendered no opaque pixels below the toolbar")
 	}
-	if minX > 34 || maxX < 96 || minY > 54 || maxY < 116 {
-		t.Errorf("hovered face bounds x %d..%d y %d..%d, want the smaller dial spanning roughly x 30..100 y 50..120", minX, maxX, minY, maxY)
+	if !near(minX, expMinX) || !near(maxX, expMaxX) || !near(maxY, expMaxY) {
+		t.Errorf("hovered face bounds x %d..%d maxY %d, want the dial still centered x %d..%d maxY %d", minX, maxX, maxY, expMinX, expMaxX, expMaxY)
 	}
-	if fx, fy := float64(minX+maxX)/2, float64(minY+maxY)/2; math.Abs(fx-65) > 2 || math.Abs(fy-85) > 2 {
-		t.Errorf("hovered face center = (%.1f, %.1f), want near (65, 85) below the toolbar band", fx, fy)
+	if fx := float64(minX+maxX) / 2; math.Abs(fx-float64(faceCX)) > 2 {
+		t.Errorf("hovered face center x = %.1f, want near %.1f", fx, float64(faceCX))
 	}
 }
 

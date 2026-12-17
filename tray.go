@@ -92,7 +92,7 @@ func (t *trayController) buildMenu() *mygo.Menu {
 			}
 		},
 	}
-	return mygo.NewMenu([]*mygo.MenuItem{
+	return mygo.NewMenu(append(devMenuTitle(),
 		t.toggleItem,
 		settingsItem,
 		t.checkItem,
@@ -100,7 +100,7 @@ func (t *trayController) buildMenu() *mygo.Menu {
 		t.pinItem,
 		mygo.Separator(),
 		quitItem,
-	})
+	))
 }
 
 func (t *trayController) relocalize() {
@@ -134,6 +134,6 @@ func (t *trayController) refresh() {
 		if w.updateAvailable != "" {
 			tip = w.lang.trf("tray_update_tip_fmt", w.updateAvailable)
 		}
-		t.tray.SetToolTip(tip)
+		t.tray.SetToolTip(tip + devTraySuffix())
 	}
 }

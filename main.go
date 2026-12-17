@@ -779,9 +779,10 @@ func (w *widget) view(c *ui.Context) {
 	dark := w.isDark()
 	handFamily := w.handFontFamily()
 	inset := toolbarHeightFor(float32(wSize))
+	band := w.devFaceBand()
 	cyFraction := float32(0.5)
 	if wSize > 0 {
-		cyFraction = 0.5 + inset/(2*wSize)
+		cyFraction = 0.5 + (inset-band)/(2*wSize)
 	}
 	activeWallpaper := ""
 	if faceSupportsBackground(w.face) {
@@ -811,7 +812,7 @@ func (w *widget) view(c *ui.Context) {
 	}).Children(func() {
 		faceDraw := func(face int, faceAnim faceAnim) func(p *ui.Painter, r ui.Rect) {
 			return func(p *ui.Painter, r ui.Rect) {
-				fr := ui.Rect{X: r.X, Y: r.Y + inset, W: r.W, H: r.H - inset}
+				fr := ui.Rect{X: r.X, Y: r.Y + inset, W: r.W, H: r.H - inset - band}
 				drawFace(p, fr, face, dark, w.hour12, now, hands, faceAnim, w.lang, trans, handFamily, w.scriptColor, inset)
 			}
 		}
@@ -850,6 +851,7 @@ func (w *widget) view(c *ui.Context) {
 		layer(w.face, anim)
 	})
 	w.updateNotice(c)
+	w.devBadge(c)
 	w.toolbar(c, shown, trans)
 	if shown {
 		w.resizeHandle(c, w.dragging)
@@ -1331,6 +1333,7 @@ func main() {
 	}
 	if dir != "" {
 		mygo.App.SetPath(mygo.PathUserData, dir)
+		mygo.App.SetName(dataDirInstanceName(dir))
 	}
 	shot := flag.String("shot", "", "render wall time HH:MM:SS in the chosen place, write a PNG, and exit")
 	utc := flag.String("utc", "", "render RFC3339 instant in the chosen place, write a PNG, and exit")

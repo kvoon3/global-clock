@@ -24,6 +24,10 @@ Versions have one source, `mygo.json`: `mygo build` stamps it into the
 bundle, the binary and the manifests, and a test keeps it equal to
 `appVersion` in `main.go` (which packaged builds only use as a fallback).
 
+Never build a release with `GOFLAGS=-tags=devbadge` in the environment or
+`MYGO_LDFLAGS` carrying `-X main.devBranch=…`: `mygo build` forwards both,
+and either ships the dev-instance badge in the installed binary.
+
 ## Signing setup
 
 The Windows release uses a self-signed code-signing certificate generated on

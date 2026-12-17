@@ -146,6 +146,7 @@ func TestScriptInkPrefsRoundtrip(t *testing.T) {
 func renderScriptInk(t *testing.T, spec string, dark, hour12 bool, lang Lang, size int, wallpaper string) *image.RGBA {
 	t.Helper()
 	w := &widget{face: faceScript, scriptColor: spec, systemDark: dark, hour12: hour12, lang: lang, pinned: defaultPinned}
+	w.now = func(time.Time) time.Time { return scriptInkTestNow }
 	if wallpaper != "" {
 		if !w.setWallpaperSpec(wallpaper) {
 			t.Fatalf("setWallpaperSpec(%q) failed", wallpaper)
