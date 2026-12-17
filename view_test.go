@@ -1264,16 +1264,20 @@ func TestCompactToolbarLayout(t *testing.T) {
 	}
 }
 
-func TestCompactFaceFillsWindow(t *testing.T) {
+func TestCompactFaceBelowToolbar(t *testing.T) {
 	const size = 130
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	w := &widget{pinned: defaultPinned, hour12: true}
 	tt := ui.NewTesterWith(w.view, size, size, ui.TesterOptions{Now: now})
 	tt.Frame()
 	bounds := func(img image.Image, yMin int) (minX, maxX, minY, maxY, n int) {
+		zone := int(resizeZoneFor(size))
 		minX, maxX, minY, maxY = size, -1, size, -1
 		for y := yMin; y < size; y++ {
 			for x := 0; x < size; x++ {
+				if x >= size-zone && y >= size-zone {
+					continue
+				}
 				if pixelAt(img, x, y).A > 200 {
 					minX = min(minX, x)
 					maxX = max(maxX, x)
@@ -1289,13 +1293,13 @@ func TestCompactFaceFillsWindow(t *testing.T) {
 	if n == 0 {
 		t.Fatal("idle compact face rendered no opaque pixels")
 	}
-	if minY > 16 || maxY < 113 || minX > 16 || maxX < 113 {
-		t.Errorf("idle face bounds x %d..%d y %d..%d, want filling most of the %d square", minX, maxX, minY, maxY, size)
+	if minY < toolbarHeight {
+		t.Errorf("idle face top at y %d, want zero opaque pixels in the toolbar band rows 0..%d", minY, toolbarHeight)
 	}
 	cx := float64(minX+maxX) / 2
 	cy := float64(minY+maxY) / 2
-	if math.Abs(cx-65) > 2 || math.Abs(cy-65) > 2 {
-		t.Errorf("idle face center = (%.1f, %.1f), want near (65, 65)", cx, cy)
+	if math.Abs(cx-65) > 2 || math.Abs(cy-85) > 2 {
+		t.Errorf("idle face center = (%.1f, %.1f), want near (65, 85) centered below the toolbar band", cx, cy)
 	}
 
 	tt.Move(65, 65)
@@ -1315,11 +1319,11 @@ func TestCompactFaceFillsWindow(t *testing.T) {
 	if n == 0 {
 		t.Fatal("hovered compact face rendered no opaque pixels below the toolbar")
 	}
-	if minX > 16 || maxX < 113 || maxY < 113 {
-		t.Errorf("hovered face bounds x %d..%d maxY %d, want face still centered and filling the window", minX, maxX, maxY)
+	if minX > 34 || maxX < 96 || minY > 54 || maxY < 116 {
+		t.Errorf("hovered face bounds x %d..%d y %d..%d, want the smaller dial spanning roughly x 30..100 y 50..120", minX, maxX, minY, maxY)
 	}
-	if fx := float64(minX+maxX) / 2; math.Abs(fx-65) > 2 {
-		t.Errorf("hovered face center x = %.1f, want near 65", fx)
+	if fx, fy := float64(minX+maxX)/2, float64(minY+maxY)/2; math.Abs(fx-65) > 2 || math.Abs(fy-85) > 2 {
+		t.Errorf("hovered face center = (%.1f, %.1f), want near (65, 85) below the toolbar band", fx, fy)
 	}
 }
 
