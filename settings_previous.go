@@ -8,19 +8,16 @@ import (
 
 const (
 	settingsPreviousPageGap       = 12
-	settingsPreviousSummaryR      = 12
 	settingsPreviousSummaryPadV   = 12
 	settingsPreviousSummaryPadH   = 16
 	settingsPreviousSummaryGap    = 7
 	settingsPreviousHoverW        = 260
 	settingsPreviousHoverPad      = 10
 	settingsPreviousHoverGap      = 10
-	settingsPreviousHoverR        = 16
 	settingsPreviousHoverPreviewH = 140
 	settingsPreviousHoverLabelH   = 18
 	settingsPreviousHoverLabelGap = 6
 	settingsPreviousHoverCardH    = settingsPreviousHoverPad*2 + settingsPreviousHoverLabelH + settingsPreviousHoverLabelGap + settingsPreviousHoverPreviewH
-	settingsPreviousPreviewR      = 10
 )
 
 func (s *settingsWindow) previewWidgetFor(look prefs) *widget {
@@ -104,7 +101,7 @@ func (s *settingsWindow) previousHoverCard(c *ui.Context, btn ui.Element, st fac
 	card := ui.Column(c).Key("settings-previous-hover-card").
 		Width(settingsPreviousHoverW).Height(settingsPreviousHoverCardH).
 		Background(ui.Hex("#151519")).
-		Radius(settingsPreviousHoverR).
+		Radius(radiusOverlay).
 		Border(1, ui.RGBA(255, 255, 255, 0.14)).
 		Shadow(0, 5, 0, 0, ui.RGBA(0, 0, 0, 0.35)).
 		Padding(settingsPreviousHoverPad).
@@ -123,8 +120,8 @@ func (s *settingsWindow) previousHoverCard(c *ui.Context, btn ui.Element, st fac
 			drawLeftSpan(p, r.X+2, r.Y+r.H/2, ui.Span{Text: label, Size: 11, Weight: 700, Color: idleLabelColor})
 		})
 		ui.Box(c).Height(settingsPreviousHoverPreviewH).Draw(func(p *ui.Painter, r ui.Rect) {
-			drawFacePreviewSurface(p, r, settingsPreviousPreviewR, st)
-			p.Clip(r, settingsPreviousPreviewR, func() {
+			drawFacePreviewSurface(p, r, radiusTile, st)
+			p.Clip(r, radiusTile, func() {
 				st.paintFace(p, r, st.face, 0)
 			})
 		})
@@ -147,7 +144,7 @@ func (s *settingsWindow) footerPreviousControl(c *ui.Context, enabled bool) {
 			enabled = false
 		}
 	}
-	b := ui.ButtonBase(c.Key("settings-previous")).Label(label).Height(settingsButtonH).Padding(0, 18).Radius(10).Disabled(!enabled).DimDisabled(false)
+	b := ui.ButtonBase(c.Key("settings-previous")).Label(label).Height(settingsButtonH).Padding(0, 18).Radius(radiusButton).Disabled(!enabled).DimDisabled(false)
 	hovered := b.Hovered() && enabled
 	pressed := b.Pressed() && enabled
 	targetBg := ui.Transparent
@@ -239,7 +236,7 @@ func previousSettingsSummary(lang Lang, pv *widget) []string {
 
 func (s *settingsWindow) previousSummaryCard(c *ui.Context, contentW float32, lines []string) {
 	innerW := contentW - 2*settingsPreviousSummaryPadH
-	ui.Column(c).Width(contentW).Background(ui.RGBA(255, 255, 255, 0.055)).Radius(14).Padding(settingsPreviousSummaryPadV, settingsPreviousSummaryPadH).Gap(settingsPreviousSummaryGap).Children(func() {
+	ui.Column(c).Width(contentW).Background(ui.RGBA(255, 255, 255, 0.055)).Radius(radiusCard).Padding(settingsPreviousSummaryPadV, settingsPreviousSummaryPadH).Gap(settingsPreviousSummaryGap).Children(func() {
 		for _, line := range lines {
 			ui.Text(c, line).Width(innerW).FontSize(12).FontWeight(600).TextColor(uiTextColor).SingleLine()
 		}
@@ -247,7 +244,7 @@ func (s *settingsWindow) previousSummaryCard(c *ui.Context, contentW float32, li
 }
 
 func (s *settingsWindow) previousRestoreButton(c *ui.Context, width float32, label string, onClick func()) {
-	b := ui.ButtonBase(c.Key("settings-previous-restore")).Label(label).Width(width).Height(settingsButtonH).Radius(settingsPreviousSummaryR)
+	b := ui.ButtonBase(c.Key("settings-previous-restore")).Label(label).Width(width).Height(settingsButtonH).Radius(radiusButton)
 	hovered := b.Hovered()
 	pressed := b.Pressed()
 	targetBg := uiTextColor
@@ -287,7 +284,7 @@ func (s *settingsWindow) settingsPreviousPage(c *ui.Context, contentW float32) {
 		pst := s.previousPreviewState(pv, c)
 		pw, ph := facePreviewSizeFor(c, contentW)
 		ui.Row(c).Width(contentW).Justify(ui.Center).Children(func() {
-			facePreviewView(c, "settings-previous-preview", lang.tr("settings_face_preview"), pw, ph, settingsFacePreviewR, pst)
+			facePreviewView(c, "settings-previous-preview", lang.tr("settings_face_preview"), pw, ph, radiusOverlay, pst)
 		})
 		s.previousSummaryCard(c, contentW, previousSettingsSummary(lang, pv))
 		s.previousRestoreButton(c, contentW, lang.tr("btn_restore_previous"), s.restorePreviousFromPreview)

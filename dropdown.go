@@ -126,7 +126,7 @@ func (w *widget) dropdownPanelView(kind dropdownKind, st *dropdownPanelState) fu
 }
 
 func (w *widget) placeMenuView(c *ui.Context) ui.Element {
-	root := ui.Column(c).Fill().Background(pillColor).Radius(12).Padding(4)
+	root := ui.Column(c).Fill().Background(pillColor).Radius(radiusCard).Padding(4)
 	root.Children(func() {
 		pinnedSet := map[string]bool{}
 		var pinned, others []int
@@ -152,7 +152,7 @@ func (w *widget) placeMenuView(c *ui.Context) ui.Element {
 			label := w.lang.placeLabel(id)
 			anim := ui.Animation{Duration: dropdownRowColorAnim, Ease: ui.EaseOut}
 			ui.Row(c).Key("place-row-" + id).Transition(ui.ElementTransition{Duration: dropdownPanelDuration, Position: true}).AlignItems(ui.Center).Gap(2).Children(func() {
-				b := ui.ButtonBase(c.Key("place-item-"+id)).Grow(1).Height(24).Padding(0, 8).Radius(7).Label(label).Justify(ui.Start)
+				b := ui.ButtonBase(c.Key("place-item-"+id)).Grow(1).Height(24).Padding(0, 8).Radius(radiusButton).Label(label).Justify(ui.Start)
 				hovered := b.Hovered()
 				targetBg := ui.Transparent
 				if hovered {
@@ -178,7 +178,7 @@ func (w *widget) placeMenuView(c *ui.Context) ui.Element {
 				if isPinned {
 					pinText = w.lang.trf("unpin_place_fmt", label)
 				}
-				pb := ui.ButtonBase(c.Key("place-pin-" + id)).Width(22).Height(22).Radius(999).Label(pinText)
+				pb := ui.ButtonBase(c.Key("place-pin-" + id)).Width(22).Height(22).Radius(radiusPill).Label(pinText)
 				pinHovered := pb.Hovered()
 				pinTargetBg := ui.Transparent
 				if pinHovered {
@@ -225,11 +225,11 @@ func (w *widget) placeMenuView(c *ui.Context) ui.Element {
 }
 
 func (w *widget) faceMenuView(c *ui.Context) ui.Element {
-	root := ui.Column(c).Fill().Background(pillColor).Radius(12).Padding(4)
+	root := ui.Column(c).Fill().Background(pillColor).Radius(radiusCard).Padding(4)
 	root.Children(func() {
 		for i := 0; i < faceCount; i++ {
 			label := w.lang.faceLabel(i)
-			b := ui.ButtonBase(c.Key("face-item-"+strconv.Itoa(i))).Padding(5, 8).Radius(8).Label(label).Justify(ui.Start)
+			b := ui.ButtonBase(c.Key("face-item-"+strconv.Itoa(i))).Padding(5, 8).Radius(radiusButton).Label(label).Justify(ui.Start)
 			hovered := b.Hovered()
 			targetBg := ui.Transparent
 			if hovered {

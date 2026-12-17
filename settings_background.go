@@ -12,7 +12,6 @@ import (
 
 const (
 	backgroundTileGap        = 10
-	backgroundTileRadius     = 11
 	backgroundTileAspect     = 1.6
 	backgroundTileMinW       = 110
 	backgroundLiveAspect     = 1.9
@@ -172,7 +171,7 @@ func intervalLabelKey(minutes int) string {
 func (w *widget) settingsNoneTile(c *ui.Context, tileW, tileH float32) {
 	label := w.lang.tr("settings_background_none_item")
 	w.settingsTileButton(c, "settings-bg-none", label, tileW, tileH, w.wallpaper.Spec == "", func(p *ui.Painter, r ui.Rect) {
-		p.Fill(r, ui.RGBA(255, 255, 255, 0.06), backgroundTileRadius)
+		p.Fill(r, ui.RGBA(255, 255, 255, 0.06), radiusTile)
 		cx, cy := r.X+r.W/2, r.Y+r.H*0.42
 		drawPhotoGlyph(p, cx, cy, idleLabelColor)
 		p.StrokePolyline([][2]float32{{cx - 18, cy + 13}, {cx + 18, cy - 13}}, 2.2, uiTextColor)
@@ -198,13 +197,13 @@ func drawRoundedBitmap(p *ui.Painter, bmp *ui.Bitmap, r ui.Rect) {
 	if bmp == nil {
 		return
 	}
-	p.Clip(r, backgroundTileRadius, func() {
+	p.Clip(r, radiusTile, func() {
 		p.Image(bmp, r, ui.Cover)
 	})
 }
 
 func drawGalleryPlaceholder(p *ui.Painter, r ui.Rect) {
-	p.Fill(r, ui.RGBA(255, 255, 255, 0.07), backgroundTileRadius)
+	p.Fill(r, ui.RGBA(255, 255, 255, 0.07), radiusTile)
 	drawPhotoGlyph(p, r.X+r.W/2, r.Y+r.H/2, idleLabelColor.Alpha(0.5))
 }
 
@@ -214,7 +213,7 @@ func drawLoadingTile(p *ui.Painter, r ui.Rect, now time.Time) {
 	if phase < 0 {
 		phase++
 	}
-	p.Clip(r, backgroundTileRadius, func() {
+	p.Clip(r, radiusTile, func() {
 		p.Fill(r, ui.RGBA(255, 255, 255, 0.07), 0)
 		drawPhotoGlyph(p, r.X+r.W/2, r.Y+r.H/2, idleLabelColor.Alpha(0.42))
 		top := r.Y + r.H - phase*2*r.H
@@ -241,7 +240,7 @@ func drawOnlineThumb(p *ui.Painter, r ui.Rect, bmp *ui.Bitmap, progress float32)
 	if progress < 0 {
 		progress = 0
 	}
-	p.Clip(r, backgroundTileRadius, func() {
+	p.Clip(r, radiusTile, func() {
 		p.Image(bmp, r, ui.Cover)
 		p.Fill(r, backgroundRevealDim, 0)
 		top := r.Y + r.H*(1-progress)
@@ -450,7 +449,7 @@ func (w *widget) settingsOnlineTile(c *ui.Context, snap gallerySnapshot, photo o
 			drawGalleryPlaceholder(p, r)
 		}
 		if downloading {
-			p.Fill(r, ui.RGBA(0, 0, 0, 0.55), backgroundTileRadius)
+			p.Fill(r, ui.RGBA(0, 0, 0, 0.55), radiusTile)
 		}
 	}, func() { w.selectOnlinePhoto(id) })
 	w.requestGalleryThumb(id)
@@ -462,7 +461,7 @@ func drawPoster(p *ui.Painter, r ui.Rect, bitmap *ui.Bitmap) {
 
 func drawDayCyclePoster(p *ui.Painter, r ui.Rect) {
 	hours := [4]float32{0, 6, 12, 18}
-	p.Clip(r, backgroundTileRadius, func() {
+	p.Clip(r, radiusTile, func() {
 		for i, hour := range hours {
 			col := float32(i % 2)
 			row := float32(i / 2)
@@ -491,17 +490,17 @@ func (w *widget) settingsWallpaperTile(c *ui.Context, key, label, spec string, t
 
 func (w *widget) settingsTileButton(c *ui.Context, key, label string, tileW, tileH float32, selected bool, draw func(p *ui.Painter, r ui.Rect), onClick func()) {
 	rotating := w.wallpaper.Mode == wallpaperModeRotation
-	b := ui.ButtonBase(c.Key(key)).Label(label).Width(tileW).Height(tileH).Radius(backgroundTileRadius)
+	b := ui.ButtonBase(c.Key(key)).Label(label).Width(tileW).Height(tileH).Radius(radiusTile)
 	hovered := b.Hovered()
 	b.Background(ui.Transparent)
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
 		draw(p, r)
 		if rotating {
 			if !selected {
-				p.Fill(r, backgroundDimOverlay, backgroundTileRadius)
+				p.Fill(r, backgroundDimOverlay, radiusTile)
 			}
 			if hovered {
-				p.Fill(r, backgroundHoverLight, backgroundTileRadius)
+				p.Fill(r, backgroundHoverLight, radiusTile)
 			}
 			if selected {
 				drawTileCheckBadge(p, r)
@@ -509,16 +508,16 @@ func (w *widget) settingsTileButton(c *ui.Context, key, label string, tileW, til
 			return
 		}
 		if selected {
-			p.Stroke(r, uiTextColor, backgroundTileRadius, 2)
+			p.Stroke(r, uiTextColor, radiusTile, 2)
 		} else if hovered {
-			p.Stroke(r, ui.RGBA(255, 255, 255, 0.35), backgroundTileRadius, 1.5)
+			p.Stroke(r, ui.RGBA(255, 255, 255, 0.35), radiusTile, 1.5)
 		}
 	})
 	b.OnClick(onClick)
 }
 
 func settingsActionButton(c *ui.Context, key, label string, height float32, enabled bool, onClick func()) {
-	b := ui.ButtonBase(c.Key(key)).Height(height).Padding(0, 16).Radius(10).Disabled(!enabled).DimDisabled(false)
+	b := ui.ButtonBase(c.Key(key)).Height(height).Padding(0, 16).Radius(radiusButton).Disabled(!enabled).DimDisabled(false)
 	hovered := b.Hovered() && enabled
 	targetBg := ui.Transparent
 	targetFg := uiTextColor
