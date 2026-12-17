@@ -86,3 +86,16 @@ jobs:
         run: GOOS=windows golangci-lint run ./...
         env:
           CGO_ENABLED: "0"
+  race:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      # -short skips the six settings animation marathons; the plain test job runs them in full.
+      - name: Test with race detector
+        run: go test -race -short -count=1 -timeout=60m ./...
+        env:
+          CGO_ENABLED: "1"
