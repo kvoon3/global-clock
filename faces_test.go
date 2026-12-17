@@ -1258,7 +1258,7 @@ func TestIOSFaceDarkVariant(t *testing.T) {
 	assertRay(t, img, "iOS dark minute hand", 1, minute, minuteR, 2, 8, isLight)
 	assertRay(t, img, "iOS dark second hand", 1, deg(180), secondR, 3, 3, isGold)
 	assertRay(t, img, "iOS dark dial", 1, deg(15), bareR, 2, 20, isDark)
-	side := float32(testSize - faceInsetFor(testSize) - 8)
+	side := float32(testSize - toolbarHeightFor(testSize) - 8)
 	dialR := iosDialRadius(side)
 	assertRay(t, img, "iOS dark second tail", 1, 0, float64(dialR)*0.10, 2, 2, isGold)
 }
@@ -1283,7 +1283,7 @@ func TestIOS26FaceMatchesClockIconStyle(t *testing.T) {
 		assertRay(t, img, "iOS 26 hour hand", 1, hour, hourR, 2, 8, hand)
 		assertRay(t, img, "iOS 26 minute hand", 1, minute, minuteR, 2, 8, hand)
 		assertRay(t, img, "iOS 26 second hand", 1, deg(180), secondR, 3, 3, isOrange)
-		side := float64(testSize - faceInsetFor(testSize) - 8)
+		side := float64(testSize - toolbarHeightFor(testSize) - 8)
 		for _, n := range []int{12, 3, 6, 9} {
 			assertRay(t, img, "iOS 26 numeral", 1, float64(n)*(math.Pi/6), side*0.2825, 8, 1, hand)
 		}
