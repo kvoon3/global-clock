@@ -329,6 +329,29 @@ func drawTypographFace(p *ui.Painter, r ui.Rect, now time.Time) {
 
 var watchWhite = ui.Hex("#ffffff")
 
+func fillRingSector(p *ui.Painter, cx, cy, r0, r1 float32, a0, a1 float64, color ui.Color) {
+	var path ui.Path
+	const steps = 72
+	for i := 0; i <= steps; i++ {
+		a := a0 + (a1-a0)*float64(i)/steps
+		x := float64(cx) + math.Sin(a)*float64(r1)
+		y := float64(cy) - math.Cos(a)*float64(r1)
+		if i == 0 {
+			path.MoveTo(float32(x), float32(y))
+		} else {
+			path.LineTo(float32(x), float32(y))
+		}
+	}
+	for i := steps; i >= 0; i-- {
+		a := a0 + (a1-a0)*float64(i)/steps
+		x := float64(cx) + math.Sin(a)*float64(r0)
+		y := float64(cy) - math.Cos(a)*float64(r0)
+		path.LineTo(float32(x), float32(y))
+	}
+	path.Close()
+	p.FillPath(&path, color)
+}
+
 type californiaPalette struct {
 	dial, ink, hand, outline, second, tick ui.Color
 }
@@ -426,4 +449,64 @@ func drawCaliforniaFace(p *ui.Painter, r ui.Rect, now time.Time, dark bool) {
 	var hub ui.Path
 	hub.Circle(cx, cy, side*0.017)
 	p.FillPath(&hub, pal.second)
+}
+
+func drawGMTFace(p *ui.Painter, r ui.Rect, now time.Time) {
+	tile, corner := watchTile(r)
+	u := tile.H / 240
+	side := tile.H
+	p.Shadow(tile, corner, 0, 2*u, 10*u, 0, ui.RGBA(0, 0, 0, 0.35))
+	p.Fill(tile, ui.Hex("#050505"), corner)
+	cx, cy := tile.X+tile.W/2, tile.Y+tile.H/2
+	hands := clock.HandsOf(now)
+	ringOuter, ringInner := side*0.472, side*0.372
+	night0, night1 := 2*math.Pi/3, 4*math.Pi/3
+	fillRingSector(p, cx, cy, ringInner, ringOuter, night0, night1, ui.Hex("#c8394a"))
+	fillRingSector(p, cx, cy, ringInner, ringOuter, night1, night0+2*math.Pi, ui.Hex("#275b80"))
+	for i := 0; i < 24; i++ {
+		a := float64(i) * (math.Pi / 12)
+		x0, y0 := clock.Endpoint(float64(cx), float64(cy), a, float64(ringOuter-side*0.052))
+		x1, y1 := clock.Endpoint(float64(cx), float64(cy), a, float64(ringOuter-side*0.012))
+		p.StrokePolyline([][2]float32{{float32(x0), float32(y0)}, {float32(x1), float32(y1)}}, max(1.6*u, 1), watchWhite)
+	}
+	triW, triH := side*0.055, side*0.040
+	triY := cy - ringInner + u
+	var tri ui.Path
+	tri.MoveTo(cx-triW/2, triY)
+	tri.LineTo(cx+triW/2, triY)
+	tri.LineTo(cx, triY+triH)
+	tri.Close()
+	p.FillPath(&tri, ui.Hex("#9a9aa0"))
+	for _, tick := range clock.Ticks() {
+		length := side * 0.014
+		if tick.Major {
+			length = side * 0.024
+		}
+		x0, y0 := clock.Endpoint(float64(cx), float64(cy), tick.Angle, float64(side*0.330-length))
+		x1, y1 := clock.Endpoint(float64(cx), float64(cy), tick.Angle, float64(side*0.330))
+		p.StrokePolyline([][2]float32{{float32(x0), float32(y0)}, {float32(x1), float32(y1)}}, max(1.3*u, 1), ui.RGBA(255, 255, 255, 0.72))
+	}
+	numeralR := side * 0.245
+	for n := 1; n <= 12; n++ {
+		span := ui.Span{Text: strconv.Itoa(n), Size: side * 0.098, Weight: 500, Color: watchWhite}
+		x, y := clock.Endpoint(float64(cx), float64(cy), float64(n)*(math.Pi/6), float64(numeralR))
+		w, h := p.MeasureText(0, span)
+		p.RichText(float32(x)-w/2, float32(y)-h/2, 0, span)
+	}
+	drawPillHand(p, cx, cy, float32(hands.Hour), side*0.155, side*0.030, side*0.026, watchWhite)
+	drawPillHand(p, cx, cy, float32(hands.Minute), side*0.235, side*0.026, side*0.026, watchWhite)
+	drawPillHand(p, cx, cy, float32(hands.Hour), side*0.155, side*0.012, side*0.012, ui.Hex("#050505"))
+	drawPillHand(p, cx, cy, float32(hands.Minute), side*0.235, side*0.010, side*0.012, ui.Hex("#050505"))
+	drawPillHand(p, cx, cy, float32(hands.Second), side*0.305, side*0.011, side*0.07, ui.Hex("#e0342b"))
+	var tip ui.Path
+	tipX := cx + float32(math.Sin(hands.Second))*side*0.305
+	tipY := cy - float32(math.Cos(hands.Second))*side*0.305
+	tip.Circle(tipX, tipY, side*0.028)
+	p.FillPath(&tip, watchWhite)
+	var tipDot ui.Path
+	tipDot.Circle(tipX, tipY, side*0.011)
+	p.FillPath(&tipDot, ui.Hex("#e0342b"))
+	var hub ui.Path
+	hub.Circle(cx, cy, side*0.014)
+	p.FillPath(&hub, watchWhite)
 }

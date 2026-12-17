@@ -198,6 +198,36 @@ func TestCaliforniaFace(t *testing.T) {
 	assertRay(t, light, "california second hand", 1, deg(180), tileH*0.32, 2, 3, isRed)
 }
 
+func TestGMTFaceRingAndHands(t *testing.T) {
+	now := time.Date(2026, 6, 15, 10, 9, 30, 0, clock.Belgrade)
+	tt := renderFace(t, faceGMT, false, testSize, now)
+	img := tt.Image()
+	side := float32(testSize - toolbarHeight - 12)
+	tileX := (float32(testSize) - side) / 2
+	tileY := toolbarHeight + (float32(testSize-toolbarHeight)-side)/2
+	cx := int(tileX + side/2)
+	cy := int(tileY + side/2)
+	dayY := int(float64(cy) - float64(side)*0.42)
+	if n := sampleRect(img, cx-6, dayY, 12, 8, isStripeNear(color.RGBA{R: 0x27, G: 0x5b, B: 0x80, A: 255})); n < 40 {
+		t.Errorf("gmt day ring has %d steel-blue px, want the blue day arc", n)
+	}
+	nightY := int(float64(cy) + float64(side)*0.42)
+	if n := sampleRect(img, cx-6, nightY, 12, 8, isStripeNear(color.RGBA{R: 0xc8, G: 0x39, B: 0x4a, A: 255})); n < 40 {
+		t.Errorf("gmt night ring has %d red px, want the red night arc", n)
+	}
+	numY := int(float64(cy) - float64(side)*0.245)
+	if n := sampleRect(img, cx-6, numY-6, 13, 13, isWhiteInk); n < 12 {
+		t.Errorf("gmt numeral 12 has %d white px, want a white numeral", n)
+	}
+	hour := deg((10 + 9.0/60 + 30.0/3600) * 30)
+	minute := deg((9 + 30.0/60) * 6)
+	tileH := float64(side)
+	assertRay(t, img, "gmt hour hand", 1, hour, tileH*0.12, 4, 8, isWhiteInk)
+	assertRay(t, img, "gmt minute hand", 1, minute, tileH*0.20, 4, 8, isWhiteInk)
+	assertRay(t, img, "gmt second tip halo", 1, deg(180), tileH*0.305, 3, 12, isWhiteInk)
+	assertRay(t, img, "gmt second hand", 1, deg(180), tileH*0.22, 2, 3, isRed)
+}
+
 func TestNumeralsMonoFaceHandsAndDigit(t *testing.T) {
 	now := time.Date(2026, 6, 15, 10, 9, 30, 0, clock.Belgrade)
 	tt := renderFace(t, faceNumeralsMono, false, testSize, now)

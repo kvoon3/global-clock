@@ -1320,6 +1320,15 @@ func drawFaceIcon(p *ui.Painter, face int, cx, cy, size float32, color ui.Color,
 		tri.LineTo(cx, cy-rad+6)
 		tri.Close()
 		p.FillPath(&tri, color)
+	case faceGMT:
+		rad := size * 0.27
+		var dial ui.Path
+		dial.Circle(cx, cy, rad)
+		p.StrokePath(&dial, 2.4, ui.Hex("#275b80"))
+		p.StrokePath(&dial, 1.2, color)
+		p.Line(cx, cy, cx-rad*0.42, cy-rad*0.36, 1.8, color)
+		p.Line(cx, cy, cx+rad*0.6, cy-rad*0.4, 1.5, color)
+		p.Line(cx, cy, cx+rad*0.1, cy+rad*0.75, 1.1, ui.Hex("#e0342b"))
 	default:
 		rad := size * 0.27
 		var dial ui.Path
