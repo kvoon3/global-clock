@@ -1462,6 +1462,26 @@ func TestToolbarPillKeepsContentInsideWhileMorphing(t *testing.T) {
 	if total == 0 {
 		t.Logf("no light content pixels at all in the band 120 ms into the morph, so the fade check is vacuous")
 	}
+	tt.Advance(700 * time.Millisecond)
+	tt.Frame()
+	minX, maxX, ok = pillSpan(tt, 320)
+	if !ok {
+		t.Fatalf("no toolbar pill pixels once the grow settled")
+	}
+	if got := maxX - minX + 1; !near(got, fullW, 2) {
+		t.Fatalf("settled pill width %d after growing, want within 2 of the full %d", got, fullW)
+	}
+	tt.SetSize(130, 130)
+	tt.Frame()
+	tt.Advance(120 * time.Millisecond)
+	tt.Frame()
+	minX, maxX, ok = pillSpan(tt, 130)
+	if !ok {
+		t.Fatalf("no toolbar pill pixels 120 ms into the shrink")
+	}
+	if total, n := lightOutside(tt, 130, minX, maxX, 0); n > 0 || total > 0 {
+		t.Fatalf("shrink 120 ms in: %d sharp content pixels in the band (%d outside the capsule span [%d, %d]), want the content faded to a ghost like the grow", total, n, minX, maxX)
+	}
 }
 
 func TestCompactFaceBelowToolbar(t *testing.T) {

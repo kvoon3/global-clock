@@ -968,7 +968,7 @@ func (w *widget) toolbar(c *ui.Context, shown bool, trans faceTransition) {
 			pill.Width(aw).Height(ah)
 			fade := float32(0.3)
 			blur := float32(5)
-			if aw > pw-2 {
+			if aw > pw-2 && aw < pw+2 {
 				fade = 1
 				blur = 0
 			}
