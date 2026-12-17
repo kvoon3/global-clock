@@ -510,3 +510,92 @@ func drawGMTFace(p *ui.Painter, r ui.Rect, now time.Time) {
 	hub.Circle(cx, cy, side*0.014)
 	p.FillPath(&hub, watchWhite)
 }
+
+type contourSlot struct {
+	n    int
+	edge int
+	f    float32
+}
+
+var contourSlots = [12]contourSlot{
+	{12, 0, 0.50}, {1, 0, 0.78}, {2, 1, 0.22}, {3, 1, 0.50}, {4, 1, 0.78},
+	{5, 2, 0.78}, {6, 2, 0.50}, {7, 2, 0.22}, {8, 3, 0.78}, {9, 3, 0.50},
+	{10, 3, 0.22}, {11, 0, 0.22},
+}
+
+func drawContourFace(p *ui.Painter, r ui.Rect, now time.Time) {
+	tile, corner := watchTile(r)
+	u := tile.H / 240
+	side := tile.H
+	p.Shadow(tile, corner, 0, 2*u, 10*u, 0, ui.RGBA(0, 0, 0, 0.35))
+	p.Fill(tile, ui.Hex("#050505"), corner)
+	hour := now.Hour() % 12
+	if hour == 0 {
+		hour = 12
+	}
+	cream := ui.Hex("#f5ecd7")
+	var giantEdge int
+	var giantFrom, giantTo float32
+	giantEdge = -1
+	for _, s := range contourSlots {
+		if s.n == hour {
+			giantEdge, giantFrom, giantTo = s.edge, 0.16, 0.76
+		}
+	}
+	for _, s := range contourSlots {
+		size := side * 0.125
+		f := s.f
+		if s.edge == giantEdge && s.n != hour {
+			if s.f < 0.5 {
+				f = giantFrom - 0.08
+			} else {
+				f = giantTo + 0.10
+			}
+		}
+		rotation := float32(0)
+		var x, y float32
+		switch s.edge {
+		case 0:
+			x, y = tile.X+tile.W*f, tile.Y+side*0.075
+		case 2:
+			x, y = tile.X+tile.W*f, tile.Y+side*0.925
+		case 1:
+			rotation = 90
+			x, y = tile.X+tile.W-side*0.075, tile.Y+tile.H*f
+		case 3:
+			rotation = -90
+			x, y = tile.X+side*0.075, tile.Y+tile.H*f
+		}
+		if s.n == hour && s.edge == giantEdge {
+			size = side * 0.30
+			switch s.edge {
+			case 0:
+				x, y = tile.X+tile.W*0.50, tile.Y+side*0.075
+			case 2:
+				x, y = tile.X+tile.W*0.50, tile.Y+side*0.925
+			case 1:
+				x, y = tile.X+tile.W-side*0.075, tile.Y+tile.H*(giantFrom+giantTo)/2
+			case 3:
+				x, y = tile.X+side*0.075, tile.Y+tile.H*(giantFrom+giantTo)/2
+			}
+		}
+		span := ui.Span{Text: strconv.Itoa(s.n), Size: size, Weight: 600, Color: cream}
+		w, h := p.MeasureText(0, span)
+		p.Transform(ui.Rotation(rotation), x, y, func() {
+			p.RichText(x-w/2, y-h/2, 0, span)
+		})
+	}
+	hands := clock.HandsOf(now)
+	cx, cy := tile.X+tile.W/2, tile.Y+tile.H/2
+	drawPillHand(p, cx, cy, float32(hands.Hour), side*0.17, side*0.036, side*0.03, watchWhite)
+	drawPillHand(p, cx, cy, float32(hands.Minute), side*0.31, side*0.036, side*0.03, watchWhite)
+	drawPillHand(p, cx, cy, float32(hands.Second), side*0.31, side*0.010, side*0.05, ui.Hex("#e0342b"))
+	tipX := cx + float32(math.Sin(hands.Second))*side*0.31
+	tipY := cy - float32(math.Cos(hands.Second))*side*0.31
+	var tip ui.Path
+	tip.Circle(tipX, tipY, side*0.022)
+	p.FillPath(&tip, ui.Hex("#e0342b"))
+	var hub ui.Path
+	hub.Circle(cx, cy, side*0.016)
+	p.FillPath(&hub, ui.Hex("#e0342b"))
+}

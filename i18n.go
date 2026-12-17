@@ -64,6 +64,7 @@ var translations = map[Lang]map[string]string{
 		"face_typograph":                            "Typograph",
 		"face_california":                           "California",
 		"face_gmt":                                  "GMT",
+		"face_contour":                              "Contour",
 		"pinned":                                    "Pinned",
 		"all_places":                                "All places",
 		"pin_place_fmt":                             "Pin %s",
@@ -295,6 +296,7 @@ var translations = map[Lang]map[string]string{
 		"face_typograph":                            "字体排印",
 		"face_california":                           "加州",
 		"face_gmt":                                  "GMT",
+		"face_contour":                              "轮廓",
 		"pinned":                                    "置顶",
 		"all_places":                                "全部地区",
 		"pin_place_fmt":                             "置顶 %s",
@@ -674,6 +676,8 @@ func (l Lang) faceLabel(face int) string {
 		return l.tr("face_california")
 	case faceGMT:
 		return l.tr("face_gmt")
+	case faceContour:
+		return l.tr("face_contour")
 	}
 	return l.tr("face_classic")
 }

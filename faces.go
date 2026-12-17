@@ -23,10 +23,11 @@ const (
 	faceTypograph
 	faceCalifornia
 	faceGMT
+	faceContour
 	faceCount
 )
 
-var faceNames = [faceCount]string{"classic", "handwritten", "flip", "script", "ios", "numerals-duo", "numerals-mono", "stripes", "typograph", "california", "gmt"}
+var faceNames = [faceCount]string{"classic", "handwritten", "flip", "script", "ios", "numerals-duo", "numerals-mono", "stripes", "typograph", "california", "gmt", "contour"}
 
 type faceAnim struct {
 	Active   bool
@@ -206,6 +207,8 @@ func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Ti
 		drawCaliforniaFace(p, r, now, dark)
 	case faceGMT:
 		drawGMTFace(p, r, now)
+	case faceContour:
+		drawContourFace(p, r, now)
 	default:
 		drawClassicFace(p, r, hands, dark, hour12)
 	}

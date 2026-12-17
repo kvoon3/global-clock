@@ -228,6 +228,38 @@ func TestGMTFaceRingAndHands(t *testing.T) {
 	assertRay(t, img, "gmt second hand", 1, deg(180), tileH*0.22, 2, 3, isRed)
 }
 
+func isContourCream(c color.RGBA) bool {
+	return c.A > 200 && c.R > 220 && c.G > 210 && c.B > 190
+}
+
+func TestContourFace(t *testing.T) {
+	now := time.Date(2026, 6, 15, 10, 9, 30, 0, clock.Belgrade)
+	tt := renderFace(t, faceContour, false, testSize, now)
+	img := tt.Image()
+	side := float32(testSize - toolbarHeight - 12)
+	tileX := (float32(testSize) - side) / 2
+	tileY := toolbarHeight + (float32(testSize-toolbarHeight)-side)/2
+	if n := sampleRect(img, int(tileX)+40, int(float64(tileY)+float64(side)-45), 10, 10, isNearBlack); n < 60 {
+		t.Errorf("contour dial has %d black px, want the black ground", n)
+	}
+	numY := int(float64(tileY) + float64(side)*0.075)
+	if n := sampleRect(img, int(tileX+side*0.40), numY-8, int(side*0.20), 16, isContourCream); n < 30 {
+		t.Errorf("contour numeral 12 has %d cream px, want a numeral on the top edge", n)
+	}
+	giantX := int(tileX + side*0.075)
+	if n := sampleRect(img, giantX-10, int(float64(tileY)+float64(side)*0.30), 20, int(side*0.30), isContourCream); n < 200 {
+		t.Errorf("contour giant hour has %d cream px, want the expanded numeral on the left edge", n)
+	}
+	hour := deg((10 + 9.0/60 + 30.0/3600) * 30)
+	minute := deg((9 + 30.0/60) * 6)
+	tileH := float64(side)
+	assertRay(t, img, "contour hour hand", 1, hour, tileH*0.12, 2, 5, isWhiteInk)
+	assertRay(t, img, "contour minute hand", 1, minute, tileH*0.22, 2, 5, isWhiteInk)
+	assertRay(t, img, "contour second tip", 1, deg(180), tileH*0.31, 3, 6, func(c color.RGBA) bool {
+		return c.A > 200 && c.R > 180 && int(c.G) < 110 && int(c.B) < 110
+	})
+}
+
 func TestNumeralsMonoFaceHandsAndDigit(t *testing.T) {
 	now := time.Date(2026, 6, 15, 10, 9, 30, 0, clock.Belgrade)
 	tt := renderFace(t, faceNumeralsMono, false, testSize, now)
