@@ -1314,6 +1314,7 @@ func main() {
 	}
 	if dir != "" {
 		mygo.App.SetPath(mygo.PathUserData, dir)
+		mygo.App.SetName(dataDirInstanceName(dir))
 	}
 	shot := flag.String("shot", "", "render wall time HH:MM:SS in the chosen place, write a PNG, and exit")
 	utc := flag.String("utc", "", "render RFC3339 instant in the chosen place, write a PNG, and exit")
