@@ -887,7 +887,7 @@ func (w *widget) view(c *ui.Context) {
 	if activeMotion {
 		c.AnimationFrame()
 	}
-	if w.face == faceIOS && !activeMotion && w.now == nil && !c.WindowHidden() {
+	if (w.face == faceIOS || w.face == faceExactograph) && !activeMotion && w.now == nil && !c.WindowHidden() {
 		c.AnimationFrame()
 	}
 	next := now.Truncate(time.Second).Add(time.Second)
@@ -1334,6 +1334,19 @@ func drawFaceIcon(p *ui.Painter, face int, cx, cy, size float32, color ui.Color,
 		p.Line(cx, cy, cx-size*0.1, cy-size*0.18, size*0.03, color)
 		p.Line(cx, cy, cx+size*0.16, cy-size*0.12, size*0.03, color)
 		p.Line(cx, cy, cx-size*0.04, cy+size*0.3, size*0.012, ui.Hex("#e0342b"))
+	case faceExactograph:
+		rad := size * 0.27
+		var red ui.Path
+		red.Circle(cx, cy, rad*0.5)
+		p.FillPath(&red, ui.Hex("#f55b4e"))
+		var pink ui.Path
+		pink.Circle(cx, cy, rad*0.78)
+		p.StrokePath(&pink, rad*0.16, ui.Hex("#f5a0c0"))
+		var gray ui.Path
+		gray.Circle(cx, cy, rad)
+		p.StrokePath(&gray, rad*0.16, ui.Hex("#d6d6da"))
+		p.Line(cx, cy, cx-rad*0.22, cy-rad*0.28, size*0.03, color)
+		p.Line(cx, cy, cx+rad*0.42, cy-rad*0.42, size*0.03, color)
 	default:
 		rad := size * 0.27
 		var dial ui.Path

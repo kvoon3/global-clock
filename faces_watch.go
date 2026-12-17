@@ -599,3 +599,59 @@ func drawContourFace(p *ui.Painter, r ui.Rect, now time.Time) {
 	hub.Circle(cx, cy, side*0.016)
 	p.FillPath(&hub, ui.Hex("#e0342b"))
 }
+
+func drawExactographTrack(p *ui.Painter, cx, cy, r0, r1, numeralR, size, u float32, ink ui.Color) {
+	for i := 0; i < 60; i++ {
+		a := float64(i) * (math.Pi / 30)
+		length := r1 - r0
+		width := max(1.2*u, 0.8)
+		if i%5 == 0 {
+			width = max(1.8*u, 1.1)
+		}
+		x0, y0 := clock.Endpoint(float64(cx), float64(cy), a, float64(r1-length))
+		x1, y1 := clock.Endpoint(float64(cx), float64(cy), a, float64(r1))
+		p.StrokePolyline([][2]float32{{float32(x0), float32(y0)}, {float32(x1), float32(y1)}}, width, ink)
+	}
+	for m := 5; m <= 60; m += 5 {
+		span := ui.Span{Text: fmt.Sprintf("%02d", m), Size: size, Weight: 500, Color: ink}
+		x, y := clock.Endpoint(float64(cx), float64(cy), float64(m)*(math.Pi/30), float64(numeralR))
+		w, h := p.MeasureText(0, span)
+		p.RichText(float32(x)-w/2, float32(y)-h/2, 0, span)
+	}
+}
+
+func drawExactographFace(p *ui.Painter, r ui.Rect, now time.Time) {
+	tile, corner := watchTile(r)
+	u := tile.H / 240
+	side := tile.H
+	p.Shadow(tile, corner, 0, 2*u, 10*u, 0, ui.RGBA(0, 0, 0, 0.35))
+	p.Fill(tile, watchWhite, corner)
+	cx, cy := tile.X+tile.W/2, tile.Y+tile.H/2
+	hands := clock.HandsOfSmooth(now)
+	ink := ui.Hex("#1a1a1c")
+	var red ui.Path
+	red.Circle(cx, cy, side*0.205)
+	p.FillPath(&red, ui.Hex("#f55b4e"))
+	fillRingSector(p, cx, cy, side*0.205, side*0.305, 0, 2*math.Pi, ui.Hex("#f5a0c0"))
+	fillRingSector(p, cx, cy, side*0.305, side*0.425, 0, 2*math.Pi, ui.Hex("#d6d6da"))
+	drawExactographTrack(p, cx, cy, side*0.210, side*0.236, side*0.270, side*0.048, u, ink)
+	drawExactographTrack(p, cx, cy, side*0.312, side*0.338, side*0.380, side*0.052, u, ink)
+	for _, hr := range []struct {
+		label string
+		a     float64
+	}{{"12", 0}, {"3", math.Pi / 2}, {"6", math.Pi}, {"9", math.Pi * 3 / 2}} {
+		span := ui.Span{Text: hr.label, Size: side * 0.075, Weight: 600, Color: ink}
+		x, y := clock.Endpoint(float64(cx), float64(cy), hr.a, float64(side*0.135))
+		w, h := p.MeasureText(0, span)
+		p.RichText(float32(x)-w/2, float32(y)-h/2, 0, span)
+	}
+	outline := ui.Hex("#c9c9ce")
+	drawPillHand(p, cx, cy, float32(hands.Hour), side*0.135, side*0.026+1.6*u, side*0.024, outline)
+	drawPillHand(p, cx, cy, float32(hands.Minute), side*0.248, side*0.026+1.6*u, side*0.024, outline)
+	drawPillHand(p, cx, cy, float32(hands.Hour), side*0.135, side*0.026, side*0.024, watchWhite)
+	drawPillHand(p, cx, cy, float32(hands.Minute), side*0.248, side*0.026, side*0.024, watchWhite)
+	drawPillHand(p, cx, cy, float32(hands.Second), side*0.418, side*0.009, side*0.05, ui.Hex("#b0b0b6"))
+	var hub ui.Path
+	hub.Circle(cx, cy, side*0.013)
+	p.FillPath(&hub, ink)
+}

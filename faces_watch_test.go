@@ -260,6 +260,46 @@ func TestContourFace(t *testing.T) {
 	})
 }
 
+func isExactoInk(c color.RGBA) bool {
+	return c.A > 200 && c.R < 90 && c.G < 90 && c.B < 95
+}
+
+func TestExactographFace(t *testing.T) {
+	now := time.Date(2026, 6, 15, 10, 9, 30, 0, clock.Belgrade)
+	tt := renderFace(t, faceExactograph, false, testSize, now)
+	img := tt.Image()
+	side := float32(testSize - toolbarHeight - 12)
+	tileX := (float32(testSize) - side) / 2
+	tileY := toolbarHeight + (float32(testSize-toolbarHeight)-side)/2
+	cx := int(tileX + side/2)
+	cy := int(tileY + side/2)
+	redX := int(float64(cx) + float64(side)*0.09)
+	redY := int(float64(cy) + float64(side)*0.09)
+	if n := sampleRect(img, redX-4, redY-4, 9, 9, isStripeNear(color.RGBA{R: 0xf5, G: 0x5b, B: 0x4e, A: 255})); n < 40 {
+		t.Errorf("exactograph hours disc has %d coral px, want the red disc", n)
+	}
+	pinkY := int(float64(cy) - float64(side)*0.25)
+	if n := sampleRect(img, cx-6, pinkY, 12, 8, isStripeNear(color.RGBA{R: 0xf5, G: 0xa0, B: 0xc0, A: 255})); n < 40 {
+		t.Errorf("exactograph minutes ring has %d pink px, want the pink track", n)
+	}
+	grayY := int(float64(cy) - float64(side)*0.37)
+	if n := sampleRect(img, cx-6, grayY, 12, 8, isStripeNear(color.RGBA{R: 0xd6, G: 0xd6, B: 0xda, A: 255})); n < 40 {
+		t.Errorf("exactograph seconds ring has %d gray px, want the gray track", n)
+	}
+	minLabelY := int(float64(cy) + float64(side)*0.27)
+	if n := sampleRect(img, cx-8, minLabelY-6, 16, 12, isExactoInk); n < 10 {
+		t.Errorf("exactograph minute numeral 30 has %d ink px, want black labels on the pink track", n)
+	}
+	hour := deg((10 + 9.0/60 + 30.0/3600) * 30)
+	minute := deg((9 + 30.0/60) * 6)
+	tileH := float64(side)
+	assertRay(t, img, "exactograph hour hand", 1, hour, tileH*0.10, 2, 5, isWhiteInk)
+	assertRay(t, img, "exactograph minute hand", 1, minute, tileH*0.20, 2, 5, isWhiteInk)
+	assertRay(t, img, "exactograph second needle", 1, deg(180), tileH*0.40, 2, 3, func(c color.RGBA) bool {
+		return c.A > 200 && abs8(int(c.R), 176) < 30 && abs8(int(c.G), 176) < 30
+	})
+}
+
 func TestNumeralsMonoFaceHandsAndDigit(t *testing.T) {
 	now := time.Date(2026, 6, 15, 10, 9, 30, 0, clock.Belgrade)
 	tt := renderFace(t, faceNumeralsMono, false, testSize, now)
