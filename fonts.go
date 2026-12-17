@@ -26,6 +26,9 @@ var dancingFontData []byte
 //go:embed resources/fonts/pacifico.ttf
 var pacificoFontData []byte
 
+//go:embed resources/fonts/gfsdidot.ttf
+var gfsDidotFontData []byte
+
 //go:embed resources/fonts/licenses
 var handFontLicenses embed.FS
 
@@ -60,6 +63,9 @@ func init() {
 			handFontRegisterErrors = append(handFontRegisterErrors, err)
 			log.Printf("global-clock: registering %s font: %v", opt.Name, err)
 		}
+	}
+	if err := ui.RegisterFont(gfsDidotFontData, "GFS Didot"); err != nil {
+		log.Printf("global-clock: registering the typograph serif: %v", err)
 	}
 }
 

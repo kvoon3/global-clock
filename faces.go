@@ -20,10 +20,11 @@ const (
 	faceNumeralsDuo
 	faceNumeralsMono
 	faceStripes
+	faceTypograph
 	faceCount
 )
 
-var faceNames = [faceCount]string{"classic", "handwritten", "flip", "script", "ios", "numerals-duo", "numerals-mono", "stripes"}
+var faceNames = [faceCount]string{"classic", "handwritten", "flip", "script", "ios", "numerals-duo", "numerals-mono", "stripes", "typograph"}
 
 type faceAnim struct {
 	Active   bool
@@ -197,6 +198,8 @@ func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Ti
 		drawNumeralsMonoFace(p, r, now)
 	case faceStripes:
 		drawStripesFace(p, r, now)
+	case faceTypograph:
+		drawTypographFace(p, r, now)
 	default:
 		drawClassicFace(p, r, hands, dark, hour12)
 	}

@@ -131,6 +131,38 @@ func TestStripesFaceBandsAndHands(t *testing.T) {
 	assertRay(t, img, "stripes minute hand", 1, minute, tileH*0.30, 2, 5, isWhiteInk)
 }
 
+func isTypoInk(c color.RGBA) bool {
+	return c.A > 200 && c.R < 95 && c.G < 95 && c.B < 115
+}
+
+func isTypoBlush(c color.RGBA) bool {
+	return c.A > 200 && c.R > 232 && c.G > 205 && c.G < 235 && c.B > 200 && c.B < 235
+}
+
+func TestTypographFace(t *testing.T) {
+	now := time.Date(2026, 6, 15, 10, 9, 30, 0, clock.Belgrade)
+	tt := renderFace(t, faceTypograph, false, testSize, now)
+	img := tt.Image()
+	side := float32(testSize - toolbarHeight - 12)
+	tileX := (float32(testSize) - side) / 2
+	tileY := toolbarHeight + (float32(testSize-toolbarHeight)-side)/2
+	if n := sampleRect(img, int(tileX)+34, int(tileY)+34, 10, 10, isTypoBlush); n < 60 {
+		t.Errorf("typograph corner has %d blush px, want the blush dial ground", n)
+	}
+	numX := int(tileX + side*0.32)
+	if n := sampleRect(img, numX, int(tileY+side*0.10), int(side*0.36), int(side*0.22), isTypoInk); n < 300 {
+		t.Errorf("typograph numeral 12 region has %d ink px, want a large serif numeral", n)
+	}
+	hour := deg((10 + 9.0/60 + 30.0/3600) * 30)
+	minute := deg((9 + 30.0/60) * 6)
+	tileH := float64(side)
+	assertRay(t, img, "typograph hour hand", 1, hour, tileH*0.12, 2, 5, isWhiteInk)
+	assertRay(t, img, "typograph minute hand", 1, minute, tileH*0.24, 2, 5, isWhiteInk)
+	assertRay(t, img, "typograph second hand", 1, deg(180), tileH*0.20, 2, 3, func(c color.RGBA) bool {
+		return c.A > 200 && c.R > 180 && int(c.G) < 110 && int(c.B) < 110
+	})
+}
+
 func TestNumeralsMonoFaceHandsAndDigit(t *testing.T) {
 	now := time.Date(2026, 6, 15, 10, 9, 30, 0, clock.Belgrade)
 	tt := renderFace(t, faceNumeralsMono, false, testSize, now)

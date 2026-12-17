@@ -1302,6 +1302,10 @@ func drawFaceIcon(p *ui.Painter, face int, cx, cy, size float32, color ui.Color,
 		}
 		p.Line(cx, cy, cx+size*0.1, cy-size*0.2, size*0.036, color)
 		p.Line(cx, cy, cx-size*0.04, cy-size*0.32, size*0.036, color)
+	case faceTypograph:
+		span := ui.Span{Text: "12", Font: typographFont, Size: size * 0.34, Color: color}
+		w, h := p.MeasureText(0, span)
+		p.RichText(cx-w/2, cy-h*0.72, 0, span)
 	default:
 		rad := size * 0.27
 		var dial ui.Path

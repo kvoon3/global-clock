@@ -265,26 +265,66 @@ func drawNumeralsMonoFace(p *ui.Painter, r ui.Rect, now time.Time) {
 
 var stripesBands = [3]ui.Color{ui.Hex("#4db8e8"), ui.Hex("#153a6b"), ui.Hex("#7a52d6")}
 
+var stripeBandBounds = [4]float32{0, 0.348, 0.615, 1}
+
+func stripeBand(i int, h float32) (float32, float32) {
+	return stripeBandBounds[i] * h, stripeBandBounds[i+1] * h
+}
+
 func drawStripesFace(p *ui.Painter, r ui.Rect, now time.Time) {
 	tile, corner := watchTile(r)
 	u := tile.H / 240
 	p.Shadow(tile, corner, 0, 2*u, 10*u, 0, ui.RGBA(0, 0, 0, 0.35))
 	p.Clip(tile, corner, func() {
-		bandH := tile.H / 3
 		for i, c := range stripesBands {
-			p.Fill(ui.Rect{X: tile.X, Y: tile.Y + float32(i)*bandH, W: tile.W, H: bandH + 0.6}, c, 0)
+			top, bottom := stripeBand(i, tile.H)
+			p.Fill(ui.Rect{X: tile.X, Y: tile.Y + top, W: tile.W, H: bottom - top + 0.6}, c, 0)
 		}
 	})
 	hands := clock.HandsOf(now)
 	cx, cy := tile.X+tile.W/2, tile.Y+tile.H/2
-	white := ui.Hex("#ffffff")
-	drawPillHand(p, cx, cy, float32(hands.Hour), tile.H*0.24, tile.H*0.036, tile.H*0.03, white)
-	drawPillHand(p, cx, cy, float32(hands.Minute), tile.H*0.42, tile.H*0.036, tile.H*0.03, white)
+	drawPillHand(p, cx, cy, float32(hands.Hour), tile.H*0.24, tile.H*0.036, tile.H*0.03, watchWhite)
+	drawPillHand(p, cx, cy, float32(hands.Minute), tile.H*0.42, tile.H*0.036, tile.H*0.03, watchWhite)
 	drawPillHand(p, cx, cy, float32(hands.Second), tile.H*0.46, tile.H*0.009, tile.H*0.18, ui.RGBA(212, 216, 222, 255))
 	var hub ui.Path
 	hub.Circle(cx, cy, tile.H*0.020)
-	p.FillPath(&hub, white)
+	p.FillPath(&hub, watchWhite)
 	var pin ui.Path
 	pin.Circle(cx, cy, tile.H*0.008)
 	p.FillPath(&pin, ui.Hex("#8e8e93"))
 }
+
+const typographFont = "GFS Didot"
+
+func drawTypographFace(p *ui.Painter, r ui.Rect, now time.Time) {
+	tile, corner := watchTile(r)
+	u := tile.H / 240
+	p.Shadow(tile, corner, 0, 2*u, 10*u, 0, ui.RGBA(0, 0, 0, 0.35))
+	p.Fill(tile, ui.Hex("#f4dedd"), corner)
+	ink := ui.Hex("#2b3242")
+	size := tile.H * 0.46
+	place := func(label string, x, y float32) {
+		span := ui.Span{Text: label, Font: typographFont, Size: size, Color: ink}
+		w, h := p.MeasureText(0, span)
+		for _, off := range [4][2]float32{{0, 0}, {u, 0}, {0, u}, {u, u}} {
+			p.RichText(x-w/2+off[0], y-h/2+off[1], 0, span)
+		}
+	}
+	place("12", tile.X+tile.W*0.50, tile.Y+tile.H*0.21)
+	place("9", tile.X+tile.W*0.25, tile.Y+tile.H*0.53)
+	place("3", tile.X+tile.W*0.75, tile.Y+tile.H*0.53)
+	place("6", tile.X+tile.W*0.54, tile.Y+tile.H*0.80)
+	hands := clock.HandsOf(now)
+	cx, cy := tile.X+tile.W/2, tile.Y+tile.H/2
+	outline := ui.Hex("#b5a09c")
+	drawPillHand(p, cx, cy, float32(hands.Hour), tile.H*0.17, tile.H*0.032+2*u, tile.H*0.03, outline)
+	drawPillHand(p, cx, cy, float32(hands.Minute), tile.H*0.30, tile.H*0.032+2*u, tile.H*0.03, outline)
+	drawPillHand(p, cx, cy, float32(hands.Hour), tile.H*0.17, tile.H*0.032, tile.H*0.03, watchWhite)
+	drawPillHand(p, cx, cy, float32(hands.Minute), tile.H*0.30, tile.H*0.032, tile.H*0.03, watchWhite)
+	drawPillHand(p, cx, cy, float32(hands.Second), tile.H*0.30, tile.H*0.010, tile.H*0.05, ui.Hex("#d8453e"))
+	var hub ui.Path
+	hub.Circle(cx, cy, tile.H*0.016)
+	p.FillPath(&hub, ui.Hex("#d8453e"))
+}
+
+var watchWhite = ui.Hex("#ffffff")
