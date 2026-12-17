@@ -60,7 +60,11 @@ func TestCommittedScreenshotsShowRequestedTime(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer f.Close()
+			defer func() {
+				if err := f.Close(); err != nil {
+					t.Errorf("closing %s: %v", p, err)
+				}
+			}()
 			img, err := png.Decode(f)
 			if err != nil {
 				t.Fatalf("decoding %s: %v", p, err)

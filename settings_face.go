@@ -154,14 +154,6 @@ func drawFacePreviewSurface(p *ui.Painter, r ui.Rect, radius float32, st facePre
 	drawFacePreviewBackdrop(p, r, st.dark, st.face, st.scriptColor, radius)
 }
 
-func (w *widget) previewNow() time.Time {
-	raw := w.wallpaperNow()
-	if w.now == nil && w.zone >= 0 && w.zone < len(clock.Places) {
-		return raw.In(clock.Places[w.zone].Zone)
-	}
-	return raw
-}
-
 func previewFrameNow(w *widget, c *ui.Context) time.Time {
 	raw := c.Now()
 	if w.now != nil {
@@ -226,10 +218,6 @@ func (w *widget) facePreviewStateAt(now time.Time, animate bool) facePreviewStat
 
 func facePreviewAnimate(w *widget) bool {
 	return w != nil && w.now == nil
-}
-
-func (w *widget) facePreviewState() facePreviewState {
-	return w.facePreviewStateAt(w.previewNow(), facePreviewAnimate(w))
 }
 
 func (st facePreviewState) paintFace(p *ui.Painter, r ui.Rect, face int, inset float32) {

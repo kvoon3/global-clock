@@ -467,9 +467,8 @@ func TestClearGalleryCacheKeepsDraftAndBaselineOnlineImages(t *testing.T) {
 		saveLook:        func(prefs) {},
 		backgroundCache: map[string]*ui.Bitmap{},
 	}
-	s := newSettingsWindow(w, nil)
 	st := newSettingsTester(t, w, defaultSettingsNow())
-	s = st.s
+	s := st.s
 	draft := s.w
 	if draft.face != faceFlip {
 		t.Fatalf("draft face = %d, want flip", draft.face)

@@ -138,7 +138,6 @@ var (
 	pillColor       = ui.RGBA(0, 0, 0, 0.88)
 	pillBorder      = ui.RGBA(255, 255, 255, 0.12)
 	pillShadow      = ui.RGBA(0, 0, 0, 0.40)
-	trackColor      = ui.RGBA(255, 255, 255, 0.08)
 	idleLabelColor  = ui.RGBA(255, 255, 255, 0.66)
 	iconColor       = ui.RGBA(255, 255, 255, 0.82)
 	iconHoverColor  = ui.Hex("#ffffff")
@@ -485,36 +484,6 @@ func (w *widget) quickTogglePinnedPlace(id string) {
 		return
 	}
 	w.togglePinned(id)
-}
-
-func (w *widget) applyLook(p prefs) {
-	p = normalizePrefs(cloneLook(p))
-	w.face = p.Face
-	w.theme = p.Theme
-	w.hour12 = p.Hour12
-	w.handFont = p.Font
-	w.scriptColor = p.ScriptColor
-	w.pinnedPlaces = append([]string{}, p.Pinned...)
-	w.langPref = p.Language
-	w.lang = languageForPref(p.Language, w.systemLang)
-	if i, ok := clock.FindPlace(p.Zone); ok {
-		w.zone = i
-	}
-	w.wallpapers = cloneFaceWallpapers(p.Wallpapers)
-	cfg := defaultWallpaperConfig()
-	if key := faceBackgroundKey(w.face); key != "" {
-		cfg = w.wallpapers[key]
-	}
-	w.loadWallpaperConfig(cfg)
-	w.pickerOpen = false
-	w.zonePickerOpen = false
-	w.previousPreviewOpen = false
-	w.faceSubTab = 0
-	w.previewEpoch = time.Time{}
-	if w.tray != nil {
-		w.tray.relocalize()
-	}
-	w.notifyChanged()
 }
 
 func clamp01(v float64) float64 {

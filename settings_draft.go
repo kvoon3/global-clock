@@ -247,8 +247,3 @@ func (s *settingsWindow) settingsScrollView(c *ui.Context, key string, gap float
 	st := s.scrollState(key)
 	return ui.Scroll(c).Key("settings-scroll-" + key).Fill().Gap(gap).TrackScroll(st).HandleInput(s.smoothScrollInput(key, st)).Children(children)
 }
-
-func (s *settingsWindow) scrollFromWheel(key string, dy float32) bool {
-	st := s.scrollState(key)
-	return s.smoothScrollInput(key, st)(ui.InputEvent{Kind: ui.InputScroll, DY: dy})
-}

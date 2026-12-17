@@ -95,10 +95,6 @@ func (w *widget) refreshDropdown() {
 	}
 }
 
-func (w *widget) dropdownView(kind dropdownKind) func(*ui.Context) {
-	return w.dropdownPanelView(kind, &dropdownPanelState{})
-}
-
 func (w *widget) dropdownPanelView(kind dropdownKind, st *dropdownPanelState) func(*ui.Context) {
 	return func(c *ui.Context) {
 		c.Root().Background(ui.Transparent)
