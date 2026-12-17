@@ -406,7 +406,8 @@ func (w *widget) applyFaceLook(fl faceLook) {
 func (w *widget) lookPrefs() prefs {
 	pins := make([]string, len(w.pinnedPlaces))
 	copy(pins, w.pinnedPlaces)
-	return prefs{Face: w.face, Theme: w.theme, Hour12: w.hour12, Zone: w.place().ID, Pinned: pins, Language: w.langPref, Font: w.handFont, ScriptColor: w.scriptColor, Wallpapers: w.snapshotWallpapers()}
+	ap := w.pinned
+	return prefs{Face: w.face, Theme: w.theme, Hour12: w.hour12, Zone: w.place().ID, AlwaysOnTop: &ap, Pinned: pins, Language: w.langPref, Font: w.handFont, ScriptColor: w.scriptColor, Wallpapers: w.snapshotWallpapers()}
 }
 
 func (w *widget) currentPrefs() prefs {
@@ -1302,7 +1303,7 @@ func windowOptions(w *widget) mygo.WindowOptions {
 		Height:        size,
 		Frameless:     true,
 		Transparent:   true,
-		AlwaysOnTop:   defaultPinned,
+		AlwaysOnTop:   w.pinned,
 		DisableResize: true,
 		DisableShadow: true,
 		SkipTaskbar:   true,
@@ -1453,6 +1454,7 @@ func main() {
 		}
 		w.systemDark = mygo.Theme.IsDark()
 		w.pinnedPlaces = normalizePinned(p.Pinned)
+		w.pinned = p.alwaysOnTopOrDefault()
 		if path != "" {
 			save := coalesce(func(next prefs) { _ = savePrefs(path, next) })
 			w.saveLook = save
