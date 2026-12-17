@@ -126,7 +126,8 @@ func TestFlipDateBadgeTextCentered(t *testing.T) {
 					tt := ui.NewTesterWith(w.view, size, size, ui.TesterOptions{Now: now})
 					tt.Frame()
 					img := tt.Image()
-					r := ui.Rect{X: 0, Y: toolbarHeight, W: float32(size), H: float32(size - toolbarHeight)}
+					inset := faceInsetFor(float32(size))
+					r := ui.Rect{X: 0, Y: inset, W: float32(size), H: float32(size) - inset - w.devFaceBand()}
 					badge, _ := flipBadgeLayout(r, now, hour12, lang, flipPalette(dark))
 					_, _, _, u := faceMetrics(r)
 					top, bottom, n := 9999, -1, 0
