@@ -303,7 +303,7 @@ func TestSettingsPreviousLookPersistsAcrossRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(raw), `"version": 5`) || !strings.Contains(string(raw), `"previous"`) {
-		t.Fatalf("settings.json missing v4 previous snapshot:\n%s", raw)
+		t.Fatalf("settings.json missing v5 previous snapshot:\n%s", raw)
 	}
 	got := loadPrefs(path)
 	if !lookEqual(got, want) {

@@ -163,8 +163,9 @@ caps.
 - **Defer window changes.** A `SetSize`, `SetAlwaysOnTop`, or `Close` issued
   synchronously from a button `OnClick` did not reach the real window.
   Commit `ba1dbf0` fixed this by landing the call on the next main-loop turn,
-  as in `go w.pin(v)` in `main.go`. Any new window mutation from a press
-  handler must defer.
+  as in the coalesced `w.pin` wire in `main.go`. Any new window mutation from
+  a press handler must defer, and deferral through a `coalesce` wire also
+  keeps repeated calls in submission order.
 - **Keep the previous hover card unmounted on page-exit frames.** In MyGo
   v0.11.1, mounting an element while a keyed page exit ghost is pending can
   panic. `settings_previous.go` suppresses the card with

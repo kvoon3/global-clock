@@ -1634,7 +1634,7 @@ func wireWindow(w *widget, win *mygo.Window) {
 		return resizeLimit(b.X, b.Y, d.WorkArea)
 	}
 	w.closeWin = win.Close
-	w.pin = win.SetAlwaysOnTop
+	w.pin = coalesce(win.SetAlwaysOnTop)
 	w.refresh = win.Invalidate
 	w.present = func() {
 		win.Show()
