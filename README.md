@@ -107,7 +107,7 @@ A small desktop clock widget for macOS and Windows, written in pure Go with
 
 ## Build and run
 
-Requires Go 1.27+.
+Requires Go 1.27.4+.
 
 ```sh
 go build .
