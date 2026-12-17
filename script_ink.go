@@ -26,6 +26,7 @@ type scriptInkPreset struct {
 	Edge          ui.Color
 	Rim           float32
 	Prism         float32
+	Fill          float32
 	FallbackLight ui.Color
 	FallbackDark  ui.Color
 }
@@ -65,17 +66,17 @@ var scriptInkPresets = []scriptInkPreset{
 	},
 	{
 		Kind: scriptInkKindGlass, ID: "clear", LabelKey: "ink_glass_clear",
-		Refract: 7, Blur: 0.4, Tint: ui.RGBA(255, 255, 255, 0.06), Edge: ui.Hex("#ffffff"), Rim: 0.95,
+		Refract: 7, Blur: 0.4, Tint: ui.RGBA(255, 255, 255, 0.06), Edge: ui.Hex("#ffffff"), Rim: 0.95, Fill: 0.62,
 		FallbackLight: ui.Hex("#93a9c6"), FallbackDark: ui.Hex("#dbeafe"),
 	},
 	{
 		Kind: scriptInkKindGlass, ID: "frosted", LabelKey: "ink_glass_frosted",
-		Refract: 3.5, Blur: 6, Tint: ui.RGBA(248, 250, 252, 0.34), Edge: ui.Hex("#ffffff"), Rim: 0.72,
+		Refract: 3.5, Blur: 6, Tint: ui.RGBA(248, 250, 252, 0.34), Edge: ui.Hex("#ffffff"), Rim: 0.72, Fill: 0.85,
 		FallbackLight: ui.Hex("#7187a4"), FallbackDark: ui.Hex("#cbd5e1"),
 	},
 	{
 		Kind: scriptInkKindGlass, ID: "prism", LabelKey: "ink_glass_prism",
-		Refract: 6, Blur: 2.5, Tint: ui.RGBA(226, 222, 255, 0.10), Edge: ui.Hex("#ffffff"), Rim: 0.95, Prism: 1,
+		Refract: 6, Blur: 2.5, Tint: ui.RGBA(226, 222, 255, 0.10), Edge: ui.Hex("#ffffff"), Rim: 0.95, Prism: 1, Fill: 0.72,
 		FallbackLight: ui.Hex("#8391c9"), FallbackDark: ui.Hex("#ddd6fe"),
 	},
 }
@@ -209,6 +210,7 @@ var Fallback vec4
 var Rim float
 var Prism float
 var Light vec2
+var Fill float
 
 func hue(t float) vec3 {
 	return 0.5 + 0.5*cos(6.2831853*(t + vec3(0.0, 0.3333, 0.6667)))
@@ -216,7 +218,7 @@ func hue(t float) vec3 {
 
 func LayerEffect(pos vec2) vec4 {
 	cov := layerSample(pos).a
-	if cov <= 0.004 {
+	if cov <= 0.004 && backdropSample(pos).a >= 0.999 {
 		return vec4(0.0, 0.0, 0.0, 0.0)
 	}
 	sz := max(rectSize(), vec2(0.0001))
@@ -266,7 +268,32 @@ func LayerEffect(pos vec2) vec4 {
 	rgb = rgb * (1.0 - 0.28*shade)
 	rgb = clamp(rgb, vec3(0.0), vec3(1.0))
 	a := clamp(cov, 0.0, 1.0)
-	return vec4(rgb*a, a)
+	empty := 1.0 - clamp(b.a, 0.0, 1.0)
+	if empty <= 0.001 {
+		return vec4(rgb*a, a)
+	}
+	mat := mix(Fallback.rgb, vec3(1.0), (1.0-uv.y)*0.65)
+	if Prism > 0.0 {
+		mat = mix(mat, hue(uv.x*1.1 + uv.y*0.7 + 0.15), Prism*0.2)
+	}
+	mat = mix(mat, rimCol, rimLit)
+	mat = mat * (1.0 - 0.28*shade)
+	mat = clamp(mat + vec3(glint*0.55), vec3(0.0), vec3(1.0))
+	da := a * Fill
+	shift := 2.2 * winScale
+	sp := pos - vec2(0.0, shift)
+	acc := layerSample(sp).a
+	acc = acc + layerSample(sp + vec2(stepLen, 0.0)).a
+	acc = acc + layerSample(sp - vec2(stepLen, 0.0)).a
+	acc = acc + layerSample(sp + vec2(0.0, stepLen)).a
+	acc = acc + layerSample(sp - vec2(0.0, stepLen)).a
+	acc = acc + layerSample(sp + vec2(stepLen, stepLen)).a
+	acc = acc + layerSample(sp - vec2(stepLen, stepLen)).a
+	acc = acc + layerSample(sp + vec2(stepLen, -stepLen)).a
+	acc = acc + layerSample(sp - vec2(stepLen, -stepLen)).a
+	sa := clamp(acc/9.0, 0.0, 1.0) * 0.42 * empty * (1.0 - a)
+	fa := da + sa*(1.0-da)
+	return vec4(mat*da, fa)
 }
 `
 
@@ -348,6 +375,7 @@ func scriptGlassEffect(spec string, dark bool, size float32) (shader.Effect, boo
 			"Rim":      preset.Rim,
 			"Prism":    preset.Prism,
 			"Light":    [2]float32{0.45, 0.85},
+			"Fill":     preset.Fill,
 		},
 	}), true
 }

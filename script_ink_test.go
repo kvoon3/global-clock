@@ -325,7 +325,7 @@ func TestGlassScriptInkRendering(t *testing.T) {
 	if masked < 200 {
 		t.Fatalf("glass ink mask has %d pixels, want visible glass text with no background", masked)
 	}
-	if n := countOpaque(plain, 180); n < 200 {
+	if n := countOpaque(plain, 150); n < 200 {
 		t.Errorf("glass clear no-background has %d visible pixels, want >= 200", n)
 	}
 	green := renderScriptInk(t, "glass:clear", false, false, langEN, size, greenPath)
@@ -352,10 +352,10 @@ func TestGlassScriptInkRendering(t *testing.T) {
 	if bytes.Equal(plain.Pix, frosted.Pix) || bytes.Equal(plain.Pix, prism.Pix) || bytes.Equal(frosted.Pix, prism.Pix) {
 		t.Error("glass presets clear, frosted and prism do not render distinctly")
 	}
-	if n := countOpaque(frosted, 180); n < 200 {
+	if n := countOpaque(frosted, 150); n < 200 {
 		t.Errorf("frosted glass no-background visible pixels = %d, want >= 200", n)
 	}
-	if n := countOpaque(prism, 180); n < 200 {
+	if n := countOpaque(prism, 150); n < 200 {
 		t.Errorf("prism glass no-background visible pixels = %d, want >= 200", n)
 	}
 	darkPlain := renderScriptInk(t, "glass:clear", true, false, langEN, size, "")
