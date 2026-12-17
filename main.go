@@ -887,6 +887,9 @@ func (w *widget) view(c *ui.Context) {
 	if activeMotion {
 		c.AnimationFrame()
 	}
+	if w.face == faceIOS && !activeMotion && w.now == nil && !c.WindowHidden() {
+		c.AnimationFrame()
+	}
 	next := now.Truncate(time.Second).Add(time.Second)
 	delay := next.Sub(now)
 	if !activeMotion && showDynamic && !c.WindowHidden() {
@@ -1262,6 +1265,17 @@ func drawFaceIcon(p *ui.Painter, face int, cx, cy, size float32, color ui.Color,
 		span := ui.Span{Text: "12", Font: handFamily, Size: size * 0.52, Weight: 600, Color: color}
 		w, h := p.MeasureText(0, span)
 		p.RichText(cx-w/2, cy-h/2-size*0.03, 0, span)
+	case faceIOS:
+		rad := size * 0.27
+		var dial ui.Path
+		dial.Circle(cx, cy, rad)
+		p.StrokePath(&dial, 1.5, color)
+		p.Line(cx, cy, cx-rad*0.42, cy-rad*0.38, 1.9, color)
+		p.Line(cx, cy, cx+rad*0.62, cy-rad*0.5, 1.6, color)
+		p.Line(cx, cy, cx, cy+rad*0.68, 1.1, ui.Hex("#ff9500"))
+		var dot ui.Path
+		dot.Circle(cx, cy, 1.3)
+		p.FillPath(&dot, color)
 	default:
 		rad := size * 0.27
 		var dial ui.Path

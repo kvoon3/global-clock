@@ -445,6 +445,14 @@ func TestSettingsFaceTabSwitchesDraftFace(t *testing.T) {
 		if !ok {
 			t.Fatalf("face card %q not found", label)
 		}
+		if r.H < settingsFaceCardH-0.5 {
+			scrollFaceContent(st, settingsFaceCardH-r.H+4)
+			r, ok = st.tt.Find(label)
+			if !ok {
+				t.Fatalf("face card %q not found after scrolling", label)
+			}
+			scrollFaceTop(st)
+		}
 		cards[i] = r
 		if math.Abs(float64(r.W-cellW)) > 0.5 || math.Abs(float64(r.H-settingsFaceCardH)) > 0.5 {
 			t.Errorf("face card %q size = %.1fx%.1f, want %.1fx%d", label, r.W, r.H, cellW, settingsFaceCardH)

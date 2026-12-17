@@ -126,6 +126,17 @@ func HandsOf(t time.Time) Hands {
 	}
 }
 
+func HandsOfSmooth(t time.Time) Hands {
+	sec := float64(t.Second()) + float64(t.Nanosecond())/1e9
+	minute := float64(t.Minute()) + sec/60
+	hour := float64(t.Hour()%12) + minute/60
+	return Hands{
+		Hour:   hour * (math.Pi / 6),
+		Minute: minute * (math.Pi / 30),
+		Second: sec * (math.Pi / 30),
+	}
+}
+
 func HandsOf24(t time.Time) Hands {
 	hour := float64(t.Hour()) + float64(t.Minute())/60 + float64(t.Second())/3600
 	minute := float64(t.Minute()) + float64(t.Second())/60
