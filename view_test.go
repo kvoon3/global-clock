@@ -1200,6 +1200,23 @@ func TestPinToggle(t *testing.T) {
 	}
 }
 
+func TestPinTogglesStayOrdered(t *testing.T) {
+	w := &widget{pinned: defaultPinned}
+	var order []bool
+	w.pin = func(v bool) { order = append(order, v) }
+	for i := range 64 {
+		w.setPinned(i%2 == 1)
+	}
+	if len(order) != 64 {
+		t.Fatalf("pin called %d times, want 64", len(order))
+	}
+	for i, v := range order {
+		if want := i%2 == 1; v != want {
+			t.Fatalf("pin call %d got %v, want %v; full order %v", i, v, want, order)
+		}
+	}
+}
+
 func TestCloseButtonCloses(t *testing.T) {
 	closed := make(chan struct{}, 1)
 	w := &widget{closeWin: func() { closed <- struct{}{} }}
