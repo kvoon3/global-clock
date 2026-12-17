@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"global-clock/clock"
 	"image"
 	"image/color"
 	"math"
@@ -10,7 +11,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"global-clock/clock"
 )
 
 func isLight(c color.RGBA) bool {
@@ -327,7 +327,8 @@ func TestFaceTransitionAnimatesAndSettles(t *testing.T) {
 	top := toolbarHeight + 30
 	faceRegion := func(img interface {
 		At(int, int) color.Color
-	}) []byte {
+	},
+	) []byte {
 		return litRegion(img, 0, top, testSize, testSize-top-resizeZone)
 	}
 	for _, tc := range pairs {

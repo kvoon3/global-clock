@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"global-clock/clock"
 	"log"
 	"math"
 	"os"
@@ -12,7 +13,6 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"global-clock/clock"
 )
 
 const appVersion = "0.5.0"
@@ -1142,6 +1142,7 @@ func (w *widget) updateNotice(c *ui.Context) {
 		b.OnClick(w.checkUpdate)
 	}
 }
+
 func (w *widget) resizeHandle(c *ui.Context, dragging bool) {
 	zone := resizeZoneFor(w.windowSize)
 	hs := handleSizeFor(w.windowSize)

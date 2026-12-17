@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"global-clock/clock"
 	"image"
 	"image/color"
 	"math"
@@ -10,7 +11,6 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"global-clock/clock"
 )
 
 const testSize = 320

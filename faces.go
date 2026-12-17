@@ -2,13 +2,13 @@ package main
 
 import (
 	"fmt"
+	"global-clock/clock"
 	"math"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"global-clock/clock"
 )
 
 const (

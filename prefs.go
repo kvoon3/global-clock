@@ -2,12 +2,11 @@ package main
 
 import (
 	"encoding/json"
+	"global-clock/clock"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-
-	"global-clock/clock"
 )
 
 const (

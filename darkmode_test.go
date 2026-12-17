@@ -2,11 +2,11 @@ package main
 
 import (
 	"bytes"
+	"global-clock/clock"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"global-clock/clock"
 )
 
 func TestDarkModeOverrideStateMachine(t *testing.T) {

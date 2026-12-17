@@ -1,6 +1,7 @@
 package main
 
 import (
+	"global-clock/clock"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,7 +9,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"global-clock/clock"
 )
 
 func TestSettingsFaceDraftSaveAndDesktopIsolation(t *testing.T) {

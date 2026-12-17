@@ -1,13 +1,13 @@
 package main
 
 import (
+	"global-clock/clock"
 	"strconv"
 	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"global-clock/clock"
 )
 
 const (

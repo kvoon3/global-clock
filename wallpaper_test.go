@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"global-clock/clock"
 	"image"
 	"image/color"
 	"os"
@@ -12,7 +13,6 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"global-clock/clock"
 )
 
 func singleWallpaper(spec string) wallpaperConfig {

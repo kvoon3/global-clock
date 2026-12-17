@@ -58,6 +58,8 @@ linters:
           - forbidigo
 
 formatters:
-  # Trial at this commit: gofumpt flags 15 files and goimports 14; gofmt is clean.
+  # Before enabling, gofumpt flagged 15 files and goimports 14, and gofmt was clean.
   enable:
     - gofmt
+    - gofumpt
+    - goimports

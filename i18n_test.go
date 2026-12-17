@@ -1,12 +1,12 @@
 package main
 
 import (
+	"global-clock/clock"
 	"reflect"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"global-clock/clock"
 )
 
 func TestTranslationsComplete(t *testing.T) {

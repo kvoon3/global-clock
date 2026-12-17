@@ -1,10 +1,10 @@
 package main
 
 import (
+	"global-clock/clock"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"global-clock/clock"
 )
 
 const (
