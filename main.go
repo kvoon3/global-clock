@@ -1276,6 +1276,16 @@ func drawFaceIcon(p *ui.Painter, face int, cx, cy, size float32, color ui.Color,
 		var dot ui.Path
 		dot.Circle(cx, cy, 1.3)
 		p.FillPath(&dot, color)
+	case faceNumeralsDuo:
+		gap := size * 0.05
+		d := size * 0.36
+		gw := d * watchDigitAspect
+		x0 := cx - (2*gw + gap) / 2
+		y0 := cy - d - gap/2
+		drawWatchDigit(p, '1', x0, y0, gw, d, color)
+		drawWatchDigit(p, '0', x0+gw+gap, y0, gw, d, color)
+		drawWatchDigit(p, '0', x0, y0+d+gap, gw, d, color)
+		drawWatchDigit(p, '0', x0+gw+gap, y0+d+gap, gw, d, color)
 	default:
 		rad := size * 0.27
 		var dial ui.Path

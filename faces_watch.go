@@ -1,0 +1,174 @@
+package main
+
+import (
+	"fmt"
+	"math"
+	"strconv"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+const (
+	watchDigitAspect    = 0.844
+	watchGlyphUnitWidth = 0.72
+)
+
+var numeralsDuoDigit = ui.Hex("#8f94ea")
+
+type watchPt struct {
+	x, y, r float32
+}
+
+const (
+	watchCornerBig  = 0.16
+	watchCornerStep = 0.06
+	watchCornerTip  = 0.08
+)
+
+var watchDigits = map[rune][]watchPt{
+	'1': {{0.265, 0, 0.095}, {0.455, 0, 0.095}, {0.455, 1, 0.095}, {0.265, 1, 0.095}},
+	'2': {{0, 0.19, 0}, {0, 0, watchCornerBig}, {0.72, 0, watchCornerBig}, {0.72, 0.595, watchCornerStep}, {0.19, 0.595, 0}, {0.19, 0.81, 0}, {0.72, 0.81, watchCornerBig}, {0.72, 1, watchCornerBig}, {0, 1, watchCornerBig}, {0, 0.405, watchCornerBig}, {0.53, 0.405, 0}, {0.53, 0.19, 0}},
+	'3': {{0, 0, watchCornerBig}, {0.72, 0, watchCornerBig}, {0.72, 1, watchCornerBig}, {0, 1, watchCornerBig}, {0, 0.81, 0}, {0.53, 0.81, 0}, {0.53, 0.595, 0}, {0.10, 0.595, watchCornerTip}, {0.10, 0.405, watchCornerTip}, {0.53, 0.405, 0}, {0.53, 0.19, 0}, {0, 0.19, 0}},
+	'4': {{0, 0, watchCornerBig}, {0.19, 0, 0}, {0.19, 0.405, 0}, {0.53, 0.405, 0}, {0.53, 0, 0}, {0.72, 0, watchCornerBig}, {0.72, 1, watchCornerBig}, {0.53, 1, 0}, {0.53, 0.595, 0}, {0, 0.595, watchCornerBig}},
+	'5': {{0, 0, watchCornerBig}, {0.72, 0, watchCornerBig}, {0.72, 0.19, 0}, {0.19, 0.19, 0}, {0.19, 0.405, 0}, {0.72, 0.405, watchCornerStep}, {0.72, 1, watchCornerBig}, {0, 1, watchCornerBig}, {0, 0.81, 0}, {0.53, 0.81, 0}, {0.53, 0.595, 0}, {0, 0.595, watchCornerStep}},
+	'6': {{0, 0, watchCornerBig}, {0.72, 0, watchCornerBig}, {0.72, 0.19, 0}, {0.19, 0.19, 0}, {0.19, 0.405, 0}, {0.72, 0.405, watchCornerStep}, {0.72, 1, watchCornerBig}, {0, 1, watchCornerBig}},
+	'7': {{0, 0, watchCornerBig}, {0.72, 0, watchCornerBig}, {0.72, 1, watchCornerBig}, {0.53, 1, 0}, {0.53, 0.19, 0}, {0, 0.19, 0}},
+	'9': {{0, 0, watchCornerBig}, {0.72, 0, watchCornerBig}, {0.72, 1, watchCornerBig}, {0, 1, watchCornerBig}, {0, 0.81, 0}, {0.53, 0.81, 0}, {0.53, 0.595, 0}, {0, 0.595, watchCornerStep}},
+}
+
+func watchTile(r ui.Rect) (ui.Rect, float32) {
+	const inset = 6
+	side := max(min(r.W, r.H)-2*inset, 2)
+	tile := ui.Rect{X: r.X + (r.W-side)/2, Y: r.Y + (r.H-side)/2, W: side, H: side}
+	return tile, side * 0.16
+}
+
+func appendRoundedRect(path *ui.Path, x, y, w, h, r float32) {
+	r = min(r, w/2, h/2)
+	const k = 0.5523
+	path.MoveTo(x+r, y)
+	path.LineTo(x+w-r, y)
+	path.CubeTo(x+w-r*(1-k), y, x+w, y+r*(1-k), x+w, y+r)
+	path.LineTo(x+w, y+h-r)
+	path.CubeTo(x+w, y+h-r*(1-k), x+w-r*(1-k), y+h, x+w-r, y+h)
+	path.LineTo(x+r, y+h)
+	path.CubeTo(x+r*(1-k), y+h, x, y+h-r*(1-k), x, y+h-r)
+	path.LineTo(x, y+r)
+	path.CubeTo(x, y+r*(1-k), x+r*(1-k), y, x+r, y)
+	path.Close()
+}
+
+func appendWatchRing(path *ui.Path, ox, oy, s, sx float32, pts []watchPt) {
+	const k = 0.5523
+	n := len(pts)
+	for i := range pts {
+		cur := pts[i]
+		prev := pts[(i+n-1)%n]
+		next := pts[(i+1)%n]
+		cx := ox + cur.x*sx
+		cy := oy + cur.y*s
+		inX, inY := cx-(ox+prev.x*sx), cy-(oy+prev.y*s)
+		outX, outY := (ox+next.x*sx)-cx, (oy+next.y*s)-cy
+		inLen := float32(math.Hypot(float64(inX), float64(inY)))
+		outLen := float32(math.Hypot(float64(outX), float64(outY)))
+		if inLen < 0.0001 || outLen < 0.0001 {
+			continue
+		}
+		r := min(cur.r*s, inLen/2, outLen/2)
+		ax, ay := cx-inX/inLen*r, cy-inY/inLen*r
+		bx, by := cx+outX/outLen*r, cy+outY/outLen*r
+		if i == 0 {
+			path.MoveTo(ax, ay)
+		} else {
+			path.LineTo(ax, ay)
+		}
+		if r > 0.01 {
+			path.CubeTo(cx-inX/inLen*r*(1-k), cy-inY/inLen*r*(1-k), cx+outX/outLen*r*(1-k), cy+outY/outLen*r*(1-k), bx, by)
+		} else {
+			path.LineTo(cx, cy)
+		}
+	}
+	path.Close()
+}
+
+func drawWatchDigit(p *ui.Painter, d rune, cx, cy, cw, ch float32, color ui.Color) {
+	gh := ch
+	gw := watchDigitAspect * gh
+	if gw > cw {
+		gw = cw
+		gh = gw / watchDigitAspect
+	}
+	gx := cx + (cw-gw)/2
+	gy := cy + (ch-gh)/2
+	if d == '0' || d == '6' || d == '8' || d == '9' {
+		var path ui.Path
+		path.FillRule(ui.EvenOdd)
+		if d == '6' || d == '9' {
+			appendWatchRing(&path, gx, gy, gh, gw/watchGlyphUnitWidth, watchDigits[d])
+		} else {
+			appendRoundedRect(&path, gx, gy, gw, gh, gh*watchCornerBig)
+		}
+		switch d {
+		case '0':
+			appendRoundedRect(&path, gx+gw*0.265, gy+gh*0.19, gw*0.47, gh*0.62, gh*0.03)
+		case '8':
+			appendRoundedRect(&path, gx+gw*0.265, gy+gh*0.19, gw*0.47, gh*0.215, gh*0.05)
+			appendRoundedRect(&path, gx+gw*0.265, gy+gh*0.595, gw*0.47, gh*0.215, gh*0.05)
+		case '6':
+			appendRoundedRect(&path, gx+gw*0.265, gy+gh*0.595, gw*0.47, gh*0.215, gh*0.03)
+		case '9':
+			appendRoundedRect(&path, gx+gw*0.265, gy+gh*0.19, gw*0.47, gh*0.215, gh*0.03)
+		}
+		p.FillPath(&path, color)
+		return
+	}
+	pts, ok := watchDigits[d]
+	if !ok {
+		return
+	}
+	var path ui.Path
+	appendWatchRing(&path, gx, gy, gh, gw/watchGlyphUnitWidth, pts)
+	p.FillPath(&path, color)
+}
+
+func drawNumeralsDuoFace(p *ui.Painter, r ui.Rect, now time.Time) {
+	tile, corner := watchTile(r)
+	u := tile.W / 240
+	p.Shadow(tile, corner, 0, 2*u, 10*u, 0, ui.RGBA(0, 0, 0, 0.35))
+	p.Fill(tile, ui.Hex("#050505"), corner)
+	pad, gap := tile.W*0.033, tile.W*0.052
+	availW, availH := tile.W-2*pad, tile.W-2*pad
+	h := (availH - gap) / 2
+	hour := now.Hour() % 12
+	if hour == 0 {
+		hour = 12
+	}
+	rows := [2]string{strconv.Itoa(hour), fmt.Sprintf("%02d", now.Minute())}
+	for row, digits := range rows {
+		width := -gap
+		for _, ch := range digits {
+			width += duoAdvance(ch) * h + gap
+		}
+		if width > availW {
+			h *= availW / width
+		}
+		x := tile.X + (tile.W-width)/2
+		y := tile.Y + pad + (h+gap)*float32(row)
+		for _, ch := range digits {
+			adv := duoAdvance(ch) * h
+			if ch == '1' {
+				drawWatchDigit(p, ch, x+adv/2-watchDigitAspect*h/2, y, watchDigitAspect*h, h, numeralsDuoDigit)
+			} else {				drawWatchDigit(p, ch, x, y, adv, h, numeralsDuoDigit)
+			}
+			x += adv + gap
+		}
+	}
+}
+
+func duoAdvance(ch rune) float32 {
+	if ch == '1' {
+		return watchDigitAspect / 2
+	}
+	return watchDigitAspect
+}
