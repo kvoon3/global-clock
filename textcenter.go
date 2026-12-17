@@ -30,7 +30,9 @@ var shapedCache sync.Map
 func shapedSpan(span ui.Span) *ui.TextLayout {
 	key := shapedKey{span.Text, span.Font, span.Size, span.Weight, span.LetterSpacing, span.Italic}
 	if v, ok := shapedCache.Load(key); ok {
-		return v.(*ui.TextLayout)
+		if layout, ok := v.(*ui.TextLayout); ok {
+			return layout
+		}
 	}
 	shape := span
 	shape.Color = ui.Color{}
@@ -64,7 +66,9 @@ func scriptInkOffsetRatio(text, family string, weight int) float32 {
 	}
 	key := inkOffsetKey{text, family, weight}
 	if v, ok := inkOffsetCache.Load(key); ok {
-		return v.(float32)
+		if ratio, ok := v.(float32); ok {
+			return ratio
+		}
 	}
 	ratio := measureInkOffsetRatio(text, family, weight)
 	inkOffsetCache.Store(key, ratio)

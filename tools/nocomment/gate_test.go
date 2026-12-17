@@ -10,8 +10,9 @@ func TestCommentPolicyEnforced(t *testing.T) {
 	if root == "" {
 		t.Skip("not run inside the repo (no go.mod above)")
 	}
-	var fails []string
-	for _, p := range goFiles(root) {
+	files := goFiles(root)
+	fails := make([]string, 0, len(files))
+	for _, p := range files {
 		fails = append(fails, fileFails(p)...)
 	}
 	if len(fails) == 0 {

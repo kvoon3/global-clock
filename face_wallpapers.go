@@ -23,15 +23,6 @@ func (w *widget) snapshotWallpapers() faceWallpapers {
 	return cloneFaceWallpapers(w.ensureWallpapers())
 }
 
-func (w *widget) loadFaceWallpaperConfig(wps faceWallpapers) bool {
-	w.wallpapers = normalizeFaceWallpapers(wps)
-	cfg := defaultWallpaperConfig()
-	if key := faceBackgroundKey(w.face); key != "" {
-		cfg = w.wallpapers[key]
-	}
-	return w.loadWallpaperConfig(cfg)
-}
-
 func (w *widget) switchFace(face int) bool {
 	if face < 0 || face >= faceCount || face == w.face {
 		return false

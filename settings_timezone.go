@@ -1,10 +1,10 @@
 package main
 
 import (
+	"global-clock/clock"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"global-clock/clock"
 )
 
 type zoneRow struct {
@@ -43,7 +43,7 @@ func (w *widget) settingsTimezonePanel(c *ui.Context, contentW float32) {
 	backLabel := w.lang.tr("color_back")
 	ui.Column(c).Fill().Width(contentW).Gap(10).Children(func() {
 		ui.Row(c).Width(contentW).AlignItems(ui.Center).Gap(8).Children(func() {
-			back := ui.ButtonBase(c.Key("settings-zone-back")).Height(28).Padding(0, 10).Radius(8).Label(backLabel)
+			back := ui.ButtonBase(c.Key("settings-zone-back")).Height(28).Padding(0, 10).Radius(radiusButton).Label(backLabel)
 			backBg := ui.RGBA(255, 255, 255, 0.08)
 			if back.Hovered() {
 				backBg = controlHoverBg
@@ -93,7 +93,7 @@ func (w *widget) settingsZoneRow(c *ui.Context, row zoneRow, now time.Time) {
 	local := scriptTimeText(now.In(place.Zone), w.hour12, w.lang)
 	anim := ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut}
 	ui.Row(c).Key("settings-zone-row-" + row.id).FillWidth().AlignItems(ui.Center).Gap(4).Children(func() {
-		b := ui.ButtonBase(c.Key("settings-zone-place-" + row.id)).Grow(1).Height(44).Radius(8).Label(label).Justify(ui.Start)
+		b := ui.ButtonBase(c.Key("settings-zone-place-" + row.id)).Grow(1).Height(44).Radius(radiusButton).Label(label).Justify(ui.Start)
 		selected := row.idx == w.zone
 		targetBg := ui.Transparent
 		targetBorder := ui.RGBA(255, 255, 255, 0.08)
@@ -130,7 +130,7 @@ func (w *widget) settingsZoneRow(c *ui.Context, row zoneRow, now time.Time) {
 		if row.pinned {
 			pinText = w.lang.trf("unpin_place_fmt", label)
 		}
-		pb := ui.ButtonBase(c.Key("settings-zone-pin-" + row.id)).Width(30).Height(44).Radius(8).Label(pinText)
+		pb := ui.ButtonBase(c.Key("settings-zone-pin-" + row.id)).Width(30).Height(44).Radius(radiusButton).Label(pinText)
 		pinTargetBg := ui.Transparent
 		if pb.Hovered() {
 			pinTargetBg = controlHoverBg

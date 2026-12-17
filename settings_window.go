@@ -15,10 +15,6 @@ const (
 )
 
 const (
-	settingsTabCount = settingsTabAbout + 1
-)
-
-const (
 	settingsWindowW     = 640
 	settingsWindowH     = 720
 	settingsWindowMinW  = 560
@@ -201,7 +197,7 @@ func (s *settingsWindow) open() {
 		if s.base != nil {
 			s.base.pickerOpen = false
 			s.base.zonePickerOpen = false
-				s.base.previousPreviewOpen = false
+			s.base.previousPreviewOpen = false
 		}
 		s.previousPreviewOpen = false
 	})

@@ -1,13 +1,13 @@
 package main
 
 import (
+	"global-clock/clock"
 	"strconv"
 	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"global-clock/clock"
 )
 
 const (
@@ -39,9 +39,10 @@ func (w *widget) dropdownPanelSize(kind dropdownKind) (int, int) {
 	case dropdownPlace:
 		return 248, 340
 	case dropdownFace:
-		return 176, 148
+		return 176, 174
+	default:
+		return 0, 0
 	}
-	return 0, 0
 }
 
 func faceUsesHandFont(face int) bool {
@@ -95,10 +96,6 @@ func (w *widget) refreshDropdown() {
 	}
 }
 
-func (w *widget) dropdownView(kind dropdownKind) func(*ui.Context) {
-	return w.dropdownPanelView(kind, &dropdownPanelState{})
-}
-
 func (w *widget) dropdownPanelView(kind dropdownKind, st *dropdownPanelState) func(*ui.Context) {
 	return func(c *ui.Context) {
 		c.Root().Background(ui.Transparent)
@@ -108,6 +105,8 @@ func (w *widget) dropdownPanelView(kind dropdownKind, st *dropdownPanelState) fu
 			root = w.placeMenuView(c)
 		case dropdownFace:
 			root = w.faceMenuView(c)
+		default:
+			return
 		}
 		entered := ui.Local(root, "entered", func() bool { return false })
 		pose := ui.Pose{}
@@ -126,7 +125,7 @@ func (w *widget) dropdownPanelView(kind dropdownKind, st *dropdownPanelState) fu
 }
 
 func (w *widget) placeMenuView(c *ui.Context) ui.Element {
-	root := ui.Column(c).Fill().Background(pillColor).Radius(12).Padding(4)
+	root := ui.Column(c).Fill().Background(pillColor).Radius(radiusCard).Padding(4)
 	root.Children(func() {
 		pinnedSet := map[string]bool{}
 		var pinned, others []int
@@ -152,7 +151,7 @@ func (w *widget) placeMenuView(c *ui.Context) ui.Element {
 			label := w.lang.placeLabel(id)
 			anim := ui.Animation{Duration: dropdownRowColorAnim, Ease: ui.EaseOut}
 			ui.Row(c).Key("place-row-" + id).Transition(ui.ElementTransition{Duration: dropdownPanelDuration, Position: true}).AlignItems(ui.Center).Gap(2).Children(func() {
-				b := ui.ButtonBase(c.Key("place-item-"+id)).Grow(1).Height(24).Padding(0, 8).Radius(7).Label(label).Justify(ui.Start)
+				b := ui.ButtonBase(c.Key("place-item-"+id)).Grow(1).Height(24).Padding(0, 8).Radius(radiusButton).Label(label).Justify(ui.Start)
 				hovered := b.Hovered()
 				targetBg := ui.Transparent
 				if hovered {
@@ -178,7 +177,7 @@ func (w *widget) placeMenuView(c *ui.Context) ui.Element {
 				if isPinned {
 					pinText = w.lang.trf("unpin_place_fmt", label)
 				}
-				pb := ui.ButtonBase(c.Key("place-pin-" + id)).Width(22).Height(22).Radius(999).Label(pinText)
+				pb := ui.ButtonBase(c.Key("place-pin-" + id)).Width(22).Height(22).Radius(radiusPill).Label(pinText)
 				pinHovered := pb.Hovered()
 				pinTargetBg := ui.Transparent
 				if pinHovered {
@@ -225,11 +224,11 @@ func (w *widget) placeMenuView(c *ui.Context) ui.Element {
 }
 
 func (w *widget) faceMenuView(c *ui.Context) ui.Element {
-	root := ui.Column(c).Fill().Background(pillColor).Radius(12).Padding(4)
+	root := ui.Column(c).Fill().Background(pillColor).Radius(radiusCard).Padding(4)
 	root.Children(func() {
 		for i := 0; i < faceCount; i++ {
 			label := w.lang.faceLabel(i)
-			b := ui.ButtonBase(c.Key("face-item-"+strconv.Itoa(i))).Padding(5, 8).Radius(8).Label(label).Justify(ui.Start)
+			b := ui.ButtonBase(c.Key("face-item-"+strconv.Itoa(i))).Padding(5, 8).Radius(radiusButton).Label(label).Justify(ui.Start)
 			hovered := b.Hovered()
 			targetBg := ui.Transparent
 			if hovered {

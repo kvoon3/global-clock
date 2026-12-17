@@ -29,7 +29,7 @@ func (s *settingsWindow) view(c *ui.Context) {
 	if s.full {
 		root.Radius(0)
 	} else {
-		root.Radius(20)
+		root.Radius(radiusWindow)
 	}
 	root.Children(func() {
 		s.header(c)
@@ -86,7 +86,7 @@ func (s *settingsWindow) header(c *ui.Context) {
 }
 
 func (s *settingsWindow) windowButton(c *ui.Context, key, label string, closeBtn bool, onClick func(), draw func(p *ui.Painter, cx, cy float32, col ui.Color)) {
-	b := ui.ButtonBase(c.Key(key)).Width(30).Height(30).Radius(9).Label(label)
+	b := ui.ButtonBase(c.Key(key)).Width(30).Height(30).Radius(radiusButton).Label(label)
 	hovered := b.Hovered()
 	pressed := b.Pressed()
 	bg := ui.Transparent
@@ -140,7 +140,7 @@ func (s *settingsWindow) sidebar(c *ui.Context) {
 	w := s.w
 	tabs := settingsVisibleTabs(w)
 	topCount := len(tabs) - 1
-	block := ui.Column(c).Width(settingsSidebarW).Radius(16).Background(ui.RGBA(255, 255, 255, 0.055)).Padding(settingsSidebarPad).Gap(settingsSidebarGap)
+	block := ui.Column(c).Width(settingsSidebarW).Radius(radiusOverlay).Background(ui.RGBA(255, 255, 255, 0.055)).Padding(settingsSidebarPad).Gap(settingsSidebarGap)
 	slot := float32(0)
 	for i, id := range tabs {
 		if id == w.settingsTab {
@@ -176,7 +176,7 @@ func settingsCapsuleY(r ui.Rect, slot float32, topCount int) float32 {
 func (s *settingsWindow) sidebarTabItem(c *ui.Context, id int) {
 	w := s.w
 	label := settingsTabLabel(w, id)
-	b := ui.ButtonBase(c.Key(fmt.Sprintf("settings-tab-%d", id))).Width(settingsSidebarW - 2*settingsSidebarPad).Height(settingsTabItemH).Radius(settingsTabItemH / 2).Label(label)
+	b := ui.ButtonBase(c.Key(fmt.Sprintf("settings-tab-%d", id))).Width(settingsSidebarW - 2*settingsSidebarPad).Height(settingsTabItemH).Radius(radiusPill).Label(label)
 	fg := idleLabelColor
 	if id == w.settingsTab {
 		fg = ui.Hex("#0a0a0a")
@@ -253,14 +253,15 @@ func (s *settingsWindow) footer(c *ui.Context, contentW float32) {
 }
 
 func settingsFooterButton(c *ui.Context, key, label string, primary, enabled bool, onClick func()) {
-	b := ui.ButtonBase(c.Key(key)).Height(settingsButtonH).Padding(0, 18).Radius(10).Label(label).Disabled(!enabled).DimDisabled(false)
+	b := ui.ButtonBase(c.Key(key)).Height(settingsButtonH).Padding(0, 18).Radius(radiusButton).Label(label).Disabled(!enabled).DimDisabled(false)
 	hovered := b.Hovered() && enabled
 	pressed := b.Pressed() && enabled
 	anim := ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseOut}
 	targetBg := ui.Transparent
 	targetFg := uiTextColor
 	borderColor := pillBorder
-	if primary {
+	switch {
+	case primary:
 		targetBg = uiTextColor
 		targetFg = ui.Hex("#0a0a0a")
 		borderColor = uiTextColor
@@ -269,10 +270,10 @@ func settingsFooterButton(c *ui.Context, key, label string, primary, enabled boo
 			targetFg = ui.RGBA(255, 255, 255, 0.42)
 			borderColor = ui.RGBA(255, 255, 255, 0.08)
 		}
-	} else if !enabled {
+	case !enabled:
 		targetFg = ui.RGBA(255, 255, 255, 0.38)
 		borderColor = ui.RGBA(255, 255, 255, 0.07)
-	} else if hovered {
+	case hovered:
 		targetBg = controlHoverBg
 		if pressed {
 			targetBg = controlPressBg
@@ -301,7 +302,7 @@ func (w *widget) settingsAboutPage(c *ui.Context, cardW float32) {
 
 func settingsSection(c *ui.Context, title string, cardW float32, children func(innerW float32)) {
 	innerW := cardW - 2*settingsSectionPadH
-	ui.Column(c).Width(cardW).Background(ui.RGBA(255, 255, 255, 0.055)).Radius(14).Padding(settingsSectionPadV, settingsSectionPadH).Gap(settingsSectionGap).Children(func() {
+	ui.Column(c).Width(cardW).Background(ui.RGBA(255, 255, 255, 0.055)).Radius(radiusCard).Padding(settingsSectionPadV, settingsSectionPadH).Gap(settingsSectionGap).Children(func() {
 		ui.Text(c, title).FontSize(11).FontWeight(700).TextColor(idleLabelColor.Alpha(0.62)).SingleLine()
 		children(innerW)
 	})
@@ -371,7 +372,7 @@ func settingsChoice(c *ui.Context, key, label string, selected bool, onClick fun
 }
 
 func settingsChoicePadded(c *ui.Context, key, label string, selected bool, pad float32, onClick func()) {
-	b := ui.ButtonBase(c.Key(key)).Height(settingsChoiceH).Padding(0, pad).Radius(999)
+	b := ui.ButtonBase(c.Key(key)).Height(settingsChoiceH).Padding(0, pad).Radius(radiusPill)
 	hovered := b.Hovered()
 	targetBg := ui.Transparent
 	targetFg := idleLabelColor
@@ -395,7 +396,7 @@ func settingsChoicePadded(c *ui.Context, key, label string, selected bool, pad f
 }
 
 func settingsSwitch(c *ui.Context, key, label string, on bool, onClick func()) {
-	b := ui.ButtonBase(c.Key(key)).Label(label).Width(settingsSwitchW).Height(settingsSwitchH).Radius(999)
+	b := ui.ButtonBase(c.Key(key)).Label(label).Width(settingsSwitchW).Height(settingsSwitchH).Radius(radiusPill)
 	hovered := b.Hovered()
 	target := float32(0)
 	if on {
@@ -421,7 +422,7 @@ func settingsSwitch(c *ui.Context, key, label string, on bool, onClick func()) {
 }
 
 func settingsButton(c *ui.Context, key, label string, primary bool, onClick func()) {
-	b := ui.ButtonBase(c.Key(key)).Height(settingsButtonH).Padding(0, 16).Radius(10)
+	b := ui.ButtonBase(c.Key(key)).Height(settingsButtonH).Padding(0, 16).Radius(radiusButton)
 	hovered := b.Hovered()
 	targetBg := ui.Transparent
 	targetFg := uiTextColor
@@ -445,7 +446,7 @@ func settingsButton(c *ui.Context, key, label string, primary bool, onClick func
 }
 
 func settingsIconButton(c *ui.Context, key, label string, icon *ui.SVG, onClick func()) {
-	b := ui.ButtonBase(c.Key(key)).Width(settingsButtonH).Height(settingsButtonH).Radius(10).Label(label)
+	b := ui.ButtonBase(c.Key(key)).Width(settingsButtonH).Height(settingsButtonH).Radius(radiusButton).Label(label)
 	hovered := b.Hovered()
 	pressed := b.Pressed()
 	bg := ui.Transparent

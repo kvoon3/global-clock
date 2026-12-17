@@ -31,11 +31,12 @@ func (w *widget) settingsCacheSection(c *ui.Context, cardW float32) {
 		}
 	}
 	settingsSection(c, w.lang.tr("settings_background_cache"), cardW, func(innerW float32) {
-		if len(cached) == 0 {
+		switch len(cached) {
+		case 0:
 			ui.Text(c, w.lang.tr("settings_background_cache_none")).FontSize(12).FontWeight(600).TextColor(idleLabelColor).SingleLine()
-		} else if len(cached) == 1 {
+		case 1:
 			ui.Text(c, w.lang.tr("settings_background_cache_count_one")).FontSize(12).FontWeight(600).TextColor(uiTextColor).SingleLine()
-		} else {
+		default:
 			ui.Text(c, w.lang.trf("settings_background_cache_count_fmt", len(cached))).FontSize(12).FontWeight(600).TextColor(uiTextColor).SingleLine()
 		}
 		if kept > 0 {
@@ -87,7 +88,7 @@ func (w *widget) settingsCacheCard(c *ui.Context, g *onlineGallery, entry cached
 	innerW := cellW - 2*cacheGalleryPad
 	photoLabel := w.lang.trf("settings_background_cache_photo_fmt", entry.ID)
 	thumb := g.cacheThumb(entry.ID)
-	ui.Column(c).Key("settings-cache-card-" + entry.ID).Width(cellW).Height(cardH).Background(ui.RGBA(255, 255, 255, 0.055)).Radius(12).Padding(cacheGalleryPad).Gap(cacheGalleryCardGap).Children(func() {
+	ui.Column(c).Key("settings-cache-card-" + entry.ID).Width(cellW).Height(cardH).Background(ui.RGBA(255, 255, 255, 0.055)).Radius(radiusCard).Padding(cacheGalleryPad).Gap(cacheGalleryCardGap).Children(func() {
 		ui.Box(c).Key("settings-cache-image-" + entry.ID).Label(photoLabel).Width(innerW).Height(imageH).Draw(func(p *ui.Painter, r ui.Rect) {
 			if thumb != nil {
 				drawRoundedBitmap(p, thumb, r)
@@ -97,14 +98,14 @@ func (w *widget) settingsCacheCard(c *ui.Context, g *onlineGallery, entry cached
 		})
 		if inUse {
 			ui.Row(c).Width(innerW).Height(cacheGalleryActionH).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				ui.Row(c).Height(22).Padding(0, 10).AlignItems(ui.Center).Radius(11).Background(ui.RGBA(255, 255, 255, 0.14)).Children(func() {
+				ui.Row(c).Height(22).Padding(0, 10).AlignItems(ui.Center).Radius(radiusPill).Background(ui.RGBA(255, 255, 255, 0.14)).Children(func() {
 					ui.Text(c, w.lang.tr("settings_background_cache_inuse")).FontSize(10.5).FontWeight(700).TextColor(uiTextColor).SingleLine()
 				})
 			})
 			return
 		}
 		deleteLabel := w.lang.trf("settings_background_cache_delete_fmt", entry.ID)
-		btn := ui.ButtonBase(c.Key("settings-cache-delete-" + entry.ID)).Label(deleteLabel).Width(innerW).Height(cacheGalleryActionH).Radius(9)
+		btn := ui.ButtonBase(c.Key("settings-cache-delete-" + entry.ID)).Label(deleteLabel).Width(innerW).Height(cacheGalleryActionH).Radius(radiusButton)
 		hovered := btn.Hovered()
 		pressed := btn.Pressed()
 		targetBg := ui.RGBA(255, 255, 255, 0.07)

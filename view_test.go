@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"global-clock/clock"
 	"image"
 	"image/color"
 	"math"
@@ -10,7 +11,6 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"global-clock/clock"
 )
 
 const testSize = 320
@@ -55,7 +55,11 @@ func isCream(c color.RGBA) bool {
 }
 
 func pixelAt(img image.Image, x, y int) color.RGBA {
-	return color.RGBAModel.Convert(img.At(x, y)).(color.RGBA)
+	c, ok := color.RGBAModel.Convert(img.At(x, y)).(color.RGBA)
+	if !ok {
+		return color.RGBA{}
+	}
+	return c
 }
 
 func sampleRay(img image.Image, scale, angle, radius float64, half int, pred func(color.RGBA) bool) int {

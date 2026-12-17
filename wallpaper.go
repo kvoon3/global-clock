@@ -162,14 +162,3 @@ func legacyFaceWallpapers(cfg wallpaperConfig) faceWallpapers {
 	out[faceBackgroundScript] = cfg
 	return out
 }
-
-func wallpaperForFace(wps faceWallpapers, face int) wallpaperConfig {
-	if !faceSupportsBackground(face) {
-		return defaultWallpaperConfig()
-	}
-	cfg, ok := normalizeFaceWallpapers(wps)[faceBackgroundKey(face)]
-	if !ok {
-		return defaultWallpaperConfig()
-	}
-	return cfg
-}

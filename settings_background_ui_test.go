@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"math"
 	"os"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -71,10 +72,6 @@ func (r *galleryRig) draft() *widget {
 	return r.st.s.w
 }
 
-func faceSubMid(st *settingsTester) float32 {
-	return (faceSubcontentTop(st) + faceContentBottom(st)) / 2
-}
-
 func activeFaceScrollKey(st *settingsTester) string {
 	if st.s.w.effectiveFaceSubTab() == settingsFaceSubTabBG {
 		return "face-background"
@@ -111,14 +108,6 @@ func openBackgroundSection(st *settingsTester) {
 func openAboutTabForTest(st *settingsTester) {
 	st.t.Helper()
 	st.switchTab(st.w.lang.tr("settings_tab_about"))
-	st.frame()
-}
-
-func scrollSettingsPane(t *testing.T, st *settingsTester, dy float32) {
-	t.Helper()
-	_, y := settingsScrollPoint(st)
-	st.tt.Scroll(faceScrollX, y, 0, dy)
-	st.frame()
 	st.frame()
 }
 
@@ -185,7 +174,7 @@ func scrollSubLabelFully(st *settingsTester, label string) ui.Rect {
 		if r.H > 0 && r.W > 0 && r.Y > top+0.5 && r.Y+r.H < bottom-0.5 {
 			return r
 		}
-		dy := fine
+		var dy float32
 		switch {
 		case r.H == 0 && r.Y <= top+1:
 			dy = -coarse
@@ -207,14 +196,6 @@ func scrollSubLabelFully(st *settingsTester, label string) ui.Rect {
 	return r
 }
 
-func pagedGalleryPhotos(page int) []onlinePhoto {
-	base := (page - 1) * 100
-	return []onlinePhoto{
-		{ID: fmt.Sprintf("%d", base+10), Author: fmt.Sprintf("P%d A", page)},
-		{ID: fmt.Sprintf("%d", base+11), Author: fmt.Sprintf("P%d B", page)},
-	}
-}
-
 type pageRecorder struct {
 	mu    sync.Mutex
 	pages []int
@@ -232,35 +213,17 @@ func (p *pageRecorder) all() []int {
 	return append([]int(nil), p.pages...)
 }
 
-func loadGalleryPageForTest(t *testing.T, rig *galleryRig, g *onlineGallery, pump *testMainPump, page int) {
-	t.Helper()
-	pump.wait(t, "page loaded", func() bool {
-		snap := g.snapshot()
-		return snap.state == galleryLoaded && snap.page == page
-	})
-	rig.st.frame()
-	pump.wait(t, "thumbnails loaded", func() bool { return len(g.snapshot().thumbs) == 2 })
-	rig.st.frame()
-	advanceReveal(rig.st, galleryRevealDuration+100*time.Millisecond)
-}
-
 func galleryPagePhotos(page, n int) []onlinePhoto {
 	base := (page - 1) * 100
 	photos := make([]onlinePhoto, n)
 	for i := range photos {
-		photos[i] = onlinePhoto{ID: fmt.Sprintf("%d", base+10+i), Author: fmt.Sprintf("P%d %d", page, i+1)}
+		photos[i] = onlinePhoto{ID: strconv.Itoa(base + 10 + i), Author: fmt.Sprintf("P%d %d", page, i+1)}
 	}
 	return photos
 }
 
 func galleryPhotoLabel(w *widget, author string) string {
 	return w.lang.trf("settings_background_online_by_fmt", author)
-}
-
-func skeletonPixelIsPlaceholder(c color.RGBA) bool {
-	hi := max(c.R, max(c.G, c.B))
-	lo := min(c.R, min(c.G, c.B))
-	return c.A >= 240 && hi-lo <= 8 && c.R >= 24
 }
 
 func reflectDeepEqualInts(a, b []int) bool {

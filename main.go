@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"global-clock/clock"
 	"log"
 	"math"
 	"os"
@@ -12,7 +13,6 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"global-clock/clock"
 )
 
 const appVersion = "0.5.0"
@@ -139,7 +139,6 @@ var (
 	pillColor       = ui.RGBA(0, 0, 0, 0.88)
 	pillBorder      = ui.RGBA(255, 255, 255, 0.12)
 	pillShadow      = ui.RGBA(0, 0, 0, 0.40)
-	trackColor      = ui.RGBA(255, 255, 255, 0.08)
 	idleLabelColor  = ui.RGBA(255, 255, 255, 0.66)
 	iconColor       = ui.RGBA(255, 255, 255, 0.82)
 	iconHoverColor  = ui.Hex("#ffffff")
@@ -488,36 +487,6 @@ func (w *widget) quickTogglePinnedPlace(id string) {
 	w.togglePinned(id)
 }
 
-func (w *widget) applyLook(p prefs) {
-	p = normalizePrefs(cloneLook(p))
-	w.face = p.Face
-	w.theme = p.Theme
-	w.hour12 = p.Hour12
-	w.handFont = p.Font
-	w.scriptColor = p.ScriptColor
-	w.pinnedPlaces = append([]string{}, p.Pinned...)
-	w.langPref = p.Language
-	w.lang = languageForPref(p.Language, w.systemLang)
-	if i, ok := clock.FindPlace(p.Zone); ok {
-		w.zone = i
-	}
-	w.wallpapers = cloneFaceWallpapers(p.Wallpapers)
-	cfg := defaultWallpaperConfig()
-	if key := faceBackgroundKey(w.face); key != "" {
-		cfg = w.wallpapers[key]
-	}
-	w.loadWallpaperConfig(cfg)
-	w.pickerOpen = false
-	w.zonePickerOpen = false
-	w.previousPreviewOpen = false
-	w.faceSubTab = 0
-	w.previewEpoch = time.Time{}
-	if w.tray != nil {
-		w.tray.relocalize()
-	}
-	w.notifyChanged()
-}
-
 func clamp01(v float64) float64 {
 	if v < 0 {
 		return 0
@@ -720,8 +689,9 @@ func (w *widget) handlePointer(ev ui.InputEvent) bool {
 			w.resize(target)
 		}
 		return true
+	default:
+		return false
 	}
-	return false
 }
 
 func (w *widget) view(c *ui.Context) {
@@ -891,7 +861,7 @@ func (w *widget) view(c *ui.Context) {
 	if activeMotion {
 		c.AnimationFrame()
 	}
-	if w.face == faceIOS && !activeMotion && w.now == nil && !c.WindowHidden() {
+	if (w.face == faceIOS || w.face == faceIOS26) && !activeMotion && w.now == nil && !c.WindowHidden() {
 		c.AnimationFrame()
 	}
 	next := now.Truncate(time.Second).Add(time.Second)
@@ -961,7 +931,7 @@ func (w *widget) toolbar(c *ui.Context, shown bool, trans faceTransition) {
 			return
 		}
 		ui.Row(c).Fill().Center().Children(func() {
-			pill := ui.Row(c).Padding(padY, padX).Radius(999).Background(pillColor).Shadow(0, 2, 10, 0, pillShadow)
+			pill := ui.Row(c).Padding(padY, padX).Radius(radiusPill).Background(pillColor).Shadow(0, 2, 10, 0, pillShadow)
 			pw, ph := pillSizeFor(size)
 			aw := pill.AnimateTo("pill-w", pw, toolbarPillAnim)
 			ah := pill.AnimateTo("pill-h", ph, toolbarPillAnim)
@@ -999,12 +969,12 @@ func (w *widget) toolbarControls(size float32) []toolbarControl {
 	pin := toolbarControl{icon: iconPin, label: w.pinLabel(w.pinned), filled: w.pinned, color: pinColor, hoverColor: pinHover, hoverBg: controlHoverBg, onClick: func() {
 		w.setPinned(!w.pinned)
 	}}
-	close := toolbarControl{icon: iconClose, label: w.lang.tr("close"), color: iconColor, hoverColor: closeHoverColor, hoverBg: closeHoverBg, onClick: func() {
+	closeControl := toolbarControl{icon: iconClose, label: w.lang.tr("close"), color: iconColor, hoverColor: closeHoverColor, hoverBg: closeHoverBg, onClick: func() {
 		if w.closeWin != nil {
 			go w.closeWin()
 		}
 	}}
-	return []toolbarControl{settings, pin, close}
+	return []toolbarControl{settings, pin, closeControl}
 }
 
 func fitSpanText(p *ui.Painter, s string, span ui.Span, maxW float32) string {
@@ -1031,7 +1001,7 @@ func (w *widget) placeTrigger(c *ui.Context, m toolbarMetrics, trans faceTransit
 	if compact {
 		width = m.button
 	}
-	trigger := ui.ButtonBase(c.Key("place-trigger")).Width(width).Height(m.button).Radius(m.button / 2).Label(w.lang.tr("choose_place"))
+	trigger := ui.ButtonBase(c.Key("place-trigger")).Width(width).Height(m.button).Radius(radiusPill).Label(w.lang.tr("choose_place"))
 	hovered := trigger.Hovered()
 	pressed := trigger.Pressed()
 	bg := ui.Transparent
@@ -1092,7 +1062,7 @@ func (w *widget) faceTrigger(c *ui.Context, m toolbarMetrics, compact bool) {
 	if compact {
 		triggerW = m.button
 	}
-	trigger := ui.ButtonBase(c.Key("face-trigger")).Width(triggerW).Height(m.button).Radius(m.button / 2).Label(w.lang.tr("choose_face"))
+	trigger := ui.ButtonBase(c.Key("face-trigger")).Width(triggerW).Height(m.button).Radius(radiusPill).Label(w.lang.tr("choose_face"))
 	hovered := trigger.Hovered()
 	pressed := trigger.Pressed()
 	bg := ui.Transparent
@@ -1127,7 +1097,7 @@ func (w *widget) faceTrigger(c *ui.Context, m toolbarMetrics, compact bool) {
 }
 
 func toolbarIconButton(c *ui.Context, spec toolbarControl, size float32) ui.Element {
-	b := ui.ButtonBase(c).Width(size).Height(size).Radius(999).Label(spec.label).Disabled(spec.disabled).DimDisabled(false)
+	b := ui.ButtonBase(c).Width(size).Height(size).Radius(radiusPill).Label(spec.label).Disabled(spec.disabled).DimDisabled(false)
 	hovered := b.Hovered() && !spec.disabled
 	bg := ui.Transparent
 	fg := spec.color
@@ -1167,7 +1137,7 @@ func (w *widget) updateNotice(c *ui.Context) {
 	tw, _ := centeredSpanSize(span)
 	const padX, dotSize, gap = float32(10), float32(8), float32(6)
 	width := padX + dotSize + gap + tw + padX
-	b := ui.ButtonBase(c.Key("update-notice")).Label(accessible).Absolute().Right(12).Top(toolbarHeight + 8).Width(width).Height(28).Radius(999)
+	b := ui.ButtonBase(c.Key("update-notice")).Label(accessible).Absolute().Right(12).Top(toolbarHeight + 8).Width(width).Height(28).Radius(radiusPill)
 	hovered := b.Hovered()
 	bg := pillColor
 	if hovered {
@@ -1189,6 +1159,7 @@ func (w *widget) updateNotice(c *ui.Context) {
 		b.OnClick(w.checkUpdate)
 	}
 }
+
 func (w *widget) resizeHandle(c *ui.Context, dragging bool) {
 	zone := resizeZoneFor(w.windowSize)
 	hs := handleSizeFor(w.windowSize)
@@ -1290,6 +1261,19 @@ func drawFaceIcon(p *ui.Painter, face int, cx, cy, size float32, color ui.Color,
 		p.Line(cx, cy, cx-rad*0.42, cy-rad*0.38, 1.9, color)
 		p.Line(cx, cy, cx+rad*0.62, cy-rad*0.5, 1.6, color)
 		p.Line(cx, cy, cx, cy+rad*0.68, 1.1, ui.Hex("#ff9500"))
+		var dot ui.Path
+		dot.Circle(cx, cy, 1.3)
+		p.FillPath(&dot, color)
+	case faceIOS26:
+		rad := size * 0.27
+		p.Stroke(ui.Rect{X: cx - rad, Y: cy - rad, W: 2 * rad, H: 2 * rad}, color, rad*0.38, 1.4)
+		p.Line(cx, cy-rad*0.72, cx, cy-rad*0.52, 1.6, color)
+		p.Line(cx, cy+rad*0.72, cx, cy+rad*0.52, 1.6, color)
+		p.Line(cx-rad*0.72, cy, cx-rad*0.52, cy, 1.6, color)
+		p.Line(cx+rad*0.72, cy, cx+rad*0.52, cy, 1.6, color)
+		p.Line(cx, cy, cx-rad*0.34, cy-rad*0.34, 1.9, color)
+		p.Line(cx, cy, cx+rad*0.5, cy-rad*0.42, 1.6, color)
+		p.Line(cx, cy, cx, cy+rad*0.66, 1.1, ui.Hex("#ff9500"))
 		var dot ui.Path
 		dot.Circle(cx, cy, 1.3)
 		p.FillPath(&dot, color)

@@ -100,10 +100,10 @@ func TestDayCyclePhaseProgression(t *testing.T) {
 	dusk := renderLiveFrame(dayCycleSpec, 18, 0, 90, 50)
 	bNight, bDawn, bDay, bDusk := brightnessSum(night), brightnessSum(dawn), brightnessSum(day), brightnessSum(dusk)
 	t.Logf("brightness night=%d dawn=%d day=%d dusk=%d", bNight, bDawn, bDay, bDusk)
-	if !(bDay > bDawn && bDay > bDusk && bDay > bNight) {
+	if bDay <= bDawn || bDay <= bDusk || bDay <= bNight {
 		t.Errorf("day frame not brightest: night=%d dawn=%d day=%d dusk=%d", bNight, bDawn, bDay, bDusk)
 	}
-	if !(bDawn > bNight && bDusk > bNight) {
+	if bDawn <= bNight || bDusk <= bNight {
 		t.Errorf("twilight frames not brighter than night: dawn=%d dusk=%d night=%d", bDawn, bDusk, bNight)
 	}
 	if bytes.Equal(dawn.Pix, dusk.Pix) {

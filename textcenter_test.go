@@ -1,11 +1,11 @@
 package main
 
 import (
+	"global-clock/clock"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"global-clock/clock"
 )
 
 func TestDrawCenteredSpanOpticalCenter(t *testing.T) {
