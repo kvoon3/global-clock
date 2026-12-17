@@ -45,6 +45,10 @@ func faceByName(name string) (int, bool) {
 	return faceClassic, false
 }
 
+func faceSweepsSeconds(face int) bool {
+	return face == faceIOS || face == faceExactograph
+}
+
 const handFont = "Segoe Script, Ink Free, Bradley Hand, Marker Felt, Noteworthy, Snell Roundhand"
 
 const (

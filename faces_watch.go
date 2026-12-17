@@ -158,14 +158,18 @@ func appendSlitCounter(path *ui.Path, d rune, gx, gy, gw, gh float32) {
 	}
 }
 
+const (
+	duoPadFraction = 0.033
+	duoGapFraction = 0.052
+)
+
 func drawNumeralsDuoFace(p *ui.Painter, r ui.Rect, now time.Time) {
 	tile, corner := watchTile(r)
 	u := tile.W / 240
 	p.Shadow(tile, corner, 0, 2*u, 10*u, 0, ui.RGBA(0, 0, 0, 0.35))
 	p.Fill(tile, ui.Hex("#050505"), corner)
-	pad, gap := tile.W*0.033, tile.W*0.052
-	availW, availH := tile.W-2*pad, tile.W-2*pad
-	h := (availH - gap) / 2
+	pad, gap := tile.W*duoPadFraction, tile.W*duoGapFraction
+	h := (tile.W - 2*pad - gap) / 2
 	hour := now.Hour() % 12
 	if hour == 0 {
 		hour = 12
@@ -175,9 +179,6 @@ func drawNumeralsDuoFace(p *ui.Painter, r ui.Rect, now time.Time) {
 		width := -gap
 		for _, ch := range digits {
 			width += duoAdvance(ch) * h + gap
-		}
-		if width > availW {
-			h *= availW / width
 		}
 		x := tile.X + (tile.W-width)/2
 		y := tile.Y + pad + (h+gap)*float32(row)
@@ -242,10 +243,6 @@ func drawNumeralsMonoFace(p *ui.Painter, r ui.Rect, now time.Time) {
 	target := tile.W * 0.72
 	h := min((target-gap)/(monoAspect*float32(len(digits))), tile.H*0.88)
 	width := float32(len(digits))*monoAspect*h + (float32(len(digits))-1)*gap
-	if width > tile.W*0.94 {
-		h *= tile.W * 0.94 / width
-		width = tile.W * 0.94
-	}
 	x := tile.X + (tile.W-width)/2
 	y := tile.Y + (tile.H-h)/2
 	for _, ch := range digits {
@@ -377,14 +374,6 @@ func californiaColors(dark bool) californiaPalette {
 	}
 }
 
-func californiaTickAngles() [60]float64 {
-	var angles [60]float64
-	for i := range angles {
-		angles[i] = float64(i) * (math.Pi / 30)
-	}
-	return angles
-}
-
 func drawCaliforniaFace(p *ui.Painter, r ui.Rect, now time.Time, dark bool) {
 	tile, corner := watchTile(r)
 	u := tile.H / 240
@@ -395,14 +384,13 @@ func drawCaliforniaFace(p *ui.Painter, r ui.Rect, now time.Time, dark bool) {
 	hands := clock.HandsOf(now)
 	cx, cy := tile.X+tile.W/2, tile.Y+tile.H/2
 	tickOuter := side * 0.482
-	for i, angle := range californiaTickAngles() {
-		major := i%5 == 0
+	for _, tick := range clock.Ticks() {
 		length := side * 0.018
-		if major {
+		if tick.Major {
 			length = side * 0.030
 		}
-		x0, y0 := clock.Endpoint(float64(cx), float64(cy), angle, float64(tickOuter-length))
-		x1, y1 := clock.Endpoint(float64(cx), float64(cy), angle, float64(tickOuter))
+		x0, y0 := clock.Endpoint(float64(cx), float64(cy), tick.Angle, float64(tickOuter-length))
+		x1, y1 := clock.Endpoint(float64(cx), float64(cy), tick.Angle, float64(tickOuter))
 		p.StrokePolyline([][2]float32{{float32(x0), float32(y0)}, {float32(x1), float32(y1)}}, max(1.4*u, 1), pal.tick)
 	}
 	numeralR := side * 0.375
@@ -534,12 +522,10 @@ func drawContourFace(p *ui.Painter, r ui.Rect, now time.Time) {
 		hour = 12
 	}
 	cream := ui.Hex("#f5ecd7")
-	var giantEdge int
-	var giantFrom, giantTo float32
-	giantEdge = -1
+	giantEdge, giantFrom, giantTo := -1, float32(0.16), float32(0.76)
 	for _, s := range contourSlots {
 		if s.n == hour {
-			giantEdge, giantFrom, giantTo = s.edge, 0.16, 0.76
+			giantEdge = s.edge
 		}
 	}
 	for _, s := range contourSlots {
@@ -552,7 +538,7 @@ func drawContourFace(p *ui.Painter, r ui.Rect, now time.Time) {
 				f = giantTo + 0.10
 			}
 		}
-		rotation := float32(0)
+		var rotation float32
 		var x, y float32
 		switch s.edge {
 		case 0:
@@ -603,12 +589,11 @@ func drawContourFace(p *ui.Painter, r ui.Rect, now time.Time) {
 func drawExactographTrack(p *ui.Painter, cx, cy, r0, r1, numeralR, size, u float32, ink ui.Color) {
 	for i := 0; i < 60; i++ {
 		a := float64(i) * (math.Pi / 30)
-		length := r1 - r0
 		width := max(1.2*u, 0.8)
 		if i%5 == 0 {
 			width = max(1.8*u, 1.1)
 		}
-		x0, y0 := clock.Endpoint(float64(cx), float64(cy), a, float64(r1-length))
+		x0, y0 := clock.Endpoint(float64(cx), float64(cy), a, float64(r0))
 		x1, y1 := clock.Endpoint(float64(cx), float64(cy), a, float64(r1))
 		p.StrokePolyline([][2]float32{{float32(x0), float32(y0)}, {float32(x1), float32(y1)}}, width, ink)
 	}

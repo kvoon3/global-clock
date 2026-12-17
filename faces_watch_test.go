@@ -25,7 +25,7 @@ func duoGridAt(size int) duoGrid {
 	inset := faceInsetFor(float32(size))
 	faceH := float32(size) - inset
 	side := min(float32(size), faceH) - 12
-	g := duoGrid{side: side, pad: side * 0.05, gap: side * 0.03}
+	g := duoGrid{side: side, pad: side * duoPadFraction, gap: side * duoGapFraction}
 	g.tileX = (float32(size) - side) / 2
 	g.tileY = inset + (faceH-side)/2
 	g.h = (side - 2*g.pad - g.gap) / 2

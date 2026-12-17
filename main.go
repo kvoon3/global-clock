@@ -887,7 +887,7 @@ func (w *widget) view(c *ui.Context) {
 	if activeMotion {
 		c.AnimationFrame()
 	}
-	if (w.face == faceIOS || w.face == faceExactograph) && !activeMotion && w.now == nil && !c.WindowHidden() {
+	if faceSweepsSeconds(w.face) && !activeMotion && w.now == nil && !c.WindowHidden() {
 		c.AnimationFrame()
 	}
 	next := now.Truncate(time.Second).Add(time.Second)
