@@ -1,8 +1,7 @@
 version: "2"
 
 linters:
-  # Standard includes govet, errcheck, ineffassign, staticcheck and unused.
-  # golangci-lint govet covers ./...; go tool mygo vet . covers the root package plus uivet.
+  # golangci-lint govet covers ./... while mygo vet covers the root package plus uivet.
   default: standard
   enable:
     # Trial: 0 findings. Guards the HTTP response body close in online_gallery.go.
@@ -11,7 +10,6 @@ linters:
     - copyloopvar
     # Trial: 0 findings. Guards error wrapping with %w.
     - errorlint
-    # Encodes the BitBlt and fail-fast panic lessons named in the messages.
     - forbidigo
     # Trial: 3 findings, all ifElseChain style. That check is disabled below.
     - gocritic
@@ -60,6 +58,6 @@ linters:
           - forbidigo
 
 formatters:
-  # Trial: gofumpt would flag 17 files and goimports 16; gofmt is clean.
+  # Trial at this commit: gofumpt flags 15 files and goimports 14; gofmt is clean.
   enable:
     - gofmt

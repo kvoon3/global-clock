@@ -35,9 +35,7 @@ GOOS=windows CGO_ENABLED=0 golangci-lint run ./...
 golangci-lint fmt
 ```
 
-`golangci-lint config verify` checks `.golangci.yml` before CI runs the
-first two commands. `golangci-lint fmt` applies `gofmt`, the only enabled
-formatter. The host run covers the `!windows` stub in
+`golangci-lint fmt` rewrites files with `gofmt`. The host run covers the `!windows` stub in
 `screen_color_other.go` that darwin also builds. `GOOS=windows` adds
 `screen_color_windows.go`, which the Linux build cannot see.
 
@@ -78,7 +76,7 @@ covers the root package plus `uivet`.
     the repository on purpose.
 - `forbidigo` encodes two lessons:
   - `.*GetPixel.*`: repeated `GetPixel` calls took about 0.8 s per 11x11
-    frame and froze the eyedropper. Commit `6b0935a` changed
+    frame and froze the eyedropper. PR #3 (`de6a3ea`) changed
     `screen_color_windows.go` to blit the block once with `BitBlt` into a
     reusable 32-bit DIB. A probe confirmed the rule fires.
   - `^panic$`: a panic in a build pass crashes the UI. Only `backgrounds.go`
@@ -126,7 +124,7 @@ covers the root package plus `uivet`.
   pointer off the card. Regression tests live in `settings_previous_test.go`,
   including `TestPreviousFaceFooterHoverCardExitSettlesToIdle`.
 - **`Painter.Line` draws only axis-aligned rectangles.** A diagonal drawn
-  with `Line` renders as a dash. Commit `6af055e` switched the settings close
+  with `Line` renders as a dash. PR #3 (`de6a3ea`) switched the settings close
   glyph to `StrokePolyline`; use `StrokePolyline` for every diagonal.
 - **Blit instead of sampling with `GetPixel`.** `gridCapturer` in
   `screen_color_windows.go` copies an 11x11 block once per frame and reads
