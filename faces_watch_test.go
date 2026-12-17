@@ -18,17 +18,15 @@ func isNearBlack(c color.RGBA) bool {
 }
 
 type duoGrid struct {
-	tileX, tileY, side, pad, gap, h float32
+	rectX, rectY, rectW, rectH, pad, gap, h float32
 }
 
 func duoGridAt(size int) duoGrid {
 	inset := faceInsetFor(float32(size))
-	faceH := float32(size) - inset
-	side := min(float32(size), faceH) - 12
-	g := duoGrid{side: side, pad: side * duoPadFraction, gap: side * duoGapFraction}
-	g.tileX = (float32(size) - side) / 2
-	g.tileY = inset + (faceH-side)/2
-	g.h = (side - 2*g.pad - g.gap) / 2
+	g := duoGrid{rectX: 0, rectY: inset, rectW: float32(size), rectH: float32(size) - inset}
+	g.pad = g.rectH * 0.111
+	g.gap = g.rectH * 0.052
+	g.h = g.rectH * 0.363
 	return g
 }
 
@@ -60,18 +58,23 @@ func TestNumeralsDuoFaceLayout(t *testing.T) {
 		t.Errorf("numerals duo corner alpha = %d, want transparent", a)
 	}
 	g := duoGridAt(testSize)
-	row0Y := g.tileY + g.pad
-	x0 := g.tileX + (g.side-g.rowWidth("10"))/2
-	barCenter := int(x0 + 0.36*g.h/2)
-	if n := sampleRect(img, barCenter-2, int(row0Y+g.pad), 5, int(g.h-2*g.pad), isDuoPeriwinkle); n < 30 {
+	h := g.h
+	gh := watchDigitAspect * h
+	if gh > g.rectW*(0.444-0.077) {
+		gh = g.rectW * (0.444 - 0.077)
+	}
+	row0Y := g.rectY + g.rectH*0.111
+	oneRight := g.rectX + g.rectW*0.444
+	barCenter := int(oneRight - (0.632-0.5)*gh)
+	if n := sampleRect(img, barCenter-2, int(row0Y+gh*0.15), 5, int(gh*0.6), isDuoPeriwinkle); n < 30 {
 		t.Errorf("numerals duo hour 1 bar has %d periwinkle px, want a solid bar", n)
 	}
-	zeroX := x0 + 0.36*g.h + g.gap
-	if n := sampleRect(img, int(zeroX+watchDigitAspect*g.h/2)-2, int(row0Y+g.h*0.45), 5, 8, isNearBlack); n < 5 {
+	zeroCX := g.rectX + g.rectW*0.682
+	if n := sampleRect(img, int(zeroCX)-2, int(row0Y+gh*0.45), 5, 8, isNearBlack); n < 5 {
 		t.Errorf("numerals duo hour 0 counter has %d black px, want an open counter", n)
 	}
-	gapY := int(row0Y + g.h + g.gap/2)
-	if n := sampleRect(img, int(g.tileX+g.side/2)-8, gapY-2, 16, 5, isDuoPeriwinkle); n > 0 {
+	gapY := int(row0Y + gh + g.gap*0.5)
+	if n := sampleRect(img, int(g.rectX+g.rectW/2)-8, gapY-2, 16, 5, isDuoPeriwinkle); n > 0 {
 		t.Errorf("numerals duo row gap has %d periwinkle px, want black", n)
 	}
 }
@@ -111,22 +114,22 @@ func TestStripesFaceBandsAndHands(t *testing.T) {
 	if a := pixelAt(img, 1, 1).A; a != 0 {
 		t.Errorf("stripes corner alpha = %d, want transparent", a)
 	}
-	side := float32(testSize - toolbarHeight - 12)
-	tileY := toolbarHeight + (float32(testSize-toolbarHeight)-side)/2
-	bandH := side / 3
+	rectY := float32(toolbarHeight)
+	rectH := float32(testSize - toolbarHeight)
 	for i, want := range []color.RGBA{
-		{R: 0x4d, G: 0xb8, B: 0xe8, A: 255},
-		{R: 0x15, G: 0x3a, B: 0x6b, A: 255},
-		{R: 0x7a, G: 0x52, B: 0xd6, A: 255},
+		{R: 0x5b, G: 0xc7, B: 0xfa, A: 255},
+		{R: 0x01, G: 0x48, B: 0x87, A: 255},
+		{R: 0x60, G: 0x49, B: 0xe0, A: 255},
 	} {
-		y := int(tileY + bandH*float32(i) + bandH/2)
+		lo, hi := stripeBand(i+1, rectH)
+		y := int(rectY + (lo+hi)/2)
 		if n := sampleRect(img, 90, y, 12, 10, isStripeNear(want)); n < 60 {
 			t.Errorf("stripes band %d has %d matching px, want the solid band color", i, n)
 		}
 	}
 	hour := deg((10 + 9.0/60 + 30.0/3600) * 30)
 	minute := deg((9 + 30.0/60) * 6)
-	tileH := float64(side)
+	tileH := float64(rectH)
 	assertRay(t, img, "stripes hour hand", 1, hour, tileH*0.16, 2, 5, isWhiteInk)
 	assertRay(t, img, "stripes minute hand", 1, minute, tileH*0.30, 2, 5, isWhiteInk)
 }
@@ -202,30 +205,30 @@ func TestGMTFaceRingAndHands(t *testing.T) {
 	now := time.Date(2026, 6, 15, 10, 9, 30, 0, clock.Belgrade)
 	tt := renderFace(t, faceGMT, false, testSize, now)
 	img := tt.Image()
-	side := float32(testSize - toolbarHeight - 12)
-	tileX := (float32(testSize) - side) / 2
-	tileY := toolbarHeight + (float32(testSize-toolbarHeight)-side)/2
-	cx := int(tileX + side/2)
-	cy := int(tileY + side/2)
-	dayY := int(float64(cy) - float64(side)*0.42)
+	rectW := float64(testSize)
+	rectY := float64(toolbarHeight)
+	rectH := float64(testSize - toolbarHeight)
+	cx := int(rectW / 2)
+	cy := int(rectY + rectH/2)
+	dayY := int(float64(cy) - rectW*0.32)
 	if n := sampleRect(img, cx-6, dayY, 12, 8, isStripeNear(color.RGBA{R: 0x27, G: 0x5b, B: 0x80, A: 255})); n < 40 {
 		t.Errorf("gmt day ring has %d steel-blue px, want the blue day arc", n)
 	}
-	nightY := int(float64(cy) + float64(side)*0.42)
+	nightY := int(float64(cy) + rectW*0.32)
 	if n := sampleRect(img, cx-6, nightY, 12, 8, isStripeNear(color.RGBA{R: 0xc8, G: 0x39, B: 0x4a, A: 255})); n < 40 {
 		t.Errorf("gmt night ring has %d red px, want the red night arc", n)
 	}
-	numY := int(float64(cy) - float64(side)*0.245)
+	numY := int(float64(cy) - rectW*0.232)
 	if n := sampleRect(img, cx-6, numY-6, 13, 13, isWhiteInk); n < 12 {
 		t.Errorf("gmt numeral 12 has %d white px, want a white numeral", n)
 	}
 	hour := deg((10 + 9.0/60 + 30.0/3600) * 30)
 	minute := deg((9 + 30.0/60) * 6)
-	tileH := float64(side)
-	assertRay(t, img, "gmt hour hand", 1, hour, tileH*0.12, 4, 8, isWhiteInk)
-	assertRay(t, img, "gmt minute hand", 1, minute, tileH*0.20, 4, 8, isWhiteInk)
-	assertRay(t, img, "gmt second tip halo", 1, deg(180), tileH*0.305, 3, 12, isWhiteInk)
-	assertRay(t, img, "gmt second hand", 1, deg(180), tileH*0.22, 2, 3, isRed)
+	w := rectW
+	assertRay(t, img, "gmt hour hand", 1, hour, w*0.12, 4, 8, isWhiteInk)
+	assertRay(t, img, "gmt minute hand", 1, minute, w*0.20, 4, 8, isWhiteInk)
+	assertRay(t, img, "gmt second tip halo", 1, deg(180), w*0.305, 3, 8, isWhiteInk)
+	assertRay(t, img, "gmt second hand", 1, deg(180), w*0.22, 2, 3, isRed)
 }
 
 func isContourCream(c color.RGBA) bool {
@@ -268,34 +271,35 @@ func TestExactographFace(t *testing.T) {
 	now := time.Date(2026, 6, 15, 10, 9, 30, 0, clock.Belgrade)
 	tt := renderFace(t, faceExactograph, false, testSize, now)
 	img := tt.Image()
-	side := float32(testSize - toolbarHeight - 12)
-	tileX := (float32(testSize) - side) / 2
-	tileY := toolbarHeight + (float32(testSize-toolbarHeight)-side)/2
-	cx := int(tileX + side/2)
-	cy := int(tileY + side/2)
-	redX := int(float64(cx) + float64(side)*0.09)
-	redY := int(float64(cy) + float64(side)*0.09)
+	rectW := float64(testSize)
+	rectY := float64(toolbarHeight)
+	rectH := float64(testSize - toolbarHeight)
+	cx := int(rectW / 2)
+	cy := int(rectY + rectH/2)
+	redX := cx + int(rectW*0.09)
+	redY := cy + int(rectW*0.09)
 	if n := sampleRect(img, redX-4, redY-4, 9, 9, isStripeNear(color.RGBA{R: 0xf5, G: 0x5b, B: 0x4e, A: 255})); n < 40 {
 		t.Errorf("exactograph hours disc has %d coral px, want the red disc", n)
 	}
-	pinkY := int(float64(cy) - float64(side)*0.25)
-	if n := sampleRect(img, cx-6, pinkY, 12, 8, isStripeNear(color.RGBA{R: 0xf5, G: 0xa0, B: 0xc0, A: 255})); n < 40 {
+	pinkX := int(float64(cx) - rectW*0.245)
+	pinkY := int(float64(cy))
+	if n := sampleRect(img, pinkX, pinkY-6, 10, 12, isStripeNear(color.RGBA{R: 0xf5, G: 0xa0, B: 0xc0, A: 255})); n < 30 {
 		t.Errorf("exactograph minutes ring has %d pink px, want the pink track", n)
 	}
-	grayY := int(float64(cy) - float64(side)*0.37)
-	if n := sampleRect(img, cx-6, grayY, 12, 8, isStripeNear(color.RGBA{R: 0xd6, G: 0xd6, B: 0xda, A: 255})); n < 40 {
+	grayX := int(float64(cx) - rectW*0.315)
+	grayY := int(float64(cy))
+	if n := sampleRect(img, grayX, grayY-6, 10, 12, isStripeNear(color.RGBA{R: 0xd6, G: 0xd6, B: 0xda, A: 255})); n < 30 {
 		t.Errorf("exactograph seconds ring has %d gray px, want the gray track", n)
 	}
-	minLabelY := int(float64(cy) + float64(side)*0.27)
-	if n := sampleRect(img, cx-8, minLabelY-6, 16, 12, isExactoInk); n < 10 {
+	minLabelY := int(float64(cy) + rectW*0.247)
+	if n := sampleRect(img, cx-22, minLabelY-6, 12, 12, isExactoInk); n < 8 {
 		t.Errorf("exactograph minute numeral 30 has %d ink px, want black labels on the pink track", n)
 	}
 	hour := deg((10 + 9.0/60 + 30.0/3600) * 30)
 	minute := deg((9 + 30.0/60) * 6)
-	tileH := float64(side)
-	assertRay(t, img, "exactograph hour hand", 1, hour, tileH*0.10, 2, 5, isWhiteInk)
-	assertRay(t, img, "exactograph minute hand", 1, minute, tileH*0.20, 2, 5, isWhiteInk)
-	assertRay(t, img, "exactograph second needle", 1, deg(180), tileH*0.40, 2, 3, func(c color.RGBA) bool {
+	assertRay(t, img, "exactograph hour hand", 1, hour, rectW*0.10, 2, 5, isWhiteInk)
+	assertRay(t, img, "exactograph minute hand", 1, minute, rectW*0.20, 2, 5, isWhiteInk)
+	assertRay(t, img, "exactograph second needle", 1, deg(180), rectW*0.30, 2, 3, func(c color.RGBA) bool {
 		return c.A > 200 && abs8(int(c.R), 176) < 30 && abs8(int(c.G), 176) < 30
 	})
 }
@@ -306,31 +310,31 @@ func TestNumeralsMonoFaceHandsAndDigit(t *testing.T) {
 	img := tt.Image()
 	hour := deg((10 + 9.0/60 + 30.0/3600) * 30)
 	minute := deg((9 + 30.0/60) * 6)
-	tileH := float64(testSize - toolbarHeight - 12)
-	assertRay(t, img, "mono hour hand", 1, hour, tileH*0.20, 2, 6, isMonoHandInk)
-	assertRay(t, img, "mono minute hand", 1, minute, tileH*0.34, 2, 6, isMonoHandInk)
-	assertRay(t, img, "mono second hand", 1, deg(180), tileH*0.35, 2, 3, isOrange)
-	if n := sampleRay(img, 1, deg(0), tileH*0.045, 2, isOrange); n == 0 {
+	rectH := float64(testSize - toolbarHeight)
+	assertRay(t, img, "mono hour hand", 1, hour, rectH*0.20, 2, 6, isMonoHandInk)
+	assertRay(t, img, "mono minute hand", 1, minute, rectH*0.34, 2, 6, isMonoHandInk)
+	assertRay(t, img, "mono second hand", 1, deg(180), rectH*0.35, 2, 3, isOrange)
+	if n := sampleRay(img, 1, deg(0), rectH*0.045, 2, isOrange); n == 0 {
 		t.Error("mono second tail has no orange pixels above the hub")
 	}
-	side := float32(testSize - toolbarHeight - 12)
-	tileX := (float32(testSize) - side) / 2
-	tileY := toolbarHeight + (float32(testSize-toolbarHeight)-side)/2
-	h := side * 0.78
-	digitW := monoAspect * h
-	width := 2*digitW + side*0.045
-	x0 := tileX + (side-width)/2
-	barX := int(x0 + digitW*0.44)
-	y0 := int(tileY + (side-h)/2)
-	if n := sampleRect(img, barX, y0+40, 8, 30, isMonoMagenta); n < 24 {
+	rectW := float64(testSize)
+	rectY := float64(toolbarHeight)
+	h := rectH * 0.773
+	gy := rectY + rectH*0.109
+	cellW0 := rectW * (0.390 - 0.077)
+	gw1 := min(cellW0, monoAspect*h)
+	barCenter := int(rectW*0.077 + gw1*0.5)
+	if n := sampleRect(img, barCenter-2, int(gy+40), 5, 30, isMonoMagenta); n < 24 {
 		t.Errorf("mono hour 1 bar has %d magenta px, want a solid slab", n)
 	}
-	zeroX := int(x0 + digitW + side*0.045)
-	if n := sampleRect(img, zeroX+6, y0+40, 10, 30, isMonoMagenta); n < 24 {
+	cellW1 := rectW * (0.865 - 0.426)
+	gw0 := min(cellW1, monoAspect*h)
+	boxX0 := rectW*0.426 + (cellW1-gw0)/2
+	if n := sampleRect(img, int(boxX0)+6, int(gy+40), 10, 30, isMonoMagenta); n < 24 {
 		t.Errorf("mono hour 0 left wall has %d magenta px, want a solid wall", n)
 	}
-	slitX := int(x0 + digitW + side*0.045 + digitW*0.42)
-	if n := sampleRect(img, slitX, y0+60, 5, 24, isNearBlack); n < 20 {
+	slitX := int(boxX0 + gw0*0.35)
+	if n := sampleRect(img, slitX-2, int(gy+gw0/monoAspect*0.6575), 6, 24, isNearBlack); n < 15 {
 		t.Errorf("mono hour 0 counter has %d black px, want a narrow open slit", n)
 	}
 }
@@ -339,17 +343,21 @@ func TestNumeralsMonoSingleDigitHour(t *testing.T) {
 	dusk := time.Date(2026, 6, 15, 14, 5, 0, 0, clock.Belgrade)
 	tt := renderFace(t, faceNumeralsMono, false, testSize, dusk)
 	img := tt.Image()
-	side := float32(testSize - toolbarHeight - 12)
-	tileX := (float32(testSize) - side) / 2
-	tileY := toolbarHeight + (float32(testSize-toolbarHeight)-side)/2
-	h := side * 0.88
-	digitW := monoAspect * h
-	x0 := tileX + (side-digitW)/2
-	if n := sampleRect(img, int(x0-10), int(tileY+40), 8, 40, isMonoMagenta); n > 0 {
-		t.Errorf("mono single-digit hour has %d magenta px left of the digit, want one centered giant digit", n)
+	rectW := float64(testSize)
+	rectY := float64(toolbarHeight)
+	rectH := float64(testSize - toolbarHeight)
+	h := rectH * 0.773
+	cellX0 := rectW * 0.426
+	cellW := rectW*0.865 - cellX0
+	gw := min(cellW, monoAspect*h)
+	gx := cellX0 + (cellW-gw)/2
+	if n := sampleRect(img, int(gx-10), int(rectY+40), 8, 40, isMonoMagenta); n > 0 {
+		t.Errorf("mono single-digit hour has %d magenta px left of the digit, want one giant digit", n)
 	}
-	if n := sampleRect(img, int(x0+digitW*0.42), int(tileY+40), 8, 30, isMonoMagenta); n < 20 {
-		t.Errorf("mono single-digit hour has only %d magenta px at the digit center, want the giant digit inside the tile", n)
+	center := int(gx + gw*0.5)
+	sampleY := int(rectY + rectH*0.109 + gw/monoAspect*0.09)
+	if n := sampleRect(img, center-14, sampleY, 8, 6, isMonoMagenta); n < 20 {
+		t.Errorf("mono single-digit hour has only %d magenta px at the digit center, want the giant digit", n)
 	}
 }
 
@@ -358,17 +366,22 @@ func TestNumeralsDuoFaceSingleDigitHourAndTwelveHourDial(t *testing.T) {
 	tt := renderFace(t, faceNumeralsDuo, false, testSize, dusk)
 	img := tt.Image()
 	g := duoGridAt(testSize)
-	x0 := g.tileX + (g.side-g.rowWidth("2"))/2
-	topBarY := int(g.tileY + g.pad + g.h*0.09)
-	if n := sampleRect(img, int(x0+watchDigitAspect*g.h/2)-4, topBarY, 9, 6, isDuoPeriwinkle); n < 9 {
+	h := g.h
+	gh := watchDigitAspect * h
+	if gh > g.rectW*(0.867-0.497) {
+		gh = g.rectW * (0.867 - 0.497)
+	}
+	gx := g.rectX + g.rectW*0.682 - gh*0.5
+	topBarY := int(g.rectY + g.rectH*0.111 + gh*0.09)
+	if n := sampleRect(img, int(gx+gh*watchDigitAspect/2)-4, topBarY, 9, 6, isDuoPeriwinkle); n < 9 {
 		t.Errorf("numerals duo hour 2 top bar at 14:05 has %d periwinkle px, want a single 12-hour digit", n)
 	}
-	leftGap := int(x0 - 14)
+	leftGap := int(gx - 14)
 	if n := sampleRect(img, leftGap, topBarY-2, 12, 10, isDuoPeriwinkle); n > 0 {
 		t.Errorf("numerals duo single-digit hour has %d periwinkle px left of the digit, want one centered digit", n)
 	}
-	rightEdge := g.tileX + g.side - g.pad
-	if n := sampleRect(img, int(rightEdge)-14, int(g.tileY+g.pad+g.h/2), 12, 12, isDuoPeriwinkle); n > 0 {
+	rightEdge := g.rectX + g.rectW - g.pad
+	if n := sampleRect(img, int(rightEdge)-14, int(g.rectY+g.pad+g.h/2), 12, 12, isDuoPeriwinkle); n > 0 {
 		t.Errorf("numerals duo single-digit hour has %d periwinkle px near the right edge, want the digit centered", n)
 	}
 }

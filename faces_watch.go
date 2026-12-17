@@ -22,7 +22,7 @@ type watchPt struct {
 }
 
 const (
-	watchCornerBig  = 0.16
+	watchCornerBig  = 0.19
 	watchCornerStep = 0.06
 	watchCornerTip  = 0.08
 )
@@ -35,7 +35,7 @@ var watchDigits = map[rune][]watchPt{
 	'5': {{0, 0, watchCornerBig}, {0.72, 0, watchCornerBig}, {0.72, 0.19, 0}, {0.19, 0.19, 0}, {0.19, 0.405, 0}, {0.72, 0.405, watchCornerStep}, {0.72, 1, watchCornerBig}, {0, 1, watchCornerBig}, {0, 0.81, 0}, {0.53, 0.81, 0}, {0.53, 0.595, 0}, {0, 0.595, watchCornerStep}},
 	'6': {{0, 0, watchCornerBig}, {0.72, 0, watchCornerBig}, {0.72, 0.19, 0}, {0.19, 0.19, 0}, {0.19, 0.405, 0}, {0.72, 0.405, watchCornerStep}, {0.72, 1, watchCornerBig}, {0, 1, watchCornerBig}},
 	'7': {{0, 0, watchCornerBig}, {0.72, 0, watchCornerBig}, {0.72, 1, watchCornerBig}, {0.53, 1, 0}, {0.53, 0.19, 0}, {0, 0.19, 0}},
-	'9': {{0, 0, watchCornerBig}, {0.72, 0, watchCornerBig}, {0.72, 1, watchCornerBig}, {0, 1, watchCornerBig}, {0, 0.81, 0}, {0.53, 0.81, 0}, {0.53, 0.595, 0}, {0, 0.595, watchCornerStep}},
+	'9': {{0, 0, watchCornerBig}, {0.72, 0, watchCornerBig}, {0.72, 1, watchCornerBig}, {0, 1, watchCornerBig}, {0, 0.79, 0}, {0.055, 0.79, 0}, {0.055, 0.595, 0}, {0, 0.595, watchCornerStep}},
 }
 
 func watchTile(r ui.Rect) (ui.Rect, float32) {
@@ -130,14 +130,15 @@ func drawWatchDigit(p *ui.Painter, d rune, cx, cy, cw, ch, aspect float32, slit 
 func appendCounters(path *ui.Path, d rune, gx, gy, gw, gh float32) {
 	switch d {
 	case '0':
-		appendRoundedRect(path, gx+gw*0.265, gy+gh*0.19, gw*0.47, gh*0.62, gh*0.03)
+		appendRoundedRect(path, gx+gw*0.297, gy+gh*0.255, gw*0.406, gh*0.49, gh*0.03)
 	case '8':
-		appendRoundedRect(path, gx+gw*0.265, gy+gh*0.19, gw*0.47, gh*0.215, gh*0.05)
-		appendRoundedRect(path, gx+gw*0.265, gy+gh*0.595, gw*0.47, gh*0.215, gh*0.05)
+		appendRoundedRect(path, gx+gw*0.297, gy+gh*0.255, gw*0.406, gh*0.215, gh*0.05)
+		appendRoundedRect(path, gx+gw*0.297, gy+gh*0.53, gw*0.406, gh*0.215, gh*0.05)
 	case '6':
-		appendRoundedRect(path, gx+gw*0.265, gy+gh*0.595, gw*0.47, gh*0.215, gh*0.03)
+		appendRoundedRect(path, gx+gw*0.297, gy+gh*0.595, gw*0.406, gh*0.215, gh*0.03)
 	case '9':
-		appendRoundedRect(path, gx+gw*0.265, gy+gh*0.19, gw*0.47, gh*0.215, gh*0.03)
+		appendRoundedRect(path, gx+gw*0.29, gy+gh*0.23, gw*0.43, gh*0.15, gh*0.03)
+		appendRoundedRect(path, gx-gw*0.02, gy+gh*0.585, gw*0.74, gh*0.145, gh*0.035)
 	}
 }
 
@@ -158,40 +159,62 @@ func appendSlitCounter(path *ui.Path, d rune, gx, gy, gw, gh float32) {
 	}
 }
 
-const (
-	duoPadFraction = 0.033
-	duoGapFraction = 0.052
-)
+var numeralsDuoTop = ui.Hex("#afb0ff")
+var numeralsDuoBottom = ui.Hex("#7a7bff")
+
+var numeralsDuoCells = [2][2]float32{{0.074, 0.444}, {0.497, 0.867}}
+var numeralsDuoRows = [2][2]float32{{0.111, 0.473}, {0.521, 0.882}}
 
 func drawNumeralsDuoFace(p *ui.Painter, r ui.Rect, now time.Time) {
-	tile, corner := watchTile(r)
-	u := tile.W / 240
-	p.Shadow(tile, corner, 0, 2*u, 10*u, 0, ui.RGBA(0, 0, 0, 0.35))
-	p.Fill(tile, ui.Hex("#050505"), corner)
-	pad, gap := tile.W*duoPadFraction, tile.W*duoGapFraction
-	h := (tile.W - 2*pad - gap) / 2
+	p.Fill(r, ui.Hex("#000000"), min(r.W, r.H)*0.097)
 	hour := now.Hour() % 12
 	if hour == 0 {
 		hour = 12
 	}
-	rows := [2]string{strconv.Itoa(hour), fmt.Sprintf("%02d", now.Minute())}
-	for row, digits := range rows {
-		width := -gap
-		for _, ch := range digits {
-			width += duoAdvance(ch) * h + gap
+	hourStr := strconv.Itoa(hour)
+	type item struct {
+		ch  rune
+		col int
+		row int
+		ink ui.Color
+	}
+	var items []item
+	offset := 2 - len(hourStr)
+	for i, ch := range hourStr {
+		items = append(items, item{ch, offset + i, 0, numeralsDuoTop})
+	}
+	for i, ch := range fmt.Sprintf("%02d", now.Minute()) {
+		items = append(items, item{ch, i, 1, numeralsDuoBottom})
+	}
+	for _, it := range items {
+		cell := numeralsDuoCells[it.col]
+		band := numeralsDuoRows[it.row]
+		cx0, cx1 := r.X+r.W*cell[0], r.X+r.W*cell[1]
+		cy0, cy1 := r.Y+r.H*band[0], r.Y+r.H*band[1]
+		cw, ch := cx1-cx0, cy1-cy0
+		gh := ch
+		gw := watchDigitAspect * gh
+		if gw > cw {
+			gw = cw
+			gh = gw / watchDigitAspect
 		}
-		x := tile.X + (tile.W-width)/2
-		y := tile.Y + pad + (h+gap)*float32(row)
-		for _, ch := range digits {
-			adv := duoAdvance(ch) * h
-			if ch == '1' {
-				drawWatchDigit(p, ch, x+adv/2-watchDigitAspect*h/2, y, watchDigitAspect*h, h, watchDigitAspect, false, numeralsDuoDigit)
-			} else {
-				drawWatchDigit(p, ch, x, y, adv, h, watchDigitAspect, false, numeralsDuoDigit)
-			}
-			x += adv + gap
+		gx, gy := cx0+(cw-gw)/2, cy0+(ch-gh)/2
+		if it.ch == '1' {
+			gx = cx1 - gw*0.632
+		}
+		drawWatchDigit(p, it.ch, gx, gy, gw, gh, watchDigitAspect, false, it.ink)
+		if it.ch == '1' {
+			flagW := gw * 0.264
+			pivotX, pivotY := gx+gw*0.368, gy+gh*0.02
+			p.Transform(ui.Rotation(38), pivotX, pivotY, func() {
+				p.Fill(ui.Rect{X: pivotX - flagW/2, Y: pivotY, W: flagW, H: gh*0.40}, it.ink, flagW/2)
+			})
 		}
 	}
+}
+
+func gw1(h float32) float32 {
+	return watchDigitAspect * h * 0.367
 }
 
 func duoAdvance(ch rune) float32 {
@@ -201,7 +224,9 @@ func duoAdvance(ch rune) float32 {
 	return watchDigitAspect
 }
 
-const monoAspect = 0.39
+const monoAspect = 0.47
+
+var numeralsMonoCells = [2][2]float32{{0.077, 0.390}, {0.426, 0.865}}
 
 var (
 	numeralsMonoInk    = ui.Hex("#c5389e")
@@ -230,76 +255,82 @@ func drawMonoDigit(p *ui.Painter, d rune, x, y, w, h float32) {
 }
 
 func drawNumeralsMonoFace(p *ui.Painter, r ui.Rect, now time.Time) {
-	tile, corner := watchTile(r)
-	u := tile.W / 240
-	p.Shadow(tile, corner, 0, 2*u, 10*u, 0, ui.RGBA(0, 0, 0, 0.35))
-	p.Fill(tile, ui.Hex("#050505"), corner)
+	p.Fill(r, ui.Hex("#050505"), min(r.W, r.H)*0.097)
 	hour := now.Hour() % 12
 	if hour == 0 {
 		hour = 12
 	}
 	digits := strconv.Itoa(hour)
-	gap := tile.W * 0.068
-	target := tile.W * 0.72
-	h := min((target-gap)/(monoAspect*float32(len(digits))), tile.H*0.88)
-	width := float32(len(digits))*monoAspect*h + (float32(len(digits))-1)*gap
-	x := tile.X + (tile.W-width)/2
-	y := tile.Y + (tile.H-h)/2
-	for _, ch := range digits {
-		drawMonoDigit(p, ch, x, y, monoAspect*h, h)
-		x += monoAspect*h + gap
+	h := r.H * 0.773
+	gy := r.Y + r.H*0.109
+	place := func(digits string, col int) {
+		cell := numeralsMonoCells[col]
+		cx0, cx1 := r.X+r.W*cell[0], r.X+r.W*cell[1]
+		cw := cx1 - cx0
+		gw := min(cw, monoAspect*h)
+		gh := gw / monoAspect
+		if gh > h {
+			gh = h
+			gw = gh * monoAspect
+		}
+		gx := cx0 + (cw-gw)/2
+		gyy := gy + (h-gh)/2
+		for _, ch := range digits {
+			drawMonoDigit(p, ch, gx, gyy, gw, gh)
+			gx += gw
+		}
+	}
+	if len(digits) == 2 {
+		place(digits[:1], 0)
+		place(digits[1:], 1)
+	} else {
+		place(digits, 1)
 	}
 	hands := clock.HandsOf(now)
-	cx, cy := tile.X+tile.W/2, tile.Y+tile.H/2
-	handW := tile.H * 0.062
-	drawPillHand(p, cx, cy, float32(hands.Hour), tile.H*0.25, handW, tile.H*0.04, numeralsMonoHand)
-	drawPillHand(p, cx, cy, float32(hands.Minute), tile.H*0.38, handW, tile.H*0.04, numeralsMonoHand)
-	drawPillHand(p, cx, cy, float32(hands.Second), tile.H*0.44, tile.H*0.016, tile.H*0.06, numeralsMonoSecond)
+	cx, cy := r.X+r.W/2, r.Y+r.H/2
+	handW := r.H * 0.062
+	drawPillHand(p, cx, cy, float32(hands.Hour), r.H*0.25, handW, r.H*0.04, numeralsMonoHand)
+	drawPillHand(p, cx, cy, float32(hands.Minute), r.H*0.38, handW, r.H*0.04, numeralsMonoHand)
+	drawPillHand(p, cx, cy, float32(hands.Second), r.H*0.44, r.H*0.016, r.H*0.06, numeralsMonoSecond)
 	var dot ui.Path
-	dot.Circle(cx, cy, tile.H*0.017)
+	dot.Circle(cx, cy, r.H*0.017)
 	p.FillPath(&dot, numeralsMonoSecond)
 }
 
-var stripesBands = [3]ui.Color{ui.Hex("#4db8e8"), ui.Hex("#153a6b"), ui.Hex("#7a52d6")}
+var stripesBands = [5]ui.Color{ui.Hex("#050505"), ui.Hex("#5bc7fa"), ui.Hex("#014887"), ui.Hex("#6049e0"), ui.Hex("#050505")}
 
-var stripeBandBounds = [4]float32{0, 0.348, 0.615, 1}
+var stripeBandBounds = [6]float32{0, 0.067, 0.355, 0.649, 0.9266, 1}
 
 func stripeBand(i int, h float32) (float32, float32) {
 	return stripeBandBounds[i] * h, stripeBandBounds[i+1] * h
 }
 
 func drawStripesFace(p *ui.Painter, r ui.Rect, now time.Time) {
-	tile, corner := watchTile(r)
-	u := tile.H / 240
-	p.Shadow(tile, corner, 0, 2*u, 10*u, 0, ui.RGBA(0, 0, 0, 0.35))
-	p.Clip(tile, corner, func() {
-		for i, c := range stripesBands {
-			top, bottom := stripeBand(i, tile.H)
-			p.Fill(ui.Rect{X: tile.X, Y: tile.Y + top, W: tile.W, H: bottom - top + 0.6}, c, 0)
-		}
-	})
 	hands := clock.HandsOf(now)
-	cx, cy := tile.X+tile.W/2, tile.Y+tile.H/2
-	drawPillHand(p, cx, cy, float32(hands.Hour), tile.H*0.24, tile.H*0.036, tile.H*0.03, watchWhite)
-	drawPillHand(p, cx, cy, float32(hands.Minute), tile.H*0.42, tile.H*0.036, tile.H*0.03, watchWhite)
-	drawPillHand(p, cx, cy, float32(hands.Second), tile.H*0.46, tile.H*0.009, tile.H*0.18, ui.RGBA(212, 216, 222, 255))
+	cx, cy := r.X+r.W/2, r.Y+r.H/2
+	for i, c := range stripesBands {
+		top, bottom := stripeBand(i, r.H)
+		p.Fill(ui.Rect{X: r.X, Y: r.Y + top, W: r.W, H: bottom - top + 0.6}, c, 0)
+	}
+	drawPillHand(p, cx, cy, float32(hands.Hour), r.H*0.24, r.H*0.036, r.H*0.03, watchWhite)
+	drawPillHand(p, cx, cy, float32(hands.Minute), r.H*0.42, r.H*0.036, r.H*0.03, watchWhite)
+	drawPillHand(p, cx, cy, float32(hands.Second), r.H*0.46, r.H*0.009, r.H*0.18, ui.RGBA(212, 216, 222, 255))
 	var hub ui.Path
-	hub.Circle(cx, cy, tile.H*0.020)
+	hub.Circle(cx, cy, r.H*0.020)
 	p.FillPath(&hub, watchWhite)
 	var pin ui.Path
-	pin.Circle(cx, cy, tile.H*0.008)
+	pin.Circle(cx, cy, r.H*0.008)
 	p.FillPath(&pin, ui.Hex("#8e8e93"))
 }
 
 const typographFont = "GFS Didot"
 
 func drawTypographFace(p *ui.Painter, r ui.Rect, now time.Time) {
-	tile, corner := watchTile(r)
-	u := tile.H / 240
-	p.Shadow(tile, corner, 0, 2*u, 10*u, 0, ui.RGBA(0, 0, 0, 0.35))
-	p.Fill(tile, ui.Hex("#f4dedd"), corner)
+	_, corner := watchTile(r)
+	u := r.H / 240
+	p.Fill(r, ui.Hex("#f4dedd"), corner)
 	ink := ui.Hex("#2b3242")
-	size := tile.H * 0.46
+	size := r.H * 0.46
 	place := func(label string, x, y float32) {
 		span := ui.Span{Text: label, Font: typographFont, Size: size, Color: ink}
 		w, h := p.MeasureText(0, span)
@@ -307,20 +338,20 @@ func drawTypographFace(p *ui.Painter, r ui.Rect, now time.Time) {
 			p.RichText(x-w/2+off[0], y-h/2+off[1], 0, span)
 		}
 	}
-	place("12", tile.X+tile.W*0.50, tile.Y+tile.H*0.21)
-	place("9", tile.X+tile.W*0.25, tile.Y+tile.H*0.53)
-	place("3", tile.X+tile.W*0.75, tile.Y+tile.H*0.53)
-	place("6", tile.X+tile.W*0.54, tile.Y+tile.H*0.80)
+	place("12", r.X+r.W*0.50, r.Y+r.H*0.21)
+	place("9", r.X+r.W*0.25, r.Y+r.H*0.53)
+	place("3", r.X+r.W*0.75, r.Y+r.H*0.53)
+	place("6", r.X+r.W*0.54, r.Y+r.H*0.80)
 	hands := clock.HandsOf(now)
-	cx, cy := tile.X+tile.W/2, tile.Y+tile.H/2
+	cx, cy := r.X+r.W/2, r.Y+r.H/2
 	outline := ui.Hex("#b5a09c")
-	drawPillHand(p, cx, cy, float32(hands.Hour), tile.H*0.17, tile.H*0.032+2*u, tile.H*0.03, outline)
-	drawPillHand(p, cx, cy, float32(hands.Minute), tile.H*0.30, tile.H*0.032+2*u, tile.H*0.03, outline)
-	drawPillHand(p, cx, cy, float32(hands.Hour), tile.H*0.17, tile.H*0.032, tile.H*0.03, watchWhite)
-	drawPillHand(p, cx, cy, float32(hands.Minute), tile.H*0.30, tile.H*0.032, tile.H*0.03, watchWhite)
-	drawPillHand(p, cx, cy, float32(hands.Second), tile.H*0.30, tile.H*0.010, tile.H*0.05, ui.Hex("#d8453e"))
+	drawPillHand(p, cx, cy, float32(hands.Hour), r.H*0.17, r.H*0.032+2*u, r.H*0.03, outline)
+	drawPillHand(p, cx, cy, float32(hands.Minute), r.H*0.30, r.H*0.032+2*u, r.H*0.03, outline)
+	drawPillHand(p, cx, cy, float32(hands.Hour), r.H*0.17, r.H*0.032, r.H*0.03, watchWhite)
+	drawPillHand(p, cx, cy, float32(hands.Minute), r.H*0.30, r.H*0.032, r.H*0.03, watchWhite)
+	drawPillHand(p, cx, cy, float32(hands.Second), r.H*0.30, r.H*0.010, r.H*0.05, ui.Hex("#d8453e"))
 	var hub ui.Path
-	hub.Circle(cx, cy, tile.H*0.016)
+	hub.Circle(cx, cy, r.H*0.016)
 	p.FillPath(&hub, ui.Hex("#d8453e"))
 }
 
@@ -375,14 +406,13 @@ func californiaColors(dark bool) californiaPalette {
 }
 
 func drawCaliforniaFace(p *ui.Painter, r ui.Rect, now time.Time, dark bool) {
-	tile, corner := watchTile(r)
-	u := tile.H / 240
+	_, corner := watchTile(r)
+	u := r.H / 240
 	pal := californiaColors(dark)
-	side := tile.H
-	p.Shadow(tile, corner, 0, 2*u, 10*u, 0, ui.RGBA(0, 0, 0, 0.35))
-	p.Fill(tile, pal.dial, corner)
+	side := r.H
+	p.Fill(r, pal.dial, corner)
 	hands := clock.HandsOf(now)
-	cx, cy := tile.X+tile.W/2, tile.Y+tile.H/2
+	cx, cy := r.X+r.W/2, r.Y+r.H/2
 	tickOuter := side * 0.482
 	for _, tick := range clock.Ticks() {
 		length := side * 0.018
@@ -440,62 +470,65 @@ func drawCaliforniaFace(p *ui.Painter, r ui.Rect, now time.Time, dark bool) {
 }
 
 func drawGMTFace(p *ui.Painter, r ui.Rect, now time.Time) {
-	tile, corner := watchTile(r)
-	u := tile.H / 240
-	side := tile.H
-	p.Shadow(tile, corner, 0, 2*u, 10*u, 0, ui.RGBA(0, 0, 0, 0.35))
-	p.Fill(tile, ui.Hex("#050505"), corner)
-	cx, cy := tile.X+tile.W/2, tile.Y+tile.H/2
+	p.Fill(r, ui.Hex("#050505"), 0)
+	cx, cy := float64(r.X+r.W/2), float64(r.Y+r.H/2)
+	w := float64(r.W)
+	h := float64(r.H)
+	u := float32(h / 476)
 	hands := clock.HandsOf(now)
-	ringOuter, ringInner := side*0.472, side*0.372
+	ringOuter, ringInner := w*0.408, w*0.237
 	night0, night1 := 2*math.Pi/3, 4*math.Pi/3
-	fillRingSector(p, cx, cy, ringInner, ringOuter, night0, night1, ui.Hex("#c8394a"))
-	fillRingSector(p, cx, cy, ringInner, ringOuter, night1, night0+2*math.Pi, ui.Hex("#275b80"))
+	fillRingSector(p, float32(cx), float32(cy), float32(ringInner), float32(ringOuter), night0, night1, ui.Hex("#c8394a"))
+	fillRingSector(p, float32(cx), float32(cy), float32(ringInner), float32(ringOuter), night1, night0+2*math.Pi, ui.Hex("#275b80"))
 	for i := 0; i < 24; i++ {
 		a := float64(i) * (math.Pi / 12)
-		x0, y0 := clock.Endpoint(float64(cx), float64(cy), a, float64(ringOuter-side*0.052))
-		x1, y1 := clock.Endpoint(float64(cx), float64(cy), a, float64(ringOuter-side*0.012))
+		x0, y0 := clock.Endpoint(cx, cy, a, ringOuter-w*0.048)
+		x1, y1 := clock.Endpoint(cx, cy, a, ringOuter-w*0.010)
 		p.StrokePolyline([][2]float32{{float32(x0), float32(y0)}, {float32(x1), float32(y1)}}, max(1.6*u, 1), watchWhite)
 	}
-	triW, triH := side*0.055, side*0.040
-	triY := cy - ringInner + u
+	triW, triH := w*0.055, w*0.040
+	triY := cy - ringInner + float64(u)
 	var tri ui.Path
-	tri.MoveTo(cx-triW/2, triY)
-	tri.LineTo(cx+triW/2, triY)
-	tri.LineTo(cx, triY+triH)
+	tri.MoveTo(float32(cx-triW/2), float32(triY))
+	tri.LineTo(float32(cx+triW/2), float32(triY))
+	tri.LineTo(float32(cx), float32(triY+triH))
 	tri.Close()
 	p.FillPath(&tri, ui.Hex("#9a9aa0"))
 	for _, tick := range clock.Ticks() {
-		length := side * 0.014
+		length := w * 0.014
 		if tick.Major {
-			length = side * 0.024
+			length = w * 0.024
 		}
-		x0, y0 := clock.Endpoint(float64(cx), float64(cy), tick.Angle, float64(side*0.330-length))
-		x1, y1 := clock.Endpoint(float64(cx), float64(cy), tick.Angle, float64(side*0.330))
+		x0, y0 := clock.Endpoint(cx, cy, tick.Angle, w*0.330-length)
+		x1, y1 := clock.Endpoint(cx, cy, tick.Angle, w*0.330)
 		p.StrokePolyline([][2]float32{{float32(x0), float32(y0)}, {float32(x1), float32(y1)}}, max(1.3*u, 1), ui.RGBA(255, 255, 255, 0.72))
 	}
-	numeralR := side * 0.245
+	numeralR := w * 0.232
 	for n := 1; n <= 12; n++ {
-		span := ui.Span{Text: strconv.Itoa(n), Size: side * 0.098, Weight: 500, Color: watchWhite}
-		x, y := clock.Endpoint(float64(cx), float64(cy), float64(n)*(math.Pi/6), float64(numeralR))
-		w, h := p.MeasureText(0, span)
-		p.RichText(float32(x)-w/2, float32(y)-h/2, 0, span)
+		span := ui.Span{Text: strconv.Itoa(n), Size: float32(w) * 0.085, Weight: 500, Color: watchWhite}
+		angle := float64(n) * (math.Pi / 6)
+		x, y := clock.Endpoint(cx, cy, angle, numeralR)
+		wm, hm := p.MeasureText(0, span)
+		rotation := float32(angle * 180 / math.Pi)
+		p.Transform(ui.Rotation(rotation), float32(x), float32(y), func() {
+			p.RichText(float32(x)-wm/2, float32(y)-hm/2, 0, span)
+		})
 	}
-	drawPillHand(p, cx, cy, float32(hands.Hour), side*0.155, side*0.030, side*0.026, watchWhite)
-	drawPillHand(p, cx, cy, float32(hands.Minute), side*0.235, side*0.026, side*0.026, watchWhite)
-	drawPillHand(p, cx, cy, float32(hands.Hour), side*0.155, side*0.012, side*0.012, ui.Hex("#050505"))
-	drawPillHand(p, cx, cy, float32(hands.Minute), side*0.235, side*0.010, side*0.012, ui.Hex("#050505"))
-	drawPillHand(p, cx, cy, float32(hands.Second), side*0.305, side*0.011, side*0.07, ui.Hex("#e0342b"))
+	drawPillHand(p, float32(cx), float32(cy), float32(hands.Hour), float32(w*0.155), float32(w*0.030), float32(w*0.026), watchWhite)
+	drawPillHand(p, float32(cx), float32(cy), float32(hands.Minute), float32(w*0.235), float32(w*0.026), float32(w*0.026), watchWhite)
+	drawPillHand(p, float32(cx), float32(cy), float32(hands.Hour), float32(w*0.155), float32(w*0.012), float32(w*0.012), ui.Hex("#050505"))
+	drawPillHand(p, float32(cx), float32(cy), float32(hands.Minute), float32(w*0.235), float32(w*0.010), float32(w*0.012), ui.Hex("#050505"))
+	drawPillHand(p, float32(cx), float32(cy), float32(hands.Second), float32(w*0.305), float32(w*0.011), float32(w*0.07), ui.Hex("#e0342b"))
 	var tip ui.Path
-	tipX := cx + float32(math.Sin(hands.Second))*side*0.305
-	tipY := cy - float32(math.Cos(hands.Second))*side*0.305
-	tip.Circle(tipX, tipY, side*0.028)
+	tipX := cx + math.Sin(hands.Second)*w*0.305
+	tipY := cy - math.Cos(hands.Second)*w*0.305
+	tip.Circle(float32(tipX), float32(tipY), float32(w*0.028))
 	p.FillPath(&tip, watchWhite)
 	var tipDot ui.Path
-	tipDot.Circle(tipX, tipY, side*0.011)
+	tipDot.Circle(float32(tipX), float32(tipY), float32(w*0.011))
 	p.FillPath(&tipDot, ui.Hex("#e0342b"))
 	var hub ui.Path
-	hub.Circle(cx, cy, side*0.014)
+	hub.Circle(float32(cx), float32(cy), float32(w*0.014))
 	p.FillPath(&hub, watchWhite)
 }
 
@@ -512,11 +545,9 @@ var contourSlots = [12]contourSlot{
 }
 
 func drawContourFace(p *ui.Painter, r ui.Rect, now time.Time) {
-	tile, corner := watchTile(r)
-	u := tile.H / 240
-	side := tile.H
-	p.Shadow(tile, corner, 0, 2*u, 10*u, 0, ui.RGBA(0, 0, 0, 0.35))
-	p.Fill(tile, ui.Hex("#050505"), corner)
+	_, corner := watchTile(r)
+	side := r.H
+	p.Fill(r, ui.Hex("#050505"), corner)
 	hour := now.Hour() % 12
 	if hour == 0 {
 		hour = 12
@@ -542,27 +573,27 @@ func drawContourFace(p *ui.Painter, r ui.Rect, now time.Time) {
 		var x, y float32
 		switch s.edge {
 		case 0:
-			x, y = tile.X+tile.W*f, tile.Y+side*0.075
+			x, y = r.X+r.W*f, r.Y+side*0.075
 		case 2:
-			x, y = tile.X+tile.W*f, tile.Y+side*0.925
+			x, y = r.X+r.W*f, r.Y+side*0.925
 		case 1:
 			rotation = 90
-			x, y = tile.X+tile.W-side*0.075, tile.Y+tile.H*f
+			x, y = r.X+r.W-side*0.075, r.Y+r.H*f
 		case 3:
 			rotation = -90
-			x, y = tile.X+side*0.075, tile.Y+tile.H*f
+			x, y = r.X+side*0.075, r.Y+r.H*f
 		}
 		if s.n == hour && s.edge == giantEdge {
 			size = side * 0.30
 			switch s.edge {
 			case 0:
-				x, y = tile.X+tile.W*0.50, tile.Y+side*0.075
+				x, y = r.X+r.W*0.50, r.Y+side*0.075
 			case 2:
-				x, y = tile.X+tile.W*0.50, tile.Y+side*0.925
+				x, y = r.X+r.W*0.50, r.Y+side*0.925
 			case 1:
-				x, y = tile.X+tile.W-side*0.075, tile.Y+tile.H*(giantFrom+giantTo)/2
+				x, y = r.X+r.W-side*0.075, r.Y+r.H*(giantFrom+giantTo)/2
 			case 3:
-				x, y = tile.X+side*0.075, tile.Y+tile.H*(giantFrom+giantTo)/2
+				x, y = r.X+side*0.075, r.Y+r.H*(giantFrom+giantTo)/2
 			}
 		}
 		span := ui.Span{Text: strconv.Itoa(s.n), Size: size, Weight: 600, Color: cream}
@@ -572,7 +603,7 @@ func drawContourFace(p *ui.Painter, r ui.Rect, now time.Time) {
 		})
 	}
 	hands := clock.HandsOf(now)
-	cx, cy := tile.X+tile.W/2, tile.Y+tile.H/2
+	cx, cy := r.X+r.W/2, r.Y+r.H/2
 	drawPillHand(p, cx, cy, float32(hands.Hour), side*0.17, side*0.036, side*0.03, watchWhite)
 	drawPillHand(p, cx, cy, float32(hands.Minute), side*0.31, side*0.036, side*0.03, watchWhite)
 	drawPillHand(p, cx, cy, float32(hands.Second), side*0.31, side*0.010, side*0.05, ui.Hex("#e0342b"))
@@ -606,37 +637,35 @@ func drawExactographTrack(p *ui.Painter, cx, cy, r0, r1, numeralR, size, u float
 }
 
 func drawExactographFace(p *ui.Painter, r ui.Rect, now time.Time) {
-	tile, corner := watchTile(r)
-	u := tile.H / 240
-	side := tile.H
-	p.Shadow(tile, corner, 0, 2*u, 10*u, 0, ui.RGBA(0, 0, 0, 0.35))
-	p.Fill(tile, watchWhite, corner)
-	cx, cy := tile.X+tile.W/2, tile.Y+tile.H/2
+	u := r.H / 240
+	w := r.W
+	p.Fill(r, watchWhite, 0)
+	cx, cy := float32(r.X+r.W/2), float32(r.Y+r.H/2)
 	hands := clock.HandsOfSmooth(now)
 	ink := ui.Hex("#1a1a1c")
 	var red ui.Path
-	red.Circle(cx, cy, side*0.205)
+	red.Circle(cx, cy, float32(w*0.1875))
 	p.FillPath(&red, ui.Hex("#f55b4e"))
-	fillRingSector(p, cx, cy, side*0.205, side*0.305, 0, 2*math.Pi, ui.Hex("#f5a0c0"))
-	fillRingSector(p, cx, cy, side*0.305, side*0.425, 0, 2*math.Pi, ui.Hex("#d6d6da"))
-	drawExactographTrack(p, cx, cy, side*0.210, side*0.236, side*0.270, side*0.048, u, ink)
-	drawExactographTrack(p, cx, cy, side*0.312, side*0.338, side*0.380, side*0.052, u, ink)
+	fillRingSector(p, cx, cy, float32(w*0.1875), float32(w*0.302), 0, 2*math.Pi, ui.Hex("#f5a0c0"))
+	fillRingSector(p, cx, cy, float32(w*0.302), float32(w*0.328), 0, 2*math.Pi, ui.Hex("#d6d6da"))
+	drawExactographTrack(p, cx, cy, float32(w*0.215), float32(w*0.262), float32(w*0.245), float32(w*0.048), u, ink)
+	drawExactographTrack(p, cx, cy, float32(w*0.307), float32(w*0.323), float32(w*0.315), float32(w*0.052), u, ink)
 	for _, hr := range []struct {
 		label string
 		a     float64
 	}{{"12", 0}, {"3", math.Pi / 2}, {"6", math.Pi}, {"9", math.Pi * 3 / 2}} {
-		span := ui.Span{Text: hr.label, Size: side * 0.075, Weight: 600, Color: ink}
-		x, y := clock.Endpoint(float64(cx), float64(cy), hr.a, float64(side*0.135))
-		w, h := p.MeasureText(0, span)
-		p.RichText(float32(x)-w/2, float32(y)-h/2, 0, span)
+		span := ui.Span{Text: hr.label, Size: float32(w) * 0.085, Weight: 600, Color: ink}
+		x, y := clock.Endpoint(float64(cx), float64(cy), hr.a, float64(w*0.115))
+		wm, hmx := p.MeasureText(0, span)
+		p.RichText(float32(x)-wm/2, float32(y)-hmx/2, 0, span)
 	}
 	outline := ui.Hex("#c9c9ce")
-	drawPillHand(p, cx, cy, float32(hands.Hour), side*0.135, side*0.026+1.6*u, side*0.024, outline)
-	drawPillHand(p, cx, cy, float32(hands.Minute), side*0.248, side*0.026+1.6*u, side*0.024, outline)
-	drawPillHand(p, cx, cy, float32(hands.Hour), side*0.135, side*0.026, side*0.024, watchWhite)
-	drawPillHand(p, cx, cy, float32(hands.Minute), side*0.248, side*0.026, side*0.024, watchWhite)
-	drawPillHand(p, cx, cy, float32(hands.Second), side*0.418, side*0.009, side*0.05, ui.Hex("#b0b0b6"))
+	drawPillHand(p, cx, cy, float32(hands.Hour), float32(w*0.115), float32(w*0.026)+1.6*u, float32(w*0.024), outline)
+	drawPillHand(p, cx, cy, float32(hands.Minute), float32(w*0.24), float32(w*0.026)+1.6*u, float32(w*0.024), outline)
+	drawPillHand(p, cx, cy, float32(hands.Hour), float32(w*0.115), float32(w*0.026), float32(w*0.024), watchWhite)
+	drawPillHand(p, cx, cy, float32(hands.Minute), float32(w*0.24), float32(w*0.026), float32(w*0.024), watchWhite)
+	drawPillHand(p, cx, cy, float32(hands.Second), float32(w*0.33), float32(w*0.009), float32(w*0.05), ui.Hex("#b0b0b6"))
 	var hub ui.Path
-	hub.Circle(cx, cy, side*0.013)
+	hub.Circle(cx, cy, float32(w*0.013))
 	p.FillPath(&hub, ink)
 }
