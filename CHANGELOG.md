@@ -2,6 +2,7 @@
 
 ## 0.5.0
 
+- The toolbar pill springs between its compact and full sizes like the Dynamic Island: crossing the 260 px window threshold now widens or narrows the pill with a 400 ms spring instead of snapping to the new size.
 - The toolbar band keeps a constant height at every window size and the face renders below it, so the compact pill no longer overlaps the dial on small clocks.
 - Classic and handwritten dials stay legible at small sizes with fading ticks and reduced numerals, minimum stroke widths, and a continuous face area that removes the 260 px resize jump. Wheel zoom stays anchored at the top center.
 - Handwritten text color palette with a theme-aware black/white default dot, solid color dots, a MyGo ColorPicker view, and a screen eyedropper (Windows) with a magnified 11x11 color preview window and dropper cursor. The Face tab's text color section adds a style selector for eight gradient palettes (Sunset, Ocean, Aurora, Candy, Gold, Neon, Galaxy, Mint) and three Liquid Glass styles (Clear, Frosted, Prism) that refract the background through the letters; specs persist in the existing `scriptColor` field so old profiles keep loading.

@@ -1264,6 +1264,118 @@ func TestCompactToolbarLayout(t *testing.T) {
 	}
 }
 
+func TestToolbarPillMorphsAcrossSizes(t *testing.T) {
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	pillWidth := func(tt *ui.Tester, size int) int {
+		img := tt.Image()
+		minX, maxX := size, -1
+		for y := 0; y < toolbarHeight; y++ {
+			for x := 0; x < size; x++ {
+				c := pixelAt(img, x, y)
+				if c.A > 220 && c.R < 90 && c.G < 90 && c.B < 90 {
+					minX = min(minX, x)
+					maxX = max(maxX, x)
+				}
+			}
+		}
+		if maxX < minX {
+			return -1
+		}
+		return maxX - minX + 1
+	}
+	pillHeight := func(tt *ui.Tester, size int) int {
+		img := tt.Image()
+		minY, maxY := toolbarHeight, -1
+		for y := 0; y < toolbarHeight; y++ {
+			for x := 0; x < size; x++ {
+				c := pixelAt(img, x, y)
+				if c.A > 220 && c.R < 90 && c.G < 90 && c.B < 90 {
+					minY = min(minY, y)
+					maxY = max(maxY, y)
+				}
+			}
+		}
+		if maxY < minY {
+			return -1
+		}
+		return maxY - minY + 1
+	}
+	near := func(a, b, tol int) bool {
+		d := a - b
+		if d < 0 {
+			d = -d
+		}
+		return d <= tol
+	}
+	var compactW, fullW, compactH, fullH int
+	for _, probe := range []struct {
+		size  int
+		wantW *int
+		wantH *int
+	}{{130, &compactW, &compactH}, {320, &fullW, &fullH}} {
+		w := &widget{pinned: defaultPinned}
+		tt := ui.NewTesterWith(w.view, probe.size, probe.size, ui.TesterOptions{Now: now})
+		tt.Move(float32(probe.size)/2, float32(probe.size)*0.7)
+		tt.Frame()
+		gotW := pillWidth(tt, probe.size)
+		gotH := pillHeight(tt, probe.size)
+		if gotW < 0 || gotH < 0 {
+			t.Fatalf("size %d: no toolbar pill pixels found", probe.size)
+		}
+		*probe.wantW = gotW
+		*probe.wantH = gotH
+	}
+	w := &widget{pinned: defaultPinned}
+	tt := ui.NewTesterWith(w.view, 130, 130, ui.TesterOptions{Now: now})
+	tt.Move(65, 91)
+	tt.Frame()
+	if got := pillWidth(tt, 130); got < 0 || !near(got, compactW, 3) {
+		t.Fatalf("compact pill width %d, want within 3 of the compact control %d", got, compactW)
+	}
+	if got := pillHeight(tt, 130); got < 0 || !near(got, compactH, 2) {
+		t.Fatalf("compact pill height %d, want within 2 of the compact control %d", got, compactH)
+	}
+	tt.SetSize(320, 320)
+	tt.Frame()
+	if got := pillWidth(tt, 320); got < 0 || !near(got, compactW, 4) {
+		t.Fatalf("pill width %d on the first frame after growing, want still near the compact %d", got, compactW)
+	}
+	if got := pillHeight(tt, 320); got < 0 || !near(got, compactH, 2) {
+		t.Fatalf("pill height %d on the first frame after growing, want still near the compact %d", got, compactH)
+	}
+	tt.Advance(120 * time.Millisecond)
+	tt.Frame()
+	mid := pillWidth(tt, 320)
+	t.Logf("pill width after 120 ms: %d (compact %d, full %d)", mid, compactW, fullW)
+	if mid < 0 || near(mid, compactW, 4) || near(mid, fullW, 4) {
+		t.Fatalf("pill width %d after 120 ms, want it between the compact %d and the full %d", mid, compactW, fullW)
+	}
+	tt.Advance(700 * time.Millisecond)
+	tt.Frame()
+	if got := pillWidth(tt, 320); got < 0 || !near(got, fullW, 2) {
+		t.Fatalf("settled pill width %d, want within 2 of the full control %d", got, fullW)
+	}
+	if got := pillHeight(tt, 320); got < 0 || !near(got, fullH, 2) {
+		t.Fatalf("settled pill height %d, want within 2 of the full control %d", got, fullH)
+	}
+	tt.SetSize(130, 130)
+	tt.Frame()
+	if got := pillWidth(tt, 130); got < 0 || near(got, compactW, 6) {
+		t.Fatalf("pill width %d on the first frame after shrinking, want it wider than the compact %d", got, compactW)
+	}
+	if got := pillHeight(tt, 130); got < 0 || !near(got, fullH, 2) {
+		t.Fatalf("pill height %d on the first frame after shrinking, want still near the full %d", got, fullH)
+	}
+	tt.Advance(820 * time.Millisecond)
+	tt.Frame()
+	if got := pillWidth(tt, 130); got < 0 || !near(got, compactW, 2) {
+		t.Fatalf("settled pill width %d, want within 2 of the compact control %d", got, compactW)
+	}
+	if got := pillHeight(tt, 130); got < 0 || !near(got, compactH, 2) {
+		t.Fatalf("settled pill height %d, want within 2 of the compact control %d", got, compactH)
+	}
+}
+
 func TestCompactFaceBelowToolbar(t *testing.T) {
 	const size = 130
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)

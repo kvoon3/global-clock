@@ -106,6 +106,7 @@ type widget struct {
 }
 
 var toolbarColorAnim = ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut}
+var toolbarPillAnim = ui.Animation{Spring: ui.SpringOptions{Duration: 400 * time.Millisecond, Bounce: 0.15}}
 
 const (
 	toolbarHeight        = 40
@@ -592,6 +593,19 @@ func toolbarHeightFor(float32) float32 {
 	return toolbarHeight
 }
 
+func pillSizeFor(size float32) (w, h float32) {
+	m := toolbarMetricsFor(size)
+	padX, padY := float32(toolbarPadX), float32(toolbarPadY)
+	placeW, faceW := float32(placeTriggerW), m.button+faceTriggerExtra
+	if compactToolbar(size) {
+		padX, padY = compactPadX, compactPadY
+		placeW, faceW = m.button, m.button
+	}
+	w = 2*padX + placeW + faceW + 3*m.button + 4*m.gap
+	h = 2*padY + m.button
+	return w, h
+}
+
 func resizeZoneFor(size int) float32 {
 	if compactToolbar(float32(size)) {
 		return 32
@@ -948,6 +962,8 @@ func (w *widget) toolbar(c *ui.Context, shown bool, trans faceTransition) {
 		}
 		ui.Row(c).Fill().Center().Children(func() {
 			pill := ui.Row(c).Padding(padY, padX).Gap(m.gap).Radius(999).Background(pillColor).Shadow(0, 2, 10, 0, pillShadow)
+			pw, ph := pillSizeFor(size)
+			pill.Width(pill.AnimateTo("pill-w", pw, toolbarPillAnim)).Height(pill.AnimateTo("pill-h", ph, toolbarPillAnim))
 			pill.Children(func() {
 				w.placeTrigger(c, m, trans, compactToolbar(size))
 				w.faceTrigger(c, m, compactToolbar(size))
