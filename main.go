@@ -336,7 +336,7 @@ func (w *widget) setPinned(v bool) {
 	}
 	w.pinned = v
 	if w.pin != nil {
-		go w.pin(v)
+		w.pin(v)
 	}
 	w.rememberLook()
 	w.notifyChanged()
