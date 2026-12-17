@@ -328,3 +328,102 @@ func drawTypographFace(p *ui.Painter, r ui.Rect, now time.Time) {
 }
 
 var watchWhite = ui.Hex("#ffffff")
+
+type californiaPalette struct {
+	dial, ink, hand, outline, second, tick ui.Color
+}
+
+func californiaColors(dark bool) californiaPalette {
+	if dark {
+		return californiaPalette{
+			dial:    ui.Hex("#0a0a0c"),
+			ink:     ui.Hex("#f2ecdd"),
+			hand:    watchWhite,
+			outline: ui.Hex("#101012"),
+			second:  ui.Hex("#e0342b"),
+			tick:    ui.RGBA(242, 236, 221, 0.85),
+		}
+	}
+	return californiaPalette{
+		dial:    ui.Hex("#f2ecdd"),
+		ink:     ui.Hex("#3b4254"),
+		hand:    watchWhite,
+		outline: ui.Hex("#3b4254"),
+		second:  ui.Hex("#e0342b"),
+		tick:    ui.RGBA(59, 66, 84, 0.85),
+	}
+}
+
+func californiaTickAngles() [60]float64 {
+	var angles [60]float64
+	for i := range angles {
+		angles[i] = float64(i) * (math.Pi / 30)
+	}
+	return angles
+}
+
+func drawCaliforniaFace(p *ui.Painter, r ui.Rect, now time.Time, dark bool) {
+	tile, corner := watchTile(r)
+	u := tile.H / 240
+	pal := californiaColors(dark)
+	side := tile.H
+	p.Shadow(tile, corner, 0, 2*u, 10*u, 0, ui.RGBA(0, 0, 0, 0.35))
+	p.Fill(tile, pal.dial, corner)
+	hands := clock.HandsOf(now)
+	cx, cy := tile.X+tile.W/2, tile.Y+tile.H/2
+	tickOuter := side * 0.482
+	for i, angle := range californiaTickAngles() {
+		major := i%5 == 0
+		length := side * 0.018
+		if major {
+			length = side * 0.030
+		}
+		x0, y0 := clock.Endpoint(float64(cx), float64(cy), angle, float64(tickOuter-length))
+		x1, y1 := clock.Endpoint(float64(cx), float64(cy), angle, float64(tickOuter))
+		p.StrokePolyline([][2]float32{{float32(x0), float32(y0)}, {float32(x1), float32(y1)}}, max(1.4*u, 1), pal.tick)
+	}
+	numeralR := side * 0.375
+	romanSpan := func(label string, angle float64) {
+		span := ui.Span{Text: label, Size: side * 0.115, Weight: 700, Color: pal.ink}
+		x, y := clock.Endpoint(float64(cx), float64(cy), angle, float64(numeralR))
+		w, h := p.MeasureText(0, span)
+		p.RichText(float32(x)-w/2, float32(y)-h/2, 0, span)
+	}
+	romanSpan("I", math.Pi/6)
+	romanSpan("II", math.Pi/3)
+	romanSpan("X", math.Pi*5/3)
+	romanSpan("XI", math.Pi*11/6)
+	arabicSpan := func(label string, angle float64) {
+		span := ui.Span{Text: label, Size: side * 0.125, Weight: 700, Color: pal.ink}
+		x, y := clock.Endpoint(float64(cx), float64(cy), angle, float64(numeralR))
+		w, h := p.MeasureText(0, span)
+		p.RichText(float32(x)-w/2, float32(y)-h/2, 0, span)
+	}
+	arabicSpan("4", math.Pi*2/3)
+	arabicSpan("5", math.Pi*5/6)
+	arabicSpan("7", math.Pi*7/6)
+	arabicSpan("8", math.Pi*4/3)
+	for _, angle := range []float64{math.Pi / 2, math.Pi, math.Pi * 3 / 2} {
+		p.Transform(ui.Rotation(float32(angle)*180/math.Pi), cx, cy, func() {
+			pillW, pillH := side*0.105, side*0.030
+			p.Fill(ui.Rect{X: cx - pillW/2, Y: cy - numeralR - pillH/2, W: pillW, H: pillH}, pal.ink, pillH/2)
+		})
+	}
+	triW, triH := side*0.095, side*0.072
+	triY := cy - side*0.315
+	var tri ui.Path
+	tri.MoveTo(cx-triW/2, triY)
+	tri.LineTo(cx+triW/2, triY)
+	tri.LineTo(cx, triY+triH)
+	tri.Close()
+	p.FillPath(&tri, pal.ink)
+	outlineW, handW := side*0.050, side*0.050
+	drawPillHand(p, cx, cy, float32(hands.Hour), side*0.22, outlineW+2*u, side*0.03, pal.outline)
+	drawPillHand(p, cx, cy, float32(hands.Minute), side*0.34, outlineW+2*u, side*0.03, pal.outline)
+	drawPillHand(p, cx, cy, float32(hands.Hour), side*0.22, handW, side*0.03, pal.hand)
+	drawPillHand(p, cx, cy, float32(hands.Minute), side*0.34, handW, side*0.03, pal.hand)
+	drawPillHand(p, cx, cy, float32(hands.Second), side*0.42, side*0.012, side*0.07, pal.second)
+	var hub ui.Path
+	hub.Circle(cx, cy, side*0.017)
+	p.FillPath(&hub, pal.second)
+}

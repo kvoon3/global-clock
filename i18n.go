@@ -62,6 +62,7 @@ var translations = map[Lang]map[string]string{
 		"face_numerals_mono":                        "Numerals Mono",
 		"face_stripes":                              "Stripes",
 		"face_typograph":                            "Typograph",
+		"face_california":                           "California",
 		"pinned":                                    "Pinned",
 		"all_places":                                "All places",
 		"pin_place_fmt":                             "Pin %s",
@@ -291,6 +292,7 @@ var translations = map[Lang]map[string]string{
 		"face_numerals_mono":                        "单行数字",
 		"face_stripes":                              "条纹",
 		"face_typograph":                            "字体排印",
+		"face_california":                           "加州",
 		"pinned":                                    "置顶",
 		"all_places":                                "全部地区",
 		"pin_place_fmt":                             "置顶 %s",
@@ -666,6 +668,8 @@ func (l Lang) faceLabel(face int) string {
 		return l.tr("face_stripes")
 	case faceTypograph:
 		return l.tr("face_typograph")
+	case faceCalifornia:
+		return l.tr("face_california")
 	}
 	return l.tr("face_classic")
 }

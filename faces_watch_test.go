@@ -163,6 +163,41 @@ func TestTypographFace(t *testing.T) {
 	})
 }
 
+func TestCaliforniaFace(t *testing.T) {
+	now := time.Date(2026, 6, 15, 10, 9, 30, 0, clock.Belgrade)
+	light := renderFace(t, faceCalifornia, false, testSize, now).Image()
+	dark := renderFace(t, faceCalifornia, true, testSize, now).Image()
+	side := float32(testSize - toolbarHeight - 12)
+	tileX := (float32(testSize) - side) / 2
+	tileY := toolbarHeight + (float32(testSize-toolbarHeight)-side)/2
+	cx := tileX + side/2
+	cy := tileY + side/2
+	if n := sampleRect(light, int(tileX)+40, int(cy)-6, 10, 12, isCream); n < 60 {
+		t.Errorf("california light dial has %d cream px, want the eggshell dial", n)
+	}
+	if n := sampleRect(dark, int(tileX)+40, int(cy)-6, 10, 12, isNearBlack); n < 60 {
+		t.Errorf("california dark dial has %d black px, want the dark variant", n)
+	}
+	xiX := int(cx - side*0.1875)
+	xiY := int(cy - side*0.325)
+	if n := sampleRect(light, xiX-6, xiY-8, 13, 16, isTypoInk); n < 18 {
+		t.Errorf("california light numeral XI has %d ink px, want a roman numeral", n)
+	}
+	if n := sampleRect(dark, xiX-6, xiY-8, 13, 16, isCream); n < 18 {
+		t.Errorf("california dark numeral XI has %d cream px, want a light numeral", n)
+	}
+	triY := int(cy - side*0.315)
+	if n := sampleRect(light, int(cx)-5, triY, 11, 10, isTypoInk); n < 30 {
+		t.Errorf("california triangle has %d ink px, want the solid triangle at 12", n)
+	}
+	hour := deg((10 + 9.0/60 + 30.0/3600) * 30)
+	minute := deg((9 + 30.0/60) * 6)
+	tileH := float64(side)
+	assertRay(t, light, "california hour hand", 1, hour, tileH*0.16, 2, 5, isWhiteInk)
+	assertRay(t, light, "california minute hand", 1, minute, tileH*0.26, 2, 5, isWhiteInk)
+	assertRay(t, light, "california second hand", 1, deg(180), tileH*0.32, 2, 3, isRed)
+}
+
 func TestNumeralsMonoFaceHandsAndDigit(t *testing.T) {
 	now := time.Date(2026, 6, 15, 10, 9, 30, 0, clock.Belgrade)
 	tt := renderFace(t, faceNumeralsMono, false, testSize, now)
