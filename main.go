@@ -577,16 +577,6 @@ type toolbarMetrics struct {
 	segPadY float32
 }
 
-func faceInsetFor(size float32) float32 {
-	if size <= minSide {
-		return 0
-	}
-	if size >= fullToolbarMin {
-		return toolbarHeight
-	}
-	return toolbarHeight * (size - minSide) / (fullToolbarMin - minSide)
-}
-
 func compactToolbar(size float32) bool {
 	return size < fullToolbarMin
 }
@@ -804,7 +794,7 @@ func (w *widget) view(c *ui.Context) {
 
 	dark := w.isDark()
 	handFamily := w.handFontFamily()
-	inset := faceInsetFor(float32(wSize))
+	inset := toolbarHeightFor(float32(wSize))
 	cyFraction := float32(0.5)
 	if wSize > 0 {
 		cyFraction = 0.5 + inset/(2*wSize)
