@@ -11,21 +11,17 @@ const (
 	settingsFacePreviewH      = 208
 	settingsFacePreviewMinH   = 140
 	settingsFacePreviewAspect = 2.0
-	settingsFacePreviewR      = 18
 	settingsFaceSubtabsH      = 40
 	settingsFaceSubtabH       = 32
 	settingsFaceSubtabPad     = 4
 	settingsFaceSubtabGap     = 4
 	settingsFaceBodyGap       = 12
 	settingsFaceCardH         = 136
-	settingsFaceCardR         = 12
 	settingsFaceCardGap       = 12
 	settingsFaceMiniInset     = 8
 	settingsFaceMiniH         = 88
-	settingsFaceMiniR         = 10
 	settingsFaceNameOffset    = 20
 	settingsFontCellH         = 68
-	settingsFontCellR         = 12
 	settingsFontGap           = 10
 	settingsFontSampleY       = 26
 	settingsFontNameOffset    = 16
@@ -309,7 +305,7 @@ func (w *widget) settingsFacePage(c *ui.Context, cardW float32) {
 	previewW, previewH := facePreviewSizeFor(c, cardW)
 	ui.Column(c).Key("settings-face-page").Fill().Width(cardW).Gap(settingsFaceBodyGap).Children(func() {
 		ui.Row(c).Key("settings-face-preview-row").Width(cardW).Justify(ui.Center).Children(func() {
-			facePreviewView(c, "settings-face-preview", st.lang.tr("settings_face_preview"), previewW, previewH, settingsFacePreviewR, st)
+			facePreviewView(c, "settings-face-preview", st.lang.tr("settings_face_preview"), previewW, previewH, radiusOverlay, st)
 		})
 		if !faceSupportsBackground(st.face) {
 			w.settingsFaceScroll(c, "face-style", settingsPageGap, st, func() {
@@ -365,11 +361,11 @@ func (w *widget) settingsFaceScroll(c *ui.Context, key string, gap float32, st f
 func (w *widget) settingsFaceTabs(c *ui.Context, cardW float32) {
 	active := w.effectiveFaceSubTab()
 	anim := ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut}
-	ui.Row(c).Key("settings-face-tabs").Width(cardW).Height(settingsFaceSubtabsH).Padding(settingsFaceSubtabPad).Gap(settingsFaceSubtabGap).Background(ui.RGBA(255, 255, 255, 0.055)).Radius(13).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Key("settings-face-tabs").Width(cardW).Height(settingsFaceSubtabsH).Padding(settingsFaceSubtabPad).Gap(settingsFaceSubtabGap).Background(ui.RGBA(255, 255, 255, 0.055)).Radius(radiusPill).AlignItems(ui.Center).Children(func() {
 		for _, id := range []int{settingsFaceSubTabStyle, settingsFaceSubTabBG} {
 			tab := id
 			label := w.lang.tr(faceSubTabKey(tab))
-			b := ui.ButtonBase(c.Key("settings-face-tab-" + faceSubTabSlug(tab))).Label(label).Grow(1).Height(settingsFaceSubtabH).Radius(9)
+			b := ui.ButtonBase(c.Key("settings-face-tab-" + faceSubTabSlug(tab))).Label(label).Grow(1).Height(settingsFaceSubtabH).Radius(radiusPill)
 			selected := active == tab
 			hovered := b.Hovered()
 			pressed := b.Pressed()
@@ -444,7 +440,7 @@ func (w *widget) settingsFaceSelector(c *ui.Context, cardW float32, st facePrevi
 func (w *widget) settingsFaceCard(c *ui.Context, idx int, cellW float32, st facePreviewState) {
 	label := st.lang.faceLabel(idx)
 	selected := st.face == idx
-	b := ui.ButtonBase(c.Key("settings-face-" + faceNames[idx])).Label(label).Width(cellW).Height(settingsFaceCardH).Radius(settingsFaceCardR)
+	b := ui.ButtonBase(c.Key("settings-face-" + faceNames[idx])).Label(label).Width(cellW).Height(settingsFaceCardH).Radius(radiusTile)
 	hovered := b.Hovered()
 	pressed := b.Pressed()
 	targetBg := ui.RGBA(255, 255, 255, 0.05)
@@ -467,7 +463,7 @@ func (w *widget) settingsFaceCard(c *ui.Context, idx int, cellW float32, st face
 	}
 	b.Background(ui.Transparent)
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
-		radius := float32(settingsFaceCardR)
+		radius := float32(radiusTile)
 		p.Fill(r, bg, radius)
 		mini := ui.Rect{
 			X: r.X + settingsFaceMiniInset,
@@ -475,7 +471,7 @@ func (w *widget) settingsFaceCard(c *ui.Context, idx int, cellW float32, st face
 			W: r.W - 2*settingsFaceMiniInset,
 			H: settingsFaceMiniH,
 		}
-		drawFacePreviewBackdrop(p, mini, st.dark, idx, st.scriptColor, settingsFaceMiniR)
+		drawFacePreviewBackdrop(p, mini, st.dark, idx, st.scriptColor, radiusTile)
 		fr := mini
 		if idx == faceFlip {
 			fitW := float32(2.974) * (mini.H - float32(flipDateGap+flipBadgeHeight) - 8)
@@ -484,7 +480,7 @@ func (w *widget) settingsFaceCard(c *ui.Context, idx int, cellW float32, st face
 				fr.X = mini.X + (mini.W-fr.W)/2
 			}
 		}
-		p.Clip(mini, settingsFaceMiniR, func() {
+		p.Clip(mini, radiusTile, func() {
 			st.paintFace(p, fr, idx, 0)
 		})
 		drawCenteredSpan(p, r.X+r.W/2, r.Y+r.H-settingsFaceNameOffset, ui.Span{Text: label, Size: 12, Weight: 600, Color: nameColor})
@@ -525,7 +521,7 @@ func (w *widget) settingsFontCell(c *ui.Context, opt handFontOption, cellW float
 		displayName = w.lang.tr("font_system")
 	}
 	selected := w.handFont == opt.ID
-	b := ui.ButtonBase(c.Key("settings-font-" + key)).Label(displayName).Width(cellW).Height(settingsFontCellH).Radius(settingsFontCellR)
+	b := ui.ButtonBase(c.Key("settings-font-" + key)).Label(displayName).Width(cellW).Height(settingsFontCellH).Radius(radiusTile)
 	hovered := b.Hovered()
 	pressed := b.Pressed()
 	targetBg := ui.RGBA(255, 255, 255, 0.05)
@@ -548,7 +544,7 @@ func (w *widget) settingsFontCell(c *ui.Context, opt handFontOption, cellW float
 	}
 	b.Background(ui.Transparent)
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
-		radius := float32(settingsFontCellR)
+		radius := float32(radiusTile)
 		p.Fill(r, bg, radius)
 		drawCenteredSpan(p, r.X+r.W/2, r.Y+settingsFontSampleY, ui.Span{Text: "12:34", Font: opt.Family, Size: settingsFontSampleSize, Weight: 600, Color: uiTextColor})
 		drawCenteredSpan(p, r.X+r.W/2, r.Y+r.H-settingsFontNameOffset, ui.Span{Text: displayName, Size: 11, Weight: 600, Color: nameColor})

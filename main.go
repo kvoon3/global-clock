@@ -957,7 +957,7 @@ func (w *widget) toolbar(c *ui.Context, shown bool, trans faceTransition) {
 			return
 		}
 		ui.Row(c).Fill().Center().Children(func() {
-			pill := ui.Row(c).Padding(padY, padX).Gap(m.gap).Radius(999).Background(pillColor).Shadow(0, 2, 10, 0, pillShadow)
+			pill := ui.Row(c).Padding(padY, padX).Gap(m.gap).Radius(radiusPill).Background(pillColor).Shadow(0, 2, 10, 0, pillShadow)
 			pill.Children(func() {
 				w.placeTrigger(c, m, trans, compactToolbar(size))
 				w.faceTrigger(c, m, compactToolbar(size))
@@ -1014,7 +1014,7 @@ func (w *widget) placeTrigger(c *ui.Context, m toolbarMetrics, trans faceTransit
 	if compact {
 		width = m.button
 	}
-	trigger := ui.ButtonBase(c.Key("place-trigger")).Width(width).Height(m.button).Radius(m.button / 2).Label(w.lang.tr("choose_place"))
+	trigger := ui.ButtonBase(c.Key("place-trigger")).Width(width).Height(m.button).Radius(radiusPill).Label(w.lang.tr("choose_place"))
 	hovered := trigger.Hovered()
 	pressed := trigger.Pressed()
 	bg := ui.Transparent
@@ -1075,7 +1075,7 @@ func (w *widget) faceTrigger(c *ui.Context, m toolbarMetrics, compact bool) {
 	if compact {
 		triggerW = m.button
 	}
-	trigger := ui.ButtonBase(c.Key("face-trigger")).Width(triggerW).Height(m.button).Radius(m.button / 2).Label(w.lang.tr("choose_face"))
+	trigger := ui.ButtonBase(c.Key("face-trigger")).Width(triggerW).Height(m.button).Radius(radiusPill).Label(w.lang.tr("choose_face"))
 	hovered := trigger.Hovered()
 	pressed := trigger.Pressed()
 	bg := ui.Transparent
@@ -1110,7 +1110,7 @@ func (w *widget) faceTrigger(c *ui.Context, m toolbarMetrics, compact bool) {
 }
 
 func toolbarIconButton(c *ui.Context, spec toolbarControl, size float32) ui.Element {
-	b := ui.ButtonBase(c).Width(size).Height(size).Radius(999).Label(spec.label).Disabled(spec.disabled).DimDisabled(false)
+	b := ui.ButtonBase(c).Width(size).Height(size).Radius(radiusPill).Label(spec.label).Disabled(spec.disabled).DimDisabled(false)
 	hovered := b.Hovered() && !spec.disabled
 	bg := ui.Transparent
 	fg := spec.color
@@ -1150,7 +1150,7 @@ func (w *widget) updateNotice(c *ui.Context) {
 	tw, _ := centeredSpanSize(span)
 	const padX, dotSize, gap = float32(10), float32(8), float32(6)
 	width := padX + dotSize + gap + tw + padX
-	b := ui.ButtonBase(c.Key("update-notice")).Label(accessible).Absolute().Right(12).Top(toolbarHeight + 8).Width(width).Height(28).Radius(999)
+	b := ui.ButtonBase(c.Key("update-notice")).Label(accessible).Absolute().Right(12).Top(toolbarHeight + 8).Width(width).Height(28).Radius(radiusPill)
 	hovered := b.Hovered()
 	bg := pillColor
 	if hovered {
