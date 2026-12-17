@@ -1213,3 +1213,45 @@ func TestFlipDateFontDoesNotScale(t *testing.T) {
 		t.Errorf("%d px Chinese 12h date badge width %.1f, want within content width %.1f", small, zhBadge.W, small*0.90)
 	}
 }
+
+func isOrange(c color.RGBA) bool {
+	return c.A > 0 && c.R > 200 && c.G > 120 && c.G < 190 && c.B < 110
+}
+
+func isIOSWhite(c color.RGBA) bool {
+	return c.A > 0 && c.R > 225 && c.G > 225 && c.B > 225
+}
+
+func TestIOSFaceMatchesClockIconStyle(t *testing.T) {
+	now := time.Date(2026, 6, 15, 10, 9, 30, 0, clock.Belgrade)
+	tt := renderFace(t, faceIOS, false, testSize, now)
+	img := tt.Image()
+
+	hour := deg((10 + 9.0/60 + 30.0/3600) * 30)
+	minute := deg((9 + 30.0/60) * 6)
+	assertRay(t, img, "iOS hour hand", 1, hour, hourR, 2, 8, isDark)
+	assertRay(t, img, "iOS minute hand", 1, minute, minuteR, 2, 8, isDark)
+	assertRay(t, img, "iOS second hand", 1, deg(180), secondR, 3, 3, isOrange)
+	side := float32(testSize - faceInsetFor(testSize) - 8)
+	dialR := iosDialRadius(side)
+	assertRay(t, img, "iOS second tail", 1, 0, float64(dialR)*0.10, 2, 2, isOrange)
+	assertRay(t, img, "iOS dial", 1, deg(15), bareR, 2, 20, isIOSWhite)
+	if n := sampleRay(img, 1, deg(15), bareR, 2, isDark); n > 0 {
+		t.Errorf("iOS face has %d dark pixels between numerals at radius %d, want a clean dial", n, bareR)
+	}
+	cx, cy := faceCenter()
+	for _, x := range []int{int(float32(cx) - side/2 + 3), int(float32(cx) + side/2 - 3)} {
+		if c := pixelAt(img, x, cy); !isDark(c) {
+			t.Errorf("iOS face frame pixel at (%d,%d) = %v, want the black rounded square", x, cy, c)
+		}
+	}
+	for n := 1; n <= 12; n++ {
+		found := false
+		for radius := 85.0; radius <= 120.0 && !found; radius += 2 {
+			found = sampleRay(img, 1, float64(n)*(math.Pi/6), radius, 4, isDark) > 0
+		}
+		if !found {
+			t.Errorf("iOS numeral %d: no dark pixels on its ray between radius 85 and 120", n)
+		}
+	}
+}

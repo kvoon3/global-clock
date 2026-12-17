@@ -16,10 +16,11 @@ const (
 	faceHandwritten
 	faceFlip
 	faceScript
+	faceIOS
 	faceCount
 )
 
-var faceNames = [faceCount]string{"classic", "handwritten", "flip", "script"}
+var faceNames = [faceCount]string{"classic", "handwritten", "flip", "script", "ios"}
 
 type faceAnim struct {
 	Active   bool
@@ -185,6 +186,8 @@ func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Ti
 		drawFlipFace(p, r, now, anim, hour12, lang, dark)
 	case faceScript:
 		drawScriptFace(p, r, now, trans, dark, hour12, lang, handFamily, scriptColor, topInset)
+	case faceIOS:
+		drawIOSFace(p, r, now)
 	default:
 		drawClassicFace(p, r, hands, dark, hour12)
 	}
@@ -341,6 +344,92 @@ func drawHand(p *ui.Painter, cx, cy float32, angle float64, length, width float3
 	x0, y0 := clock.Endpoint(float64(cx), float64(cy), angle, -float64(length)*tailFraction)
 	x1, y1 := clock.Endpoint(float64(cx), float64(cy), angle, float64(length))
 	p.StrokePolyline([][2]float32{{float32(x0), float32(y0)}, {float32(x1), float32(y1)}}, width, color)
+}
+
+func iosPalette() facePalette {
+	return facePalette{
+		face:    ui.Hex("#f5f5f8"),
+		numeral: ui.Hex("#1c1c1e"),
+		hand:    ui.Hex("#1c1c1e"),
+		second:  ui.Hex("#ff9500"),
+		shadow:  ui.RGBA(0, 0, 0, 0.35),
+	}
+}
+
+func iosIconSquare(r ui.Rect) (ui.Rect, float32) {
+	side := max(min(r.W, r.H)-8, 2)
+	sq := ui.Rect{X: r.X + (r.W-side)/2, Y: r.Y + (r.H-side)/2, W: side, H: side}
+	return sq, max(side*0.2237, 2)
+}
+
+func iosDialRadius(side float32) float32 {
+	return side * 0.412
+}
+
+func drawIOSFace(p *ui.Painter, r ui.Rect, now time.Time) {
+	pal := iosPalette()
+	cx, cy := r.X+r.W/2, r.Y+r.H/2
+	sq, corner := iosIconSquare(r)
+	dialR := iosDialRadius(sq.W)
+	u := dialR / 130
+	shadowFade := smoothstep(70, 90, dialR)
+
+	p.Shadow(sq, corner, 0, 3*u, 14*u, 0, pal.shadow)
+	p.Fill(sq, ui.Hex("#050505"), corner)
+
+	var dial ui.Path
+	dial.Circle(cx, cy, dialR)
+	p.FillPath(&dial, pal.face)
+	var edge ui.Path
+	edge.Circle(cx, cy, dialR-max(2.5*u, 1.2))
+	p.StrokePath(&edge, max(4.5*u, 1.6), ui.Hex("#e3e3e6"))
+
+	numeralRadius := dialR * 0.848
+	numeralLabelSize := max(37.5*u, 10)
+	for n := 1; n <= 12; n++ {
+		label := strconv.Itoa(n)
+		x, y := clock.Endpoint(float64(cx), float64(cy), float64(n)*(math.Pi/6), float64(numeralRadius))
+		span := ui.Span{Text: label, Size: numeralLabelSize, Weight: 500, Color: pal.numeral}
+		w, h := p.MeasureText(0, span)
+		p.RichText(float32(x)-w/2, float32(y)-h/2, 0, span)
+	}
+
+	hands := clock.HandsOfSmooth(now)
+	hourLength, hourWidth := dialR*0.54, max(10.4*u, 2.8)
+	minuteLength, minuteWidth := dialR*0.90, max(10.4*u, 2.8)
+	secondLength, secondWidth := dialR*0.93, max(3.4*u, 1.2)
+	shadow := ui.RGBA(28, 28, 30, 0.40*shadowFade)
+	if shadowFade > 0.02 {
+		drawIOSHandShadow(p, cx, cy, hands.Hour, hourLength, hourWidth, 0.10, 1.2*u, 2.2*u, 3*u, shadow)
+		drawIOSHandShadow(p, cx, cy, hands.Minute, minuteLength, minuteWidth, 0.07, 1.2*u, 2.2*u, 3*u, shadow)
+		drawIOSHandShadow(p, cx, cy, hands.Second, secondLength, secondWidth, 0.145, 1*u, 1.8*u, 2*u, ui.RGBA(28, 28, 30, 0.30*shadowFade))
+	}
+	drawHand(p, cx, cy, hands.Hour, hourLength, hourWidth, pal.hand, 0.10)
+	drawHand(p, cx, cy, hands.Minute, minuteLength, minuteWidth, pal.hand, 0.07)
+
+	var hub ui.Path
+	hub.Circle(cx, cy, max(5.5*u, 2.4))
+	p.FillPath(&hub, pal.hand)
+
+	drawHand(p, cx, cy, hands.Second, secondLength, secondWidth, pal.second, 0.145)
+
+	var dot ui.Path
+	dot.Circle(cx, cy, max(3.4*u, 1.6))
+	p.FillPath(&dot, pal.second)
+	var pin ui.Path
+	pin.Circle(cx, cy, max(1.7*u, 0.9))
+	p.FillPath(&pin, ui.Hex("#868688"))
+}
+
+func drawIOSHandShadow(p *ui.Painter, cx, cy float32, angle float64, length, width float32, tailFraction float64, dx, dy, blur float32, color ui.Color) {
+	if length <= 0 {
+		return
+	}
+	c, s := float32(math.Cos(angle)), float32(math.Sin(angle))
+	p.Transform(ui.Rotation(float32(angle*180/math.Pi)), cx, cy, func() {
+		hr := ui.Rect{X: cx - width/2, Y: cy - length, W: width, H: length + float32(tailFraction)*length}
+		p.Shadow(hr, width/2, dx*c+dy*s, -dx*s+dy*c, blur, 0, color)
+	})
 }
 
 func drawHandwrittenFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark, hour12 bool, handFamily string) {
