@@ -441,22 +441,11 @@ func TestSettingsFaceTabSwitchesDraftFace(t *testing.T) {
 	var cards [faceCount]ui.Rect
 	for i := 0; i < faceCount; i++ {
 		label := w.lang.faceLabel(i)
-		r, ok := st.tt.Find(label)
-		if !ok {
-			t.Fatalf("face card %q not found", label)
+		cards[i] = bringFaceLabelIntoView(st, label)
+		if math.Abs(float64(cards[i].W-cellW)) > 0.5 || math.Abs(float64(cards[i].H-settingsFaceCardH)) > 0.5 {
+			t.Errorf("face card %q size = %.1fx%.1f, want %.1fx%d", label, cards[i].W, cards[i].H, cellW, settingsFaceCardH)
 		}
-		if r.H < settingsFaceCardH-0.5 {
-			scrollFaceContent(st, settingsFaceCardH-r.H+4)
-			r, ok = st.tt.Find(label)
-			if !ok {
-				t.Fatalf("face card %q not found after scrolling", label)
-			}
-			scrollFaceTop(st)
-		}
-		cards[i] = r
-		if math.Abs(float64(r.W-cellW)) > 0.5 || math.Abs(float64(r.H-settingsFaceCardH)) > 0.5 {
-			t.Errorf("face card %q size = %.1fx%.1f, want %.1fx%d", label, r.W, r.H, cellW, settingsFaceCardH)
-		}
+		scrollFaceTop(st)
 	}
 	if math.Abs(float64(cards[0].Y-cards[1].Y)) > 0.5 || math.Abs(float64(cards[2].Y-cards[3].Y)) > 0.5 {
 		t.Errorf("face cards not in two rows: %+v", cards)
