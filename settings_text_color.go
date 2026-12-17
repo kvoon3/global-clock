@@ -11,13 +11,11 @@ const (
 	settingsGradientSwH   = 28
 	settingsGlassTileH    = 76
 	settingsGlassSwH      = 38
-	settingsInkTileR      = 10
 	settingsInkGap        = 10
 	settingsColorDotCols  = 7
 	settingsColorDotGap   = 8
 	settingsColorDotH     = 54
 	settingsColorDotR     = 13
-	settingsColorCellR    = 12
 	settingsPickerGap     = 14
 	settingsPickerBtnH    = 38
 	settingsPickerPreH    = 112
@@ -75,7 +73,7 @@ func (w *widget) settingsGradientGrid(c *ui.Context, innerW float32) {
 func (w *widget) settingsGradientTile(c *ui.Context, preset scriptInkPreset, tileW float32) {
 	label := w.lang.tr(preset.LabelKey)
 	selected := w.scriptColor == preset.Kind+":"+preset.ID
-	b := ui.ButtonBase(c.Key("settings-ink-gradient-" + preset.ID)).Label(label).Width(tileW).Height(settingsGradientTileH).Radius(settingsInkTileR)
+	b := ui.ButtonBase(c.Key("settings-ink-gradient-" + preset.ID)).Label(label).Width(tileW).Height(settingsGradientTileH).Radius(radiusTile)
 	hovered := b.Hovered()
 	pressed := b.Pressed()
 	anim, targetBg, targetBorder := settingsInkTileColors(selected, hovered, pressed)
@@ -83,7 +81,7 @@ func (w *widget) settingsGradientTile(c *ui.Context, preset scriptInkPreset, til
 	border := b.AnimateColor("border", targetBorder, anim)
 	b.Background(ui.Transparent)
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
-		radius := float32(settingsInkTileR)
+		radius := float32(radiusTile)
 		p.Fill(r, bg, radius)
 		sw := ui.Rect{X: r.X + 8, Y: r.Y + 8, W: r.W - 16, H: settingsGradientSwH}
 		p.FillGradient(sw, ui.LinearGradient{Angle: preset.Angle, Stops: preset.Stops}, 7)
@@ -125,7 +123,7 @@ func (w *widget) settingsGlassRow(c *ui.Context, innerW float32) {
 func (w *widget) settingsGlassTile(c *ui.Context, preset scriptInkPreset, tileW float32) {
 	label := w.lang.tr(preset.LabelKey)
 	selected := w.scriptColor == preset.Kind+":"+preset.ID
-	b := ui.ButtonBase(c.Key("settings-ink-glass-" + preset.ID)).Label(label).Width(tileW).Height(settingsGlassTileH).Radius(settingsInkTileR)
+	b := ui.ButtonBase(c.Key("settings-ink-glass-" + preset.ID)).Label(label).Width(tileW).Height(settingsGlassTileH).Radius(radiusTile)
 	hovered := b.Hovered()
 	pressed := b.Pressed()
 	anim, targetBg, targetBorder := settingsInkTileColors(selected, hovered, pressed)
@@ -133,7 +131,7 @@ func (w *widget) settingsGlassTile(c *ui.Context, preset scriptInkPreset, tileW 
 	border := b.AnimateColor("border", targetBorder, anim)
 	b.Background(ui.Transparent)
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
-		radius := float32(settingsInkTileR)
+		radius := float32(radiusTile)
 		p.Fill(r, bg, radius)
 		pv := ui.Rect{X: r.X + 8, Y: r.Y + 8, W: r.W - 16, H: settingsGlassSwH}
 		drawGlassSwatch(p, pv, preset)
@@ -197,7 +195,7 @@ func (w *widget) settingsSolidPalette(c *ui.Context, innerW float32) {
 
 func (w *widget) settingsColorDot(c *ui.Context, opt scriptColorOption, selected bool, cellW float32) {
 	label := w.lang.tr(opt.LabelKey)
-	b := ui.ButtonBase(c.Key("script-color-" + opt.Key)).Label(label).Width(cellW).Height(settingsColorDotH).Radius(settingsColorCellR)
+	b := ui.ButtonBase(c.Key("script-color-" + opt.Key)).Label(label).Width(cellW).Height(settingsColorDotH).Radius(radiusTile)
 	hovered := b.Hovered()
 	pressed := b.Pressed()
 	targetBg := ui.Transparent
@@ -211,7 +209,7 @@ func (w *widget) settingsColorDot(c *ui.Context, opt scriptColorOption, selected
 	bg := b.AnimateColor("bg", targetBg, anim)
 	b.Background(ui.Transparent)
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
-		p.Fill(r, bg, settingsColorCellR)
+		p.Fill(r, bg, radiusTile)
 		drawScriptColorDot(p, opt, r.X+r.W/2, r.Y+r.H/2, settingsColorDotR, selected, hovered)
 	})
 	b.OnClick(func() {
@@ -251,7 +249,7 @@ func (w *widget) settingsColorPickerPanel(c *ui.Context, contentW float32) {
 	ui.Column(c).Fill().Width(contentW).Gap(10).Children(func() {
 		ui.Row(c).Width(contentW).AlignItems(ui.Center).Gap(10).Children(func() {
 			backLabel := w.lang.tr("color_back")
-			back := ui.ButtonBase(c.Key("settings-color-back")).Height(34).Padding(0, 12).Radius(9).Label(backLabel)
+			back := ui.ButtonBase(c.Key("settings-color-back")).Height(34).Padding(0, 12).Radius(radiusButton).Label(backLabel)
 			backBg := ui.RGBA(255, 255, 255, 0.08)
 			if back.Hovered() {
 				backBg = controlHoverBg
@@ -272,7 +270,7 @@ func (w *widget) settingsColorPickerPanel(c *ui.Context, contentW float32) {
 		if facePreviewInkLuminance(w.pickerColor) >= 0.45 {
 			previewBg = ui.Hex("#1e2027")
 		}
-		ui.Column(c).Width(contentW).Height(previewH).Center().Background(previewBg).Radius(14).Children(func() {
+		ui.Column(c).Width(contentW).Height(previewH).Center().Background(previewBg).Radius(radiusCard).Children(func() {
 			centeredUI(c, "12:34", min(54, previewH*0.5), 600, w.pickerColor).Font(w.handFontFamily())
 		})
 		scroll := ui.Scroll(c).Key("settings-scroll-face-picker").Grow(1).FillWidth().TrackScroll(pickerState)
@@ -291,7 +289,7 @@ func (w *widget) settingsColorPickerPanel(c *ui.Context, contentW float32) {
 		})
 		ui.Row(c).Width(contentW).AlignItems(ui.Center).Gap(settingsInkGap).Children(func() {
 			eyedropLabel := w.lang.tr("color_eyedrop")
-			eb := ui.ButtonBase(c.Key("settings-color-eyedrop")).Height(settingsPickerBtnH).Padding(0, 16).Radius(settingsInkTileR).Label(eyedropLabel).Disabled(!screenColorSupported).DimDisabled(false)
+			eb := ui.ButtonBase(c.Key("settings-color-eyedrop")).Height(settingsPickerBtnH).Padding(0, 16).Radius(radiusButton).Label(eyedropLabel).Disabled(!screenColorSupported).DimDisabled(false)
 			ebBg := uiTextColor
 			ebFg := ui.Hex("#0a0a0a")
 			if !screenColorSupported {
@@ -305,7 +303,7 @@ func (w *widget) settingsColorPickerPanel(c *ui.Context, contentW float32) {
 			eb.OnClick(func() { w.startEyedropper() })
 			ui.Box(c).Grow(1)
 			doneLabel := w.lang.tr("color_done")
-			done := ui.ButtonBase(c.Key("settings-color-done")).Height(settingsPickerBtnH).Padding(0, 16).Radius(settingsInkTileR).Label(doneLabel)
+			done := ui.ButtonBase(c.Key("settings-color-done")).Height(settingsPickerBtnH).Padding(0, 16).Radius(radiusButton).Label(doneLabel)
 			doneBg := ui.Transparent
 			if done.Hovered() {
 				doneBg = controlHoverBg

@@ -22,15 +22,14 @@ type eyedropPreview interface {
 }
 
 const (
-	previewW            = 130
-	previewH            = 174
-	previewGridN        = 11
-	previewCell         = 10
-	previewPad          = 10
-	previewOffset       = 18
-	previewSwatch       = 24
-	previewFont         = "SF Pro Text, Segoe UI, Arial"
-	previewCornerRadius = 12
+	previewW      = 130
+	previewH      = 174
+	previewGridN  = 11
+	previewCell   = 10
+	previewPad    = 10
+	previewOffset = 18
+	previewSwatch = 24
+	previewFont   = "SF Pro Text, Segoe UI, Arial"
 )
 
 type eyedropperPreviewWindow struct {
@@ -133,7 +132,7 @@ func (p *eyedropperPreviewWindow) view(c *ui.Context) {
 	frame, has := p.snapshot()
 	c.Root().Background(ui.Transparent)
 	ui.Box(c).Fill().Draw(func(pt *ui.Painter, r ui.Rect) {
-		pt.Fill(r, pillColor, previewCornerRadius)
+		pt.Fill(r, pillColor, radiusCard)
 		if !has {
 			return
 		}
