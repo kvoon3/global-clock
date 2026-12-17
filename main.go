@@ -105,7 +105,10 @@ type widget struct {
 	gallery             *onlineGallery
 }
 
-var toolbarColorAnim = ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut}
+var (
+	toolbarColorAnim = ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut}
+	toolbarPillAnim  = ui.Animation{Spring: ui.SpringOptions{Duration: 400 * time.Millisecond, Bounce: 0.15}}
+)
 
 const (
 	toolbarHeight        = 40
@@ -546,16 +549,6 @@ type toolbarMetrics struct {
 	segPadY float32
 }
 
-func faceInsetFor(size float32) float32 {
-	if size <= minSide {
-		return 0
-	}
-	if size >= fullToolbarMin {
-		return toolbarHeight
-	}
-	return toolbarHeight * (size - minSide) / (fullToolbarMin - minSide)
-}
-
 func compactToolbar(size float32) bool {
 	return size < fullToolbarMin
 }
@@ -569,6 +562,19 @@ func toolbarMetricsFor(size float32) toolbarMetrics {
 
 func toolbarHeightFor(float32) float32 {
 	return toolbarHeight
+}
+
+func pillSizeFor(size float32) (w, h float32) {
+	m := toolbarMetricsFor(size)
+	padX, padY := float32(toolbarPadX), float32(toolbarPadY)
+	placeW, faceW := float32(placeTriggerW), m.button+faceTriggerExtra
+	if compactToolbar(size) {
+		padX, padY = compactPadX, compactPadY
+		placeW, faceW = m.button, m.button
+	}
+	w = 2*padX + placeW + faceW + 3*m.button + 4*m.gap
+	h = 2*padY + m.button
+	return w, h
 }
 
 func resizeZoneFor(size int) float32 {
@@ -774,7 +780,7 @@ func (w *widget) view(c *ui.Context) {
 
 	dark := w.isDark()
 	handFamily := w.handFontFamily()
-	inset := faceInsetFor(float32(wSize))
+	inset := toolbarHeightFor(float32(wSize))
 	band := w.devFaceBand()
 	cyFraction := float32(0.5)
 	if wSize > 0 {
@@ -929,13 +935,26 @@ func (w *widget) toolbar(c *ui.Context, shown bool, trans faceTransition) {
 			return
 		}
 		ui.Row(c).Fill().Center().Children(func() {
-			pill := ui.Row(c).Padding(padY, padX).Gap(m.gap).Radius(radiusPill).Background(pillColor).Shadow(0, 2, 10, 0, pillShadow)
+			pill := ui.Row(c).Padding(padY, padX).Radius(radiusPill).Background(pillColor).Shadow(0, 2, 10, 0, pillShadow)
+			pw, ph := pillSizeFor(size)
+			aw := pill.AnimateTo("pill-w", pw, toolbarPillAnim)
+			ah := pill.AnimateTo("pill-h", ph, toolbarPillAnim)
+			pill.Width(aw).Height(ah)
+			fade := float32(0.3)
+			blur := float32(5)
+			if aw > pw-2 && aw < pw+2 {
+				fade = 1
+				blur = 0
+			}
 			pill.Children(func() {
-				w.placeTrigger(c, m, trans, compactToolbar(size))
-				w.faceTrigger(c, m, compactToolbar(size))
-				for _, spec := range w.toolbarControls(size) {
-					toolbarIconButton(c, spec, m.button)
-				}
+				inner := ui.Row(c).Gap(m.gap).Width(aw-2*padX).Height(ah-2*padY).ClipInset(0, 0, 0, 0, ah/2-padY)
+				inner.Opacity(inner.AnimateTo("pill-fade", fade, toolbarColorAnim)).Blur(inner.AnimateTo("pill-blur", blur, toolbarColorAnim)).Children(func() {
+					w.placeTrigger(c, m, trans, compactToolbar(size))
+					w.faceTrigger(c, m, compactToolbar(size))
+					for _, spec := range w.toolbarControls(size) {
+						toolbarIconButton(c, spec, m.button)
+					}
+				})
 			})
 		})
 	})

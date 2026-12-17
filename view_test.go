@@ -27,7 +27,7 @@ func faceCenter() (int, int) {
 }
 
 func liveFaceRect() ui.Rect {
-	inset := faceInsetFor(float32(testSize))
+	inset := toolbarHeightFor(float32(testSize))
 	band := (&widget{}).devFaceBand()
 	return ui.Rect{X: 0, Y: inset, W: float32(testSize), H: float32(testSize) - inset - band}
 }
@@ -1296,22 +1296,246 @@ func TestCompactToolbarLayout(t *testing.T) {
 	}
 }
 
-func TestCompactFaceFillsWindow(t *testing.T) {
+func TestToolbarPillMorphsAcrossSizes(t *testing.T) {
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	pillWidth := func(tt *ui.Tester, size int) int {
+		img := tt.Image()
+		minX, maxX := size, -1
+		for y := 0; y < toolbarHeight; y++ {
+			for x := 0; x < size; x++ {
+				c := pixelAt(img, x, y)
+				if c.A > 220 && c.R < 90 && c.G < 90 && c.B < 90 {
+					minX = min(minX, x)
+					maxX = max(maxX, x)
+				}
+			}
+		}
+		if maxX < minX {
+			return -1
+		}
+		return maxX - minX + 1
+	}
+	pillHeight := func(tt *ui.Tester, size int) int {
+		img := tt.Image()
+		minY, maxY := toolbarHeight, -1
+		for y := 0; y < toolbarHeight; y++ {
+			for x := 0; x < size; x++ {
+				c := pixelAt(img, x, y)
+				if c.A > 220 && c.R < 90 && c.G < 90 && c.B < 90 {
+					minY = min(minY, y)
+					maxY = max(maxY, y)
+				}
+			}
+		}
+		if maxY < minY {
+			return -1
+		}
+		return maxY - minY + 1
+	}
+	near := func(a, b, tol int) bool {
+		d := a - b
+		if d < 0 {
+			d = -d
+		}
+		return d <= tol
+	}
+	var compactW, fullW, compactH, fullH int
+	for _, probe := range []struct {
+		size  int
+		wantW *int
+		wantH *int
+	}{{130, &compactW, &compactH}, {320, &fullW, &fullH}} {
+		w := &widget{pinned: defaultPinned}
+		tt := ui.NewTesterWith(w.view, probe.size, probe.size, ui.TesterOptions{Now: now})
+		tt.Move(float32(probe.size)/2, float32(probe.size)*0.7)
+		tt.Frame()
+		gotW := pillWidth(tt, probe.size)
+		gotH := pillHeight(tt, probe.size)
+		if gotW < 0 || gotH < 0 {
+			t.Fatalf("size %d: no toolbar pill pixels found", probe.size)
+		}
+		*probe.wantW = gotW
+		*probe.wantH = gotH
+	}
+	w := &widget{pinned: defaultPinned}
+	tt := ui.NewTesterWith(w.view, 130, 130, ui.TesterOptions{Now: now})
+	tt.Move(65, 91)
+	tt.Frame()
+	if got := pillWidth(tt, 130); got < 0 || !near(got, compactW, 3) {
+		t.Fatalf("compact pill width %d, want within 3 of the compact control %d", got, compactW)
+	}
+	if got := pillHeight(tt, 130); got < 0 || !near(got, compactH, 2) {
+		t.Fatalf("compact pill height %d, want within 2 of the compact control %d", got, compactH)
+	}
+	tt.SetSize(320, 320)
+	tt.Frame()
+	if got := pillWidth(tt, 320); got < 0 || !near(got, compactW, 4) {
+		t.Fatalf("pill width %d on the first frame after growing, want still near the compact %d", got, compactW)
+	}
+	if got := pillHeight(tt, 320); got < 0 || !near(got, compactH, 2) {
+		t.Fatalf("pill height %d on the first frame after growing, want still near the compact %d", got, compactH)
+	}
+	tt.Advance(120 * time.Millisecond)
+	tt.Frame()
+	mid := pillWidth(tt, 320)
+	t.Logf("pill width after 120 ms: %d (compact %d, full %d)", mid, compactW, fullW)
+	if mid < 0 || near(mid, compactW, 4) || near(mid, fullW, 4) {
+		t.Fatalf("pill width %d after 120 ms, want it between the compact %d and the full %d", mid, compactW, fullW)
+	}
+	tt.Advance(700 * time.Millisecond)
+	tt.Frame()
+	if got := pillWidth(tt, 320); got < 0 || !near(got, fullW, 2) {
+		t.Fatalf("settled pill width %d, want within 2 of the full control %d", got, fullW)
+	}
+	if got := pillHeight(tt, 320); got < 0 || !near(got, fullH, 2) {
+		t.Fatalf("settled pill height %d, want within 2 of the full control %d", got, fullH)
+	}
+	tt.SetSize(130, 130)
+	tt.Frame()
+	if got := pillWidth(tt, 130); got < 0 || near(got, compactW, 6) {
+		t.Fatalf("pill width %d on the first frame after shrinking, want it wider than the compact %d", got, compactW)
+	}
+	if got := pillHeight(tt, 130); got < 0 || !near(got, fullH, 2) {
+		t.Fatalf("pill height %d on the first frame after shrinking, want still near the full %d", got, fullH)
+	}
+	tt.Advance(820 * time.Millisecond)
+	tt.Frame()
+	if got := pillWidth(tt, 130); got < 0 || !near(got, compactW, 2) {
+		t.Fatalf("settled pill width %d, want within 2 of the compact control %d", got, compactW)
+	}
+	if got := pillHeight(tt, 130); got < 0 || !near(got, compactH, 2) {
+		t.Fatalf("settled pill height %d, want within 2 of the compact control %d", got, compactH)
+	}
+}
+
+func TestToolbarPillKeepsContentInsideWhileMorphing(t *testing.T) {
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	pillSpan := func(tt *ui.Tester, size int) (int, int, bool) {
+		img := tt.Image()
+		minX, maxX := size, -1
+		for y := 0; y < toolbarHeight; y++ {
+			for x := 0; x < size; x++ {
+				c := pixelAt(img, x, y)
+				if c.A > 220 && c.R < 90 && c.G < 90 && c.B < 90 {
+					minX = min(minX, x)
+					maxX = max(maxX, x)
+				}
+			}
+		}
+		return minX, maxX, maxX >= minX
+	}
+	lightOutside := func(tt *ui.Tester, size, minX, maxX, slack int) (int, int) {
+		img := tt.Image()
+		total, outside := 0, 0
+		for y := 0; y < toolbarHeight; y++ {
+			for x := 0; x < size; x++ {
+				c := pixelAt(img, x, y)
+				if int(c.R)+int(c.G)+int(c.B) > 330 {
+					total++
+					if x < minX-slack || x > maxX+slack {
+						outside++
+					}
+				}
+			}
+		}
+		return total, outside
+	}
+	near := func(a, b, tol int) bool {
+		d := a - b
+		if d < 0 {
+			d = -d
+		}
+		return d <= tol
+	}
+	w := &widget{pinned: defaultPinned}
+	tt := ui.NewTesterWith(w.view, 130, 130, ui.TesterOptions{Now: now})
+	tt.Move(65, 91)
+	tt.Frame()
+	cMin, cMax, ok := pillSpan(tt, 130)
+	if !ok {
+		t.Fatalf("no toolbar pill pixels at the compact size")
+	}
+	compactW := cMax - cMin + 1
+	w = &widget{pinned: defaultPinned}
+	ttFull := ui.NewTesterWith(w.view, 320, 320, ui.TesterOptions{Now: now})
+	ttFull.Move(160, 224)
+	ttFull.Frame()
+	fMin, fMax, ok := pillSpan(ttFull, 320)
+	if !ok {
+		t.Fatalf("no toolbar pill pixels at the full size")
+	}
+	fullW := fMax - fMin + 1
+	w = &widget{pinned: defaultPinned}
+	tt = ui.NewTesterWith(w.view, 130, 130, ui.TesterOptions{Now: now})
+	tt.Move(65, 91)
+	tt.Frame()
+	tt.SetSize(320, 320)
+	tt.Frame()
+	minX, maxX, ok := pillSpan(tt, 320)
+	if !ok {
+		t.Fatalf("no toolbar pill pixels on the first frame after growing")
+	}
+	if got := maxX - minX + 1; !near(got, compactW, 4) {
+		t.Fatalf("pill width %d on the first frame after growing, want near the compact %d so the morph is mid-flight (full is %d)", got, compactW, fullW)
+	}
+	if _, n := lightOutside(tt, 320, minX, maxX, 2); n > 0 {
+		t.Fatalf("%d light content pixels outside the capsule span [%d, %d]+2 on the first frame after growing", n, minX, maxX)
+	}
+	tt.Advance(120 * time.Millisecond)
+	tt.Frame()
+	minX, maxX, ok = pillSpan(tt, 320)
+	if !ok {
+		t.Fatalf("no toolbar pill pixels 120 ms into the morph")
+	}
+	total, n := lightOutside(tt, 320, minX, maxX, 0)
+	if n > 0 {
+		t.Fatalf("%d light content pixels outside the capsule span [%d, %d] 120 ms into the morph", n, minX, maxX)
+	}
+	if total == 0 {
+		t.Logf("no light content pixels at all in the band 120 ms into the morph, so the fade check is vacuous")
+	}
+	tt.Advance(700 * time.Millisecond)
+	tt.Frame()
+	minX, maxX, ok = pillSpan(tt, 320)
+	if !ok {
+		t.Fatalf("no toolbar pill pixels once the grow settled")
+	}
+	if got := maxX - minX + 1; !near(got, fullW, 2) {
+		t.Fatalf("settled pill width %d after growing, want within 2 of the full %d", got, fullW)
+	}
+	tt.SetSize(130, 130)
+	tt.Frame()
+	tt.Advance(120 * time.Millisecond)
+	tt.Frame()
+	minX, maxX, ok = pillSpan(tt, 130)
+	if !ok {
+		t.Fatalf("no toolbar pill pixels 120 ms into the shrink")
+	}
+	if total, n := lightOutside(tt, 130, minX, maxX, 0); n > 0 || total > 0 {
+		t.Fatalf("shrink 120 ms in: %d sharp content pixels in the band (%d outside the capsule span [%d, %d]), want the content faded to a ghost like the grow", total, n, minX, maxX)
+	}
+}
+
+func TestCompactFaceBelowToolbar(t *testing.T) {
 	const size = 130
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	w := &widget{pinned: defaultPinned, hour12: true}
 	tt := ui.NewTesterWith(w.view, size, size, ui.TesterOptions{Now: now})
 	tt.Frame()
 	band := w.devFaceBand()
-	avail := size - int(band)
-	faceRect := ui.Rect{X: 0, Y: faceInsetFor(float32(size)), W: float32(size), H: float32(avail) - faceInsetFor(float32(size))}
+	faceRect := ui.Rect{X: 0, Y: toolbarHeightFor(float32(size)), W: float32(size), H: float32(size) - band - toolbarHeightFor(float32(size))}
 	faceCX, faceCY, faceR, _ := faceMetrics(faceRect)
 	expMinX, expMaxX := int(math.Round(float64(faceCX-faceR))), int(math.Round(float64(faceCX+faceR)))
 	expMinY, expMaxY := int(math.Round(float64(faceCY-faceR))), int(math.Round(float64(faceCY+faceR)))
+	avail := size - int(band)
 	bounds := func(img image.Image, yMin, yMax int) (minX, maxX, minY, maxY, n int) {
+		zone := int(resizeZoneFor(size))
 		minX, maxX, minY, maxY = size, -1, size, -1
 		for y := yMin; y < yMax; y++ {
 			for x := 0; x < size; x++ {
+				if x >= size-zone && y >= size-zone {
+					continue
+				}
 				if pixelAt(img, x, y).A > 200 {
 					minX = min(minX, x)
 					maxX = max(maxX, x)
@@ -1333,6 +1557,9 @@ func TestCompactFaceFillsWindow(t *testing.T) {
 	minX, maxX, minY, maxY, n := bounds(tt.Image(), 0, avail)
 	if n == 0 {
 		t.Fatal("idle compact face rendered no opaque pixels")
+	}
+	if minY < toolbarHeight {
+		t.Errorf("idle face top at y %d, want zero opaque pixels in the toolbar band rows 0..%d", minY, toolbarHeight)
 	}
 	if !near(minX, expMinX) || !near(maxX, expMaxX) || !near(minY, expMinY) || !near(maxY, expMaxY) {
 		t.Errorf("idle face bounds x %d..%d y %d..%d, want the dial disc x %d..%d y %d..%d", minX, maxX, minY, maxY, expMinX, expMaxX, expMinY, expMaxY)

@@ -505,6 +505,7 @@ func TestScriptInkDoesNotAffectOtherFaces(t *testing.T) {
 		def := renderFace(t, face, false, 200, now)
 		for _, spec := range []string{"gradient:ocean", "glass:clear"} {
 			w := &widget{face: face, scriptColor: spec, pinned: defaultPinned}
+			w.now = func(time.Time) time.Time { return now }
 			tt := ui.NewTesterWith(w.view, 200, 200, ui.TesterOptions{Now: now})
 			tt.Frame()
 			if !bytes.Equal(def.Image().Pix, tt.Image().Pix) {

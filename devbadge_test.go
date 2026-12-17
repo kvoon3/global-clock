@@ -141,7 +141,7 @@ func TestDevFaceBandKeepsBadgeBelowDial(t *testing.T) {
 	if got := live.devFaceBand(); got != devBadgeBand {
 		t.Errorf("devFaceBand() = %.1f, want %d so the badge sits below the dial", got, devBadgeBand)
 	}
-	inset := faceInsetFor(float32(testSize))
+	inset := toolbarHeightFor(float32(testSize))
 	fr := ui.Rect{X: 0, Y: inset, W: float32(testSize), H: float32(testSize) - inset - devBadgeBand}
 	_, cy, faceR, _ := faceMetrics(fr)
 	dialBottom := cy + faceR

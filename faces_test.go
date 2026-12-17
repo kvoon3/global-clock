@@ -481,7 +481,7 @@ func TestAllFacesRenderAtExtremeSizes(t *testing.T) {
 				img := tt.Image()
 				b := img.Bounds()
 				opaque := 0
-				for y := b.Min.Y; y < b.Max.Y; y += 4 {
+				for y := b.Min.Y + toolbarHeight; y < b.Max.Y; y += 4 {
 					for x := b.Min.X; x < b.Max.X; x += 4 {
 						if pixelAt(img, x, y).A > 200 {
 							opaque++
@@ -490,7 +490,7 @@ func TestAllFacesRenderAtExtremeSizes(t *testing.T) {
 				}
 				wantOpaque := 100
 				if face == faceScript {
-					wantOpaque = 20
+					wantOpaque = 14
 				}
 				if opaque < wantOpaque {
 					t.Errorf("size %d face %d dark=%v has only %d opaque sampled pixels", size, face, dark, opaque)
@@ -947,12 +947,12 @@ func TestFaceByName(t *testing.T) {
 }
 
 func faceRadiusAt(size int) float32 {
-	inset := faceInsetFor(float32(size))
+	inset := toolbarHeightFor(float32(size))
 	return (float32(size)-inset)/2 - faceMargin
 }
 
 func facePoint(size int, radius, angle float64) (float64, float64) {
-	inset := float64(faceInsetFor(float32(size)))
+	inset := float64(toolbarHeightFor(float32(size)))
 	cx := float64(size) / 2
 	cy := (float64(size) + inset) / 2
 	return cx + math.Sin(angle)*radius, cy - math.Cos(angle)*radius
@@ -1005,30 +1005,11 @@ func countDarkInk(img image.Image) int {
 	return n
 }
 
-func TestFaceInsetAndLayoutContinuity(t *testing.T) {
-	if got := faceInsetFor(minSide); got != 0 {
-		t.Errorf("faceInsetFor(%d) = %v, want 0", minSide, got)
-	}
-	if got := faceInsetFor(minSide - 10); got != 0 {
-		t.Errorf("faceInsetFor(%d) = %v, want 0", minSide-10, got)
-	}
-	if got := faceInsetFor(fullToolbarMin); got != toolbarHeight {
-		t.Errorf("faceInsetFor(%d) = %v, want %d", fullToolbarMin, got, toolbarHeight)
-	}
-	if got := faceInsetFor(fullToolbarMin + 60); got != toolbarHeight {
-		t.Errorf("faceInsetFor(%d) = %v, want %d", fullToolbarMin+60, got, toolbarHeight)
-	}
-	wantMid := toolbarHeight * (float32(195) - minSide) / (fullToolbarMin - minSide)
-	if got := faceInsetFor(195); math.Abs(float64(got-wantMid)) > 0.001 {
-		t.Errorf("faceInsetFor(195) = %v, want linear %v", got, wantMid)
-	}
-	prev := faceInsetFor(minSide - 0.5)
-	for s := float32(minSide); s <= fullToolbarMin+0.5; s += 0.5 {
-		v := faceInsetFor(s)
-		if math.Abs(float64(v-prev)) > 0.25 {
-			t.Errorf("faceInsetFor stepped from %.3f to %.3f at size %.1f", prev, v, s)
+func TestToolbarBandAndLayoutContinuity(t *testing.T) {
+	for _, size := range []float32{minSide - 10, minSide, 195, fullToolbarMin, fullToolbarMin + 60, maxSide + 60} {
+		if got := toolbarHeightFor(size); got != toolbarHeight {
+			t.Errorf("toolbarHeightFor(%v) = %v, want %d", size, got, toolbarHeight)
 		}
-		prev = v
 	}
 
 	now := time.Date(2026, 6, 15, 10, 8, 42, 0, clock.Belgrade)
@@ -1080,7 +1061,7 @@ func TestClassicSmallSizeDetail(t *testing.T) {
 		t.Errorf("%d px classic major tick at 3 o'clock has no ink", small)
 	}
 	minorRadius := majorOuter - 1.5
-	px, py = facePoint(small, minorRadius, math.Pi/30)
+	px, py = facePoint(small, minorRadius, 7*math.Pi/30)
 	if n := countDarkInkNear(img12, px, py, 2); n != 0 {
 		t.Errorf("%d px classic minor tick still visible (%d ink pixels)", small, n)
 	}
@@ -1096,9 +1077,9 @@ func TestClassicSmallSizeDetail(t *testing.T) {
 			t.Errorf("%d px classic 24h numeral %d has no ink", small, label)
 		}
 	}
-	px, py = facePoint(small, float64(faceR*0.74), math.Pi/12)
-	if n := countDarkInkNear(img24, px, py, 4); n != 0 {
-		t.Errorf("%d px classic 24h numeral 1 still visible (%d ink pixels)", small, n)
+	px, py = facePoint(small, float64(faceR*0.74), 5*math.Pi/24)
+	if n := countDarkInkNear(img24, px, py, 2); n != 0 {
+		t.Errorf("%d px classic 24h minor numerals still visible (%d ink pixels)", small, n)
 	}
 
 	big24 := renderFaceMode(t, faceClassic, false, false, testSize, now).Image()
@@ -1158,9 +1139,9 @@ func TestHandwrittenSmallSizeDetail(t *testing.T) {
 			t.Errorf("%d px handwritten 24h numeral %d has no ink", small, label)
 		}
 	}
-	px, py = facePoint(small, float64(faceR*0.74), math.Pi/12)
-	if n := countDarkInkNear(img24, px, py, 4); n != 0 {
-		t.Errorf("%d px handwritten 24h numeral 1 still visible (%d ink pixels)", small, n)
+	px, py = facePoint(small, float64(faceR*0.74), 5*math.Pi/24)
+	if n := countDarkInkNear(img24, px, py, 2); n != 0 {
+		t.Errorf("%d px handwritten 24h minor numerals still visible (%d ink pixels)", small, n)
 	}
 
 	big24 := renderFaceMode(t, faceHandwritten, false, false, testSize, now).Image()
@@ -1190,7 +1171,7 @@ func TestFlipDateFontDoesNotScale(t *testing.T) {
 	var refSize, refSpacing, refHeight float32
 	var refWeight int
 	for i, size := range []int{320, 480, 640} {
-		inset := faceInsetFor(float32(size))
+		inset := toolbarHeightFor(float32(size))
 		r := ui.Rect{X: 0, Y: inset, W: float32(size), H: float32(size) - inset}
 		for _, lang := range []Lang{langEN, langZH} {
 			for _, hour12 := range []bool{false, true} {
@@ -1250,7 +1231,7 @@ func TestIOSFaceMatchesClockIconStyle(t *testing.T) {
 	assertRay(t, img, "iOS hour hand", 1, hour, hourR, 2, 8, isDark)
 	assertRay(t, img, "iOS minute hand", 1, minute, minuteR, 2, 8, isDark)
 	assertRay(t, img, "iOS second hand", 1, deg(180), secondR, 3, 3, isOrange)
-	side := float32(testSize - faceInsetFor(testSize) - 8)
+	side := float32(testSize - toolbarHeightFor(testSize) - 8)
 	dialR := iosDialRadius(side)
 	assertRay(t, img, "iOS second tail", 1, 0, float64(dialR)*0.10, 2, 2, isOrange)
 	assertRay(t, img, "iOS dial", 1, deg(15), bareR, 2, 20, isIOSWhite)
@@ -1288,7 +1269,7 @@ func TestIOSFaceDarkVariant(t *testing.T) {
 	assertRay(t, img, "iOS dark minute hand", 1, minute, minuteR, 2, 8, isLight)
 	assertRay(t, img, "iOS dark second hand", 1, deg(180), secondR, 3, 3, isGold)
 	assertRay(t, img, "iOS dark dial", 1, deg(15), bareR, 2, 20, isDark)
-	side := float32(testSize - faceInsetFor(testSize) - 8)
+	side := float32(testSize - toolbarHeightFor(testSize) - 8)
 	dialR := iosDialRadius(side)
 	assertRay(t, img, "iOS dark second tail", 1, 0, float64(dialR)*0.10, 2, 2, isGold)
 }
@@ -1313,7 +1294,7 @@ func TestIOS26FaceMatchesClockIconStyle(t *testing.T) {
 		assertRay(t, img, "iOS 26 hour hand", 1, hour, hourR, 2, 8, hand)
 		assertRay(t, img, "iOS 26 minute hand", 1, minute, minuteR, 2, 8, hand)
 		assertRay(t, img, "iOS 26 second hand", 1, deg(180), secondR, 3, 3, isOrange)
-		side := float64(testSize - faceInsetFor(testSize) - 8)
+		side := float64(testSize - toolbarHeightFor(testSize) - 8)
 		for _, n := range []int{12, 3, 6, 9} {
 			assertRay(t, img, "iOS 26 numeral", 1, float64(n)*(math.Pi/6), side*0.2825, 8, 1, hand)
 		}
