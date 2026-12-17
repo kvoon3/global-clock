@@ -1,12 +1,33 @@
 # Releasing
 
 Signed builds, the Windows installer and the macOS package come from
-`go tool mygo build`.
+`go tool mygo build`. The macOS package is built and uploaded by
+`.github/workflows/release.yml` on `v<version>` tags.
+
+## The one rule
+
+Every release must carry the update manifest of **every macOS target it has
+ever shipped**, currently `darwin/arm64` and `darwin/universal`, plus the
+Windows one, `update-windows-amd64.json`. A build bakes its feed,
+`releases/latest/download/update-<target>.json`, into the binary at build
+time, and that target never changes for that install. A release that lacks a
+target's manifest makes those installs read a 404 as "no release yet" — not
+an error — and they stay on their version silently. That is how 0.4.0
+(universal, built by hand before the CI existed) never saw 0.5.0 (arm64,
+built by CI): the release had `update-darwin-arm64.json` but no
+`update-darwin-universal.json`. `release.yml` fails when a release misses a
+manifest or serves the wrong version; do not narrow the platform list of a
+release without a plan for the installs whose feeds point at the dropped
+manifests.
+
+Versions have one source, `mygo.json`: `mygo build` stamps it into the
+bundle, the binary and the manifests, and a test keeps it equal to
+`appVersion` in `main.go` (which packaged builds only use as a fallback).
 
 ## Signing setup
 
 The Windows release uses a self-signed code-signing certificate generated on
-this machine and kept outside the repository.
+the Windows machine and kept outside the repository.
 
 - `C:\Users\a1176\AppData\Roaming\mygo\codesign\global-clock-codesign.pfx`
 - `C:\Users\a1176\AppData\Roaming\mygo\codesign\global-clock-codesign.pwd`
@@ -29,35 +50,46 @@ update signing key.
 
 The update signing key pair is in
 `C:\Users\a1176\AppData\Roaming\mygo\update-keys\` (`mygo-update.key` is the
-secret; the public key is committed in `mygo.json`). Back it up, and put it in
-CI as the `MYGO_UPDATER_PRIVATE_KEY` repository secret. Installed apps only
-accept updates signed with it, so losing it strands them.
-
-## Windows package
-
-`go tool mygo build -platform windows/amd64` produces
-`global-clock-setup-<version>-amd64.exe` (NSIS, built on Windows or with NSIS
-installed), `global-clock-<version>-windows-amd64.tar.gz`, the delta archives,
-`install.ps1`, `update-windows-amd64.json` and `SHA256SUMS` under
-`build/windows-amd64`.
-
-The installer installs per user in `%LOCALAPPDATA%\Programs\Global Clock`
-without administrator rights, adds a Start menu shortcut and an optional
-desktop shortcut, registers an uninstaller in Settings > Apps, and removes the
-Start-with-Windows Run entry on uninstall.
+secret; the public key is committed in `mygo.json`). The copy CI signs macOS
+updates with is the `MYGO_UPDATER_PRIVATE_KEY` repository secret. Installed
+apps only accept updates signed with it, so losing it strands them; keep the
+backup safe.
 
 ## macOS package
 
-`go tool mygo build -platform darwin/arm64` produces the `Global Clock.app`
-bundle, `global-clock-<version>-arm64.dmg`, the signed update archive
-`global-clock-<version>-darwin-arm64.tar.gz`, `install.sh`,
-`update-darwin-arm64.json` and `SHA256SUMS` under `build/darwin-arm64`.
+The release workflow runs `go tool mygo build -platform darwin/arm64,darwin/universal`:
+
+- `global-clock-<version>-arm64.dmg` and `global-clock-<version>-darwin-arm64.tar.gz`
+  under `build/darwin-arm64`, with `update-darwin-arm64.json`
+- the universal (Intel + Apple Silicon) dmg and `global-clock-<version>-darwin-universal.tar.gz`
+  under `build/darwin-universal`, with `update-darwin-universal.json`
+- `install.sh` and the merged `SHA256SUMS` under `build/`
 
 Until a Developer ID certificate exists, builds are ad hoc signed. Gatekeeper
 blocks direct downloads of ad-hoc-signed apps, but copies installed with
 `install.sh` open without the Gatekeeper prompt because `curl` sets no
-quarantine. For public distribution, configure `macos.signingIdentity` and
+quarantine, and in-app updates replace the bundle without setting it either.
+For public distribution, configure `macos.signingIdentity` and
 `macos.notarize` in `mygo.json`.
+
+## Windows package
+
+Build the Windows assets on the Windows machine (the installer needs NSIS and
+the code-signing certificate above) and upload them to the release of this
+version:
+
+```sh
+MYGO_UPDATER_PRIVATE_KEY="$(cat .../mygo-update.key)" \
+  go tool mygo build -platform windows/amd64 -skip-installer -upload
+```
+
+This produces `global-clock-setup-<version>-amd64.exe`,
+`global-clock-<version>-windows-amd64.tar.gz`, the delta archives,
+`install.ps1`, `update-windows-amd64.json` and the merged `SHA256SUMS`. The
+installer installs per user in `%LOCALAPPDATA%\Programs\Global Clock` without
+administrator rights, adds a Start menu shortcut and an optional desktop
+shortcut, registers an uninstaller in Settings > Apps, and removes the
+Start-with-Windows Run entry on uninstall.
 
 ## Cut a release
 
@@ -65,21 +97,36 @@ quarantine. For public distribution, configure `macos.signingIdentity` and
    them equal), and add the matching `## <version>` section to `CHANGELOG.md`
    before tagging: the What's-New window shown after an update and the
    update-window notes fallback both read that section.
-2. Push the `v<version>` tag. `.github/workflows/release.yml` runs on a macOS
-   runner, checks the tag against `mygo.json`, builds the macOS assets and
-   uploads them to the draft release `v<version>`. Build the Windows assets
-   locally with the signing key and `-upload` to add them to the same draft
-   (requires GitHub CLI auth or `GH_TOKEN`):
+2. Push the `v<version>` tag. `release.yml` checks the tag against
+   `mygo.json`, builds both macOS targets, uploads the assets to the release
+   `v<version>` (created as a draft), and verifies the release carries
+   `update-darwin-arm64.json` and `update-darwin-universal.json` at the right
+   version. Build and upload the Windows assets as above.
+3. Publish the release on GitHub, then check what installed apps actually
+   read — both feeds must serve the new version:
 
    ```sh
-   MYGO_UPDATER_PRIVATE_KEY="$(cat .../mygo-update.key)" \
-     go tool mygo build -platform windows/amd64 -skip-installer -upload
+   curl -fsSL https://github.com/kvoon3/global-clock/releases/latest/download/update-darwin-arm64.json | jq -r .version
+   curl -fsSL https://github.com/kvoon3/global-clock/releases/latest/download/update-darwin-universal.json | jq -r .version
+   curl -fsSL https://github.com/kvoon3/global-clock/releases/latest/download/update-windows-amd64.json | jq -r .version
    ```
 
-3. Publish the draft release `v<version>` on GitHub. Installed apps read
-   `releases/latest/download/update-<platform>.json`, so the release must
-   carry the update manifest and archive from `mygo build`. mygo merges the
-   `SHA256SUMS` lines of one release across platforms.
+## Add assets to a published release
+
+To add or refresh one target's assets on a release that is already published
+(a missed target, a rebuilt artifact), run `release.yml` by hand from the
+default branch with the tag and the targets to build; it checks out the tag,
+uploads only those assets, merges `SHA256SUMS` with what the release has, and
+runs the same checks, including the live feeds:
+
+```sh
+gh workflow run release.yml --ref main \
+  -f ref=refs/tags/v0.5.0 -f platforms=darwin/universal
+gh run watch
+```
+
+Do not rebuild and re-upload a target's assets as a different code state than
+the tag: the release's version says what it is.
 
 ## CI
 

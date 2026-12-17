@@ -5,9 +5,25 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      ref:
+        description: "Existing tag ref to (re)publish assets for, e.g. refs/tags/v0.5.0. Empty builds this branch without uploading."
+        required: false
+        default: ""
+      platforms:
+        description: "mygo -platform targets. Keep every macOS target a release ever shipped."
+        required: false
+        default: "darwin/arm64,darwin/universal"
 
 permissions:
   contents: write
+
+# Installed apps read releases/latest/download/update-<target>.json of their
+# own build target forever: the target list is baked into each binary at
+# build time, and a release missing one target's manifest makes those installs
+# read a 404 as "no release yet" instead of an error (the 0.4.0 -> 0.5.0
+# update failure). Every release must carry every target's manifest, so the
+# macOS build keeps both targets. See docs/RELEASE.md.
 
 jobs:
   build-macos:
@@ -15,14 +31,25 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
           cache: true
-      - name: Check the version
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Resolve ref and platforms
+        id: cfg
         shell: bash
-        run: test "$GITHUB_REF_NAME" = "v$(jq -r .version mygo.json)"
+        run: |
+          echo "ref=${{ inputs.ref || github.ref }}" >> "$GITHUB_OUTPUT"
+          echo "platforms=${{ inputs.platforms || 'darwin/arm64,darwin/universal' }}" >> "$GITHUB_OUTPUT"
+      - name: Check the version
+        shell: bash
+        run: |
+          ref="${{ steps.cfg.outputs.ref }}"
+          case "$ref" in refs/tags/*)
+            test "${ref#refs/tags/}" = "v$(jq -r .version mygo.json)"
+          ;; esac
       - name: Build macOS package
         shell: bash
         env:
@@ -30,15 +57,59 @@ jobs:
           MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
           CGO_ENABLED: "0"
         run: |
+          ref="${{ steps.cfg.outputs.ref }}"
           upload=""
-          # -upload goes to the release named after mygo.json's version and would add assets to an already-published one, so it runs on version tags only.
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then upload="-upload"; fi
-          go tool mygo build -platform darwin/arm64 $upload
+          # -upload adds assets to the release named after mygo.json's version: on version tags, and again when repairing a published one through the ref input, where SHA256SUMS is merged with what the release already has.
+          case "$ref" in refs/tags/*) upload="-upload";; esac
+          go tool mygo build -platform "${{ steps.cfg.outputs.platforms }}" $upload
+      - name: Verify the release carries every update manifest
+        if: startsWith(steps.cfg.outputs.ref, 'refs/tags/')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repo="${{ github.repository }}"
+          version="$(jq -r .version mygo.json)"
+          tag="v$version"
+          view="$(gh release view "$tag" --repo "$repo" --json isDraft,assets)"
+          draft="$(jq -r .isDraft <<<"$view")"
+          names="$(jq -r '.assets[].name' <<<"$view")"
+          dir="$(mktemp -d)"
+          fail=""
+          while read -r target; do
+            name="update-${target/\//-}.json"
+            if ! grep -qx "$name" <<<"$names"; then
+              echo "::error::$tag has no $name asset; installs of that target would never see this release"
+              fail=1
+              continue
+            fi
+            gh release download "$tag" -p "$name" --dir "$dir" --clobber --repo "$repo"
+            served="$(jq -r .version "$dir/$name")"
+            if [ "$served" != "$version" ]; then
+              echo "::error::$name serves version $served, want $version"
+              fail=1
+            fi
+          done < <(tr ',' '\n' <<<"${{ steps.cfg.outputs.platforms }}")
+          if [ "$draft" = "false" ]; then
+            latest="$(gh api "repos/$repo/releases?per_page=30" --jq '[.[] | select(.draft | not)][0].tag_name')"
+            if [ "$latest" = "$tag" ]; then
+              while read -r target; do
+                name="update-${target/\//-}.json"
+                served="$(curl -fsSL "https://github.com/$repo/releases/latest/download/$name" | jq -r .version)"
+                if [ "$served" != "$version" ]; then
+                  echo "::error::the live feed latest/download/$name serves version ${served:-<none>}, want $version"
+                  fail=1
+                fi
+              done < <(tr ',' '\n' <<<"${{ steps.cfg.outputs.platforms }}")
+            fi
+          fi
+          exit $fail
       - name: Upload package artifact
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && !startsWith(steps.cfg.outputs.ref, 'refs/tags/')
         uses: actions/upload-artifact@v4
         with:
           name: macos-package
           path: |
             build/darwin-arm64/
+            build/darwin-universal/
             build/SHA256SUMS

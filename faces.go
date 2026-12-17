@@ -17,10 +17,11 @@ const (
 	faceFlip
 	faceScript
 	faceIOS
+	faceIOS26
 	faceCount
 )
 
-var faceNames = [faceCount]string{"classic", "handwritten", "flip", "script", "ios"}
+var faceNames = [faceCount]string{"classic", "handwritten", "flip", "script", "ios", "ios26"}
 
 type faceAnim struct {
 	Active   bool
@@ -187,7 +188,9 @@ func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Ti
 	case faceScript:
 		drawScriptFace(p, r, now, trans, dark, hour12, lang, handFamily, scriptColor, topInset)
 	case faceIOS:
-		drawIOSFace(p, r, now)
+		drawIOSFace(p, r, now, dark)
+	case faceIOS26:
+		drawIOS26Face(p, r, now, dark)
 	default:
 		drawClassicFace(p, r, hands, dark, hour12)
 	}
@@ -346,13 +349,45 @@ func drawHand(p *ui.Painter, cx, cy float32, angle float64, length, width float3
 	p.StrokePolyline([][2]float32{{float32(x0), float32(y0)}, {float32(x1), float32(y1)}}, width, color)
 }
 
-func iosPalette() facePalette {
+func iosPalette(dark bool) facePalette {
+	if dark {
+		return facePalette{
+			face:    ui.Hex("#3a3a3c"),
+			ring:    ui.Hex("#2c2c2e"),
+			numeral: ui.Hex("#f5f5f7"),
+			hand:    ui.Hex("#f5f5f7"),
+			second:  ui.Hex("#ffcc51"),
+			shadow:  ui.RGBA(0, 0, 0, 0.5),
+		}
+	}
 	return facePalette{
 		face:    ui.Hex("#f5f5f8"),
+		ring:    ui.Hex("#1c1c1e"),
 		numeral: ui.Hex("#1c1c1e"),
 		hand:    ui.Hex("#1c1c1e"),
 		second:  ui.Hex("#ff9500"),
 		shadow:  ui.RGBA(0, 0, 0, 0.35),
+	}
+}
+
+func ios26Palette(dark bool) facePalette {
+	if dark {
+		return facePalette{
+			face:    ui.Hex("#1c1c1e"),
+			ring:    ui.Hex("#98989d"),
+			numeral: ui.Hex("#f5f5f7"),
+			hand:    ui.Hex("#f5f5f7"),
+			second:  ui.Hex("#ff9500"),
+			shadow:  ui.RGBA(0, 0, 0, 0.5),
+		}
+	}
+	return facePalette{
+		face:    ui.Hex("#f5f5f7"),
+		ring:    ui.Hex("#6d6d70"),
+		numeral: ui.Hex("#2c2c2e"),
+		hand:    ui.Hex("#0a0a0a"),
+		second:  ui.Hex("#ff9500"),
+		shadow:  ui.RGBA(0, 0, 0, 0.30),
 	}
 }
 
@@ -366,8 +401,8 @@ func iosDialRadius(side float32) float32 {
 	return side * 0.412
 }
 
-func drawIOSFace(p *ui.Painter, r ui.Rect, now time.Time) {
-	pal := iosPalette()
+func drawIOSFace(p *ui.Painter, r ui.Rect, now time.Time, dark bool) {
+	pal := iosPalette(dark)
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
 	sq, corner := iosIconSquare(r)
 	dialR := iosDialRadius(sq.W)
@@ -382,7 +417,11 @@ func drawIOSFace(p *ui.Painter, r ui.Rect, now time.Time) {
 	p.FillPath(&dial, pal.face)
 	var edge ui.Path
 	edge.Circle(cx, cy, dialR-max(2.5*u, 1.2))
-	p.StrokePath(&edge, max(4.5*u, 1.6), ui.Hex("#e3e3e6"))
+	edgeColor := ui.Hex("#e3e3e6")
+	if dark {
+		edgeColor = ui.Hex("#47474a")
+	}
+	p.StrokePath(&edge, max(4.5*u, 1.6), edgeColor)
 
 	numeralRadius := dialR * 0.848
 	numeralLabelSize := max(37.5*u, 10)
@@ -409,7 +448,7 @@ func drawIOSFace(p *ui.Painter, r ui.Rect, now time.Time) {
 
 	var hub ui.Path
 	hub.Circle(cx, cy, max(5.5*u, 2.4))
-	p.FillPath(&hub, pal.hand)
+	p.FillPath(&hub, pal.ring)
 
 	drawHand(p, cx, cy, hands.Second, secondLength, secondWidth, pal.second, 0.145)
 
@@ -418,7 +457,80 @@ func drawIOSFace(p *ui.Painter, r ui.Rect, now time.Time) {
 	p.FillPath(&dot, pal.second)
 	var pin ui.Path
 	pin.Circle(cx, cy, max(1.7*u, 0.9))
-	p.FillPath(&pin, ui.Hex("#868688"))
+	pinColor := ui.Hex("#868688")
+	if dark {
+		pinColor = ui.Hex("#1c1c1e")
+	}
+	p.FillPath(&pin, pinColor)
+}
+
+func drawIOS26Face(p *ui.Painter, r ui.Rect, now time.Time, dark bool) {
+	pal := ios26Palette(dark)
+	cx, cy := r.X+r.W/2, r.Y+r.H/2
+	sq, corner := iosIconSquare(r)
+	side := sq.W
+	u := side / 290
+	shadowFade := smoothstep(100, 160, side)
+
+	p.Shadow(sq, corner, 0, 3*u, 14*u, 0, pal.shadow)
+	p.Fill(sq, pal.face, corner)
+	inset := max(2.5*u, 1.2)
+	edgeColor := ui.Hex("#e3e3e6")
+	if dark {
+		edgeColor = ui.Hex("#2e2e30")
+	}
+	p.Stroke(ui.Rect{X: sq.X + inset, Y: sq.Y + inset, W: sq.W - 2*inset, H: sq.H - 2*inset}, edgeColor, corner-inset, max(2.5*u, 1.2))
+
+	half := float64(side)/2 - 0.025*float64(side)
+	tickR := max(float64(corner)-0.025*float64(side), 2)
+	fcx, fcy := float64(cx), float64(cy)
+	for i := 0; i < 60; i++ {
+		angle := float64(i) * (math.Pi / 30)
+		reach := rayHitBorder(half, tickR, angle)
+		length, width := 0.04*float64(side), max(0.009*float64(side), 1.0)
+		if i%5 == 0 {
+			length, width = 0.078*float64(side), max(0.014*float64(side), 1.8)
+		}
+		x0, y0 := clock.Endpoint(fcx, fcy, angle, reach)
+		x1, y1 := clock.Endpoint(fcx, fcy, angle, reach-length)
+		p.StrokePolyline([][2]float32{{float32(x0), float32(y0)}, {float32(x1), float32(y1)}}, float32(width), pal.ring)
+	}
+
+	numeralRadius := float64(side) * 0.2825
+	numeralLabelSize := max(31*u, 9)
+	for _, n := range []int{12, 3, 6, 9} {
+		label := strconv.Itoa(n)
+		x, y := clock.Endpoint(float64(cx), float64(cy), float64(n)*(math.Pi/6), numeralRadius)
+		span := ui.Span{Text: label, Size: numeralLabelSize, Weight: 500, Color: pal.numeral}
+		w, h := p.MeasureText(0, span)
+		p.RichText(float32(x)-w/2, float32(y)-h/2, 0, span)
+	}
+
+	hands := clock.HandsOfSmooth(now)
+	hourLength, hourWidth := side*0.25, max(0.032*side, 2.8)
+	minuteLength, minuteWidth := side*0.39, max(0.032*side, 2.8)
+	secondLength, secondWidth := side*0.425, max(0.012*side, 1.2)
+	shadow := ui.RGBA(28, 28, 30, 0.40*shadowFade)
+	if shadowFade > 0.02 {
+		drawIOSHandShadow(p, cx, cy, hands.Hour, hourLength, hourWidth, 0.06, 0.004*side, 0.008*side, 0.011*side, shadow)
+		drawIOSHandShadow(p, cx, cy, hands.Minute, minuteLength, minuteWidth, 0.05, 0.004*side, 0.008*side, 0.011*side, shadow)
+		drawIOSHandShadow(p, cx, cy, hands.Second, secondLength, secondWidth, 0.17, 0.003*side, 0.006*side, 0.007*side, ui.RGBA(28, 28, 30, 0.30*shadowFade))
+	}
+	drawHand(p, cx, cy, hands.Hour, hourLength, hourWidth, pal.hand, 0.06)
+	drawHand(p, cx, cy, hands.Minute, minuteLength, minuteWidth, pal.hand, 0.05)
+
+	var hub ui.Path
+	hub.Circle(cx, cy, max(0.016*side, 1.6))
+	p.FillPath(&hub, pal.second)
+
+	drawHand(p, cx, cy, hands.Second, secondLength, secondWidth, pal.second, 0.17)
+
+	var hole ui.Path
+	hole.Circle(cx, cy, max(0.008*side, 0.9))
+	p.FillPath(&hole, pal.face)
+	var pin ui.Path
+	pin.Circle(cx, cy, max(0.005*side, 0.7))
+	p.FillPath(&pin, pal.hand)
 }
 
 func drawIOSHandShadow(p *ui.Painter, cx, cy float32, angle float64, length, width float32, tailFraction float64, dx, dy, blur float32, color ui.Color) {
@@ -527,4 +639,30 @@ func drawHandwrittenFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark, hour
 	var pin ui.Path
 	pin.Circle(cx, cy, max(secondPinRadius*u, 1.3))
 	p.StrokePath(&pin, max(secondPinWidth*u, 1.0), pal.second)
+}
+
+
+
+
+func rayHitBorder(h, r, theta float64) float64 {
+	sn, cs := math.Sin(theta), math.Cos(theta)
+	if math.Abs(sn) > math.Abs(cs) {
+		rho := h / math.Abs(sn)
+		if math.Abs(-cs*rho) <= h-r+0.001 {
+			return rho
+		}
+	} else {
+		rho := h / math.Abs(cs)
+		if math.Abs(sn*rho) <= h-r+0.001 {
+			return rho
+		}
+	}
+	ccx := math.Copysign(h-r, sn)
+	ccy := math.Copysign(h-r, -cs)
+	dot := sn*ccx + (-cs)*ccy
+	disc := dot*dot - (ccx*ccx + ccy*ccy - r*r)
+	if disc < 0 {
+		return h
+	}
+	return dot + math.Sqrt(disc)
 }

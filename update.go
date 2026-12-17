@@ -547,14 +547,14 @@ func (u *appUpdater) body(c *ui.Context, m updateModel) {
 				}
 			})
 		case updDisabled, updUpToDate, updInstalled:
-			ui.Column(c).Width(updContentW).Background(updPanel).Radius(14).Padding(12, 16).Gap(4).Children(func() {
+			ui.Column(c).Width(updContentW).Background(updPanel).Radius(radiusCard).Padding(12, 16).Gap(4).Children(func() {
 				ui.Text(c, m.message).FontSize(14).FontWeight(600).TextColor(updInk)
 				if m.detail != "" {
 					ui.Text(c, m.detail).FontSize(12).TextColor(updMuted)
 				}
 			})
 		case updError:
-			ui.Column(c).Width(updContentW).Background(updPanel).Radius(14).Padding(12, 16).Gap(4).Children(func() {
+			ui.Column(c).Width(updContentW).Background(updPanel).Radius(radiusCard).Padding(12, 16).Gap(4).Children(func() {
 				ui.Text(c, m.message).FontSize(14).FontWeight(600).TextColor(updInk)
 				if m.detail != "" {
 					ui.Text(c, m.detail).FontSize(12).TextColor(updMuted)
@@ -581,9 +581,9 @@ func (u *appUpdater) body(c *ui.Context, m updateModel) {
 			ui.Column(c).Grow(1).Gap(12).Children(func() {
 				ui.Text(c, m.message).FontSize(13).TextColor(updInk).Width(updContentW)
 				if m.total > 0 {
-					ui.Progress(c, float64(m.progress)).Width(updContentW).Height(10).Radius(999).Background(updTrack).TextColor(updInk)
+					ui.Progress(c, float64(m.progress)).Width(updContentW).Height(10).Radius(radiusPill).Background(updTrack).TextColor(updInk)
 				} else {
-					ui.Progress(c, -1).Width(updContentW).Height(10).Radius(999).Background(updTrack).TextColor(updInk)
+					ui.Progress(c, -1).Width(updContentW).Height(10).Radius(radiusPill).Background(updTrack).TextColor(updInk)
 				}
 				ui.Row(c).Width(updContentW).Justify(ui.SpaceBetween).Children(func() {
 					pct := int(math.Round(float64(m.progress) * 100))
@@ -660,12 +660,12 @@ func updateWindowHeader(c *ui.Context, eyebrow, title string) {
 }
 
 func updateNotesPanel(c *ui.Context, body func()) {
-	panel := ui.Scroll(c).Grow(1).Width(updContentW).Background(updPanel).Radius(14).Padding(12, 16).Gap(6)
+	panel := ui.Scroll(c).Grow(1).Width(updContentW).Background(updPanel).Radius(radiusCard).Padding(12, 16).Gap(6)
 	panel.Children(body)
 }
 
 func updateWindowButton(c *ui.Context, key, label string, primary bool, onClick func()) {
-	b := ui.ButtonBase(c.Key(key)).Label(label).Height(34).Padding(0, 16).Radius(9)
+	b := ui.ButtonBase(c.Key(key)).Label(label).Height(34).Padding(0, 16).Radius(radiusButton)
 	hovered := b.Hovered()
 	bg := ui.Transparent
 	fg := updInk

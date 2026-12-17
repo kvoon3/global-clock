@@ -857,7 +857,7 @@ func (w *widget) view(c *ui.Context) {
 	if activeMotion {
 		c.AnimationFrame()
 	}
-	if w.face == faceIOS && !activeMotion && w.now == nil && !c.WindowHidden() {
+	if (w.face == faceIOS || w.face == faceIOS26) && !activeMotion && w.now == nil && !c.WindowHidden() {
 		c.AnimationFrame()
 	}
 	next := now.Truncate(time.Second).Add(time.Second)
@@ -927,7 +927,7 @@ func (w *widget) toolbar(c *ui.Context, shown bool, trans faceTransition) {
 			return
 		}
 		ui.Row(c).Fill().Center().Children(func() {
-			pill := ui.Row(c).Padding(padY, padX).Gap(m.gap).Radius(999).Background(pillColor).Shadow(0, 2, 10, 0, pillShadow)
+			pill := ui.Row(c).Padding(padY, padX).Gap(m.gap).Radius(radiusPill).Background(pillColor).Shadow(0, 2, 10, 0, pillShadow)
 			pill.Children(func() {
 				w.placeTrigger(c, m, trans, compactToolbar(size))
 				w.faceTrigger(c, m, compactToolbar(size))
@@ -984,7 +984,7 @@ func (w *widget) placeTrigger(c *ui.Context, m toolbarMetrics, trans faceTransit
 	if compact {
 		width = m.button
 	}
-	trigger := ui.ButtonBase(c.Key("place-trigger")).Width(width).Height(m.button).Radius(m.button / 2).Label(w.lang.tr("choose_place"))
+	trigger := ui.ButtonBase(c.Key("place-trigger")).Width(width).Height(m.button).Radius(radiusPill).Label(w.lang.tr("choose_place"))
 	hovered := trigger.Hovered()
 	pressed := trigger.Pressed()
 	bg := ui.Transparent
@@ -1045,7 +1045,7 @@ func (w *widget) faceTrigger(c *ui.Context, m toolbarMetrics, compact bool) {
 	if compact {
 		triggerW = m.button
 	}
-	trigger := ui.ButtonBase(c.Key("face-trigger")).Width(triggerW).Height(m.button).Radius(m.button / 2).Label(w.lang.tr("choose_face"))
+	trigger := ui.ButtonBase(c.Key("face-trigger")).Width(triggerW).Height(m.button).Radius(radiusPill).Label(w.lang.tr("choose_face"))
 	hovered := trigger.Hovered()
 	pressed := trigger.Pressed()
 	bg := ui.Transparent
@@ -1080,7 +1080,7 @@ func (w *widget) faceTrigger(c *ui.Context, m toolbarMetrics, compact bool) {
 }
 
 func toolbarIconButton(c *ui.Context, spec toolbarControl, size float32) ui.Element {
-	b := ui.ButtonBase(c).Width(size).Height(size).Radius(999).Label(spec.label).Disabled(spec.disabled).DimDisabled(false)
+	b := ui.ButtonBase(c).Width(size).Height(size).Radius(radiusPill).Label(spec.label).Disabled(spec.disabled).DimDisabled(false)
 	hovered := b.Hovered() && !spec.disabled
 	bg := ui.Transparent
 	fg := spec.color
@@ -1120,7 +1120,7 @@ func (w *widget) updateNotice(c *ui.Context) {
 	tw, _ := centeredSpanSize(span)
 	const padX, dotSize, gap = float32(10), float32(8), float32(6)
 	width := padX + dotSize + gap + tw + padX
-	b := ui.ButtonBase(c.Key("update-notice")).Label(accessible).Absolute().Right(12).Top(toolbarHeight + 8).Width(width).Height(28).Radius(999)
+	b := ui.ButtonBase(c.Key("update-notice")).Label(accessible).Absolute().Right(12).Top(toolbarHeight + 8).Width(width).Height(28).Radius(radiusPill)
 	hovered := b.Hovered()
 	bg := pillColor
 	if hovered {
@@ -1244,6 +1244,19 @@ func drawFaceIcon(p *ui.Painter, face int, cx, cy, size float32, color ui.Color,
 		p.Line(cx, cy, cx-rad*0.42, cy-rad*0.38, 1.9, color)
 		p.Line(cx, cy, cx+rad*0.62, cy-rad*0.5, 1.6, color)
 		p.Line(cx, cy, cx, cy+rad*0.68, 1.1, ui.Hex("#ff9500"))
+		var dot ui.Path
+		dot.Circle(cx, cy, 1.3)
+		p.FillPath(&dot, color)
+	case faceIOS26:
+		rad := size * 0.27
+		p.Stroke(ui.Rect{X: cx - rad, Y: cy - rad, W: 2 * rad, H: 2 * rad}, color, rad*0.38, 1.4)
+		p.Line(cx, cy-rad*0.72, cx, cy-rad*0.52, 1.6, color)
+		p.Line(cx, cy+rad*0.72, cx, cy+rad*0.52, 1.6, color)
+		p.Line(cx-rad*0.72, cy, cx-rad*0.52, cy, 1.6, color)
+		p.Line(cx+rad*0.72, cy, cx+rad*0.52, cy, 1.6, color)
+		p.Line(cx, cy, cx-rad*0.34, cy-rad*0.34, 1.9, color)
+		p.Line(cx, cy, cx+rad*0.5, cy-rad*0.42, 1.6, color)
+		p.Line(cx, cy, cx, cy+rad*0.66, 1.1, ui.Hex("#ff9500"))
 		var dot ui.Path
 		dot.Circle(cx, cy, 1.3)
 		p.FillPath(&dot, color)

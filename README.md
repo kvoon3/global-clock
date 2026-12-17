@@ -9,14 +9,18 @@ A small desktop clock widget for macOS and Windows, written in pure Go with
 
 - 54 time zones. China · Shanghai and Serbia · Belgrade are pinned on top; pin
   or unpin any place from the menu.
-- Five faces: classic analogue, handwritten, flip clock, handwritten text
-  (`HH:mm` in the script font, sized to fill the window), and an iOS clock
-  face that replicates the Apple Clock app icon: the black rounded-square
-  tile, the white dial with 12 SF-style numerals and no tick marks, black
-  hands with blurred shadows, and the orange second hand sweeping smoothly,
-  all at the icon's measured proportions (fixed light look, always a
-  12-hour dial). Every other face supports
-  light and dark themes and 12-hour or 24-hour time. Small analogue dials
+- Six faces: classic analogue, handwritten, flip clock, handwritten text
+  (`HH:mm` in the script font, sized to fill the window), an iOS clock
+  face replicating the Apple Clock app icon from iOS 11 through 18 (black
+  rounded-square tile, white dial with 12 SF-style numerals and no tick
+  marks, black hands with blurred shadows, orange second hand; the dark
+  variant is the iOS 18 dark icon with a dark gray dial, white numerals
+  and hands, and the gold second hand), and an iOS 26 clock face in the
+  Liquid Glass redesign (the tile itself is the face: 60 minute ticks with
+  longer hour marks, 12/3/6/9 numerals, black hands, orange second hand,
+  dark tile in dark mode). Both iOS faces have smooth-sweeping hands and
+  stay on a 12-hour dial. Every other face supports light and dark themes
+  and 12-hour or 24-hour time. Small analogue dials
   simplify their ticks and numerals as they shrink; handwritten text keeps its
   visible ink horizontally centered at small sizes. Switching faces crossfades
   with blur and scale instead of sliding vertically.
