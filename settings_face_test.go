@@ -745,6 +745,9 @@ func TestSettingsFaceFontSwitchUpdatesPreview(t *testing.T) {
 }
 
 func TestSettingsFaceInkPreviewUpdates(t *testing.T) {
+	if testing.Short() {
+		t.Skip("hundreds of animated preview frames; run without -short")
+	}
 	now := defaultSettingsNow()
 	var saved []prefs
 	w := &widget{
