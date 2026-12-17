@@ -641,9 +641,6 @@ func drawHandwrittenFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark, hour
 	p.StrokePath(&pin, max(secondPinWidth*u, 1.0), pal.second)
 }
 
-
-
-
 func rayHitBorder(h, r, theta float64) float64 {
 	sn, cs := math.Sin(theta), math.Cos(theta)
 	if math.Abs(sn) > math.Abs(cs) {
