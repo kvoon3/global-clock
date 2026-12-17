@@ -1,13 +1,13 @@
 package main
 
 import (
+	"global-clock/clock"
 	"strconv"
 	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"global-clock/clock"
 )
 
 const (
@@ -40,8 +40,9 @@ func (w *widget) dropdownPanelSize(kind dropdownKind) (int, int) {
 		return 248, 340
 	case dropdownFace:
 		return 176, 174
+	default:
+		return 0, 0
 	}
-	return 0, 0
 }
 
 func faceUsesHandFont(face int) bool {
@@ -95,10 +96,6 @@ func (w *widget) refreshDropdown() {
 	}
 }
 
-func (w *widget) dropdownView(kind dropdownKind) func(*ui.Context) {
-	return w.dropdownPanelView(kind, &dropdownPanelState{})
-}
-
 func (w *widget) dropdownPanelView(kind dropdownKind, st *dropdownPanelState) func(*ui.Context) {
 	return func(c *ui.Context) {
 		c.Root().Background(ui.Transparent)
@@ -108,6 +105,8 @@ func (w *widget) dropdownPanelView(kind dropdownKind, st *dropdownPanelState) fu
 			root = w.placeMenuView(c)
 		case dropdownFace:
 			root = w.faceMenuView(c)
+		default:
+			return
 		}
 		entered := ui.Local(root, "entered", func() bool { return false })
 		pose := ui.Pose{}

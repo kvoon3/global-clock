@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"global-clock/clock"
 	"image"
 	"image/color"
 	"math"
@@ -10,7 +11,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"global-clock/clock"
 )
 
 var scriptInkTestNow = time.Date(2026, 6, 15, 16, 42, 0, 0, time.UTC)

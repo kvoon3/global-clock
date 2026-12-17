@@ -643,14 +643,6 @@ func cachedOnlineIDsIn(dir string) []string {
 	return ids
 }
 
-func (g *onlineGallery) cachedOnlineIDs() []string {
-	return cachedOnlineIDsIn(g.cacheDirectory())
-}
-
-func (g *onlineGallery) cachedOnlineCount() int {
-	return len(g.cachedOnlineIDs())
-}
-
 func (g *onlineGallery) cachedPhotos() []cachedOnlinePhoto {
 	dir := g.cacheDirectory()
 	if dir == "" {

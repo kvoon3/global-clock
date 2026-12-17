@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"global-clock/clock"
 	"log"
 	"math"
 	"os"
@@ -12,7 +13,6 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"global-clock/clock"
 )
 
 const appVersion = "0.5.0"
@@ -138,7 +138,6 @@ var (
 	pillColor       = ui.RGBA(0, 0, 0, 0.88)
 	pillBorder      = ui.RGBA(255, 255, 255, 0.12)
 	pillShadow      = ui.RGBA(0, 0, 0, 0.40)
-	trackColor      = ui.RGBA(255, 255, 255, 0.08)
 	idleLabelColor  = ui.RGBA(255, 255, 255, 0.66)
 	iconColor       = ui.RGBA(255, 255, 255, 0.82)
 	iconHoverColor  = ui.Hex("#ffffff")
@@ -487,36 +486,6 @@ func (w *widget) quickTogglePinnedPlace(id string) {
 	w.togglePinned(id)
 }
 
-func (w *widget) applyLook(p prefs) {
-	p = normalizePrefs(cloneLook(p))
-	w.face = p.Face
-	w.theme = p.Theme
-	w.hour12 = p.Hour12
-	w.handFont = p.Font
-	w.scriptColor = p.ScriptColor
-	w.pinnedPlaces = append([]string{}, p.Pinned...)
-	w.langPref = p.Language
-	w.lang = languageForPref(p.Language, w.systemLang)
-	if i, ok := clock.FindPlace(p.Zone); ok {
-		w.zone = i
-	}
-	w.wallpapers = cloneFaceWallpapers(p.Wallpapers)
-	cfg := defaultWallpaperConfig()
-	if key := faceBackgroundKey(w.face); key != "" {
-		cfg = w.wallpapers[key]
-	}
-	w.loadWallpaperConfig(cfg)
-	w.pickerOpen = false
-	w.zonePickerOpen = false
-	w.previousPreviewOpen = false
-	w.faceSubTab = 0
-	w.previewEpoch = time.Time{}
-	if w.tray != nil {
-		w.tray.relocalize()
-	}
-	w.notifyChanged()
-}
-
 func clamp01(v float64) float64 {
 	if v < 0 {
 		return 0
@@ -716,8 +685,9 @@ func (w *widget) handlePointer(ev ui.InputEvent) bool {
 			w.resize(target)
 		}
 		return true
+	default:
+		return false
 	}
-	return false
 }
 
 func (w *widget) view(c *ui.Context) {
@@ -982,12 +952,12 @@ func (w *widget) toolbarControls(size float32) []toolbarControl {
 	pin := toolbarControl{icon: iconPin, label: w.pinLabel(w.pinned), filled: w.pinned, color: pinColor, hoverColor: pinHover, hoverBg: controlHoverBg, onClick: func() {
 		w.setPinned(!w.pinned)
 	}}
-	close := toolbarControl{icon: iconClose, label: w.lang.tr("close"), color: iconColor, hoverColor: closeHoverColor, hoverBg: closeHoverBg, onClick: func() {
+	closeControl := toolbarControl{icon: iconClose, label: w.lang.tr("close"), color: iconColor, hoverColor: closeHoverColor, hoverBg: closeHoverBg, onClick: func() {
 		if w.closeWin != nil {
 			go w.closeWin()
 		}
 	}}
-	return []toolbarControl{settings, pin, close}
+	return []toolbarControl{settings, pin, closeControl}
 }
 
 func fitSpanText(p *ui.Painter, s string, span ui.Span, maxW float32) string {
@@ -1172,6 +1142,7 @@ func (w *widget) updateNotice(c *ui.Context) {
 		b.OnClick(w.checkUpdate)
 	}
 }
+
 func (w *widget) resizeHandle(c *ui.Context, dragging bool) {
 	zone := resizeZoneFor(w.windowSize)
 	hs := handleSizeFor(w.windowSize)

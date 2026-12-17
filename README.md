@@ -138,12 +138,14 @@ on `v<version>` tags. See [docs/RELEASE.md](docs/RELEASE.md).
 ```sh
 go test ./...       # headless pixel tests + committed screenshot verification
 go tool mygo vet .
+golangci-lint run ./...
 ```
 
 Comments are default-deny. `tools/nocomment` rejects every comment except the
 `//go:` compiler directives (`//go:embed`). `go test ./...` and CI both run it.
 A comment that feels necessary is a design smell: encode the fact in a type,
-name, test, or the docs instead.
+name, test, or the docs instead. Lint rules, exclusions, and rejected linter
+trials are in [docs/LINT.md](docs/LINT.md).
 
 ## License
 

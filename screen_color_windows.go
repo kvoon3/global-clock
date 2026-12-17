@@ -90,7 +90,10 @@ func cursorDIBPixels(img image.Image) (int, int, []byte) {
 	pixels := make([]byte, w*h*4)
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; x++ {
-			c := color.NRGBAModel.Convert(img.At(bounds.Min.X+x, bounds.Min.Y+y)).(color.NRGBA)
+			c, ok := color.NRGBAModel.Convert(img.At(bounds.Min.X+x, bounds.Min.Y+y)).(color.NRGBA)
+			if !ok {
+				c = color.NRGBA{}
+			}
 			off := (y*w + x) * 4
 			pixels[off] = c.B
 			pixels[off+1] = c.G

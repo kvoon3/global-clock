@@ -2,13 +2,13 @@ package main
 
 import (
 	"fmt"
+	"global-clock/clock"
 	"math"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"global-clock/clock"
 )
 
 const (
@@ -640,9 +640,6 @@ func drawHandwrittenFace(p *ui.Painter, r ui.Rect, hands clock.Hands, dark, hour
 	pin.Circle(cx, cy, max(secondPinRadius*u, 1.3))
 	p.StrokePath(&pin, max(secondPinWidth*u, 1.0), pal.second)
 }
-
-
-
 
 func rayHitBorder(h, r, theta float64) float64 {
 	sn, cs := math.Sin(theta), math.Cos(theta)

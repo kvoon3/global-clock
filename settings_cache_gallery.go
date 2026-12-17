@@ -31,11 +31,12 @@ func (w *widget) settingsCacheSection(c *ui.Context, cardW float32) {
 		}
 	}
 	settingsSection(c, w.lang.tr("settings_background_cache"), cardW, func(innerW float32) {
-		if len(cached) == 0 {
+		switch len(cached) {
+		case 0:
 			ui.Text(c, w.lang.tr("settings_background_cache_none")).FontSize(12).FontWeight(600).TextColor(idleLabelColor).SingleLine()
-		} else if len(cached) == 1 {
+		case 1:
 			ui.Text(c, w.lang.tr("settings_background_cache_count_one")).FontSize(12).FontWeight(600).TextColor(uiTextColor).SingleLine()
-		} else {
+		default:
 			ui.Text(c, w.lang.trf("settings_background_cache_count_fmt", len(cached))).FontSize(12).FontWeight(600).TextColor(uiTextColor).SingleLine()
 		}
 		if kept > 0 {

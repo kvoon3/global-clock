@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"global-clock/clock"
 	"image"
 	"image/color"
 	"math"
@@ -10,7 +11,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"global-clock/clock"
 )
 
 func isLight(c color.RGBA) bool {
@@ -76,7 +76,10 @@ func countColorNear(img interface{ At(x, y int) color.Color }, x0, y0, x1, y1 in
 	n := 0
 	for y := y0; y < y1; y++ {
 		for x := x0; x < x1; x++ {
-			c := color.RGBAModel.Convert(img.At(x, y)).(color.RGBA)
+			c, ok := color.RGBAModel.Convert(img.At(x, y)).(color.RGBA)
+			if !ok {
+				continue
+			}
 			dr := int(c.R) - int(want.R)
 			dg := int(c.G) - int(want.G)
 			db := int(c.B) - int(want.B)
@@ -101,7 +104,10 @@ func litRegion(img interface{ At(x, y int) color.Color }, x0, y0, w, h int) []by
 	out := make([]byte, 0, w*h*4)
 	for y := y0; y < y0+h; y++ {
 		for x := x0; x < x0+w; x++ {
-			c := color.RGBAModel.Convert(img.At(x, y)).(color.RGBA)
+			c, ok := color.RGBAModel.Convert(img.At(x, y)).(color.RGBA)
+			if !ok {
+				c = color.RGBA{}
+			}
 			out = append(out, c.R, c.G, c.B, c.A)
 		}
 	}
@@ -321,7 +327,8 @@ func TestFaceTransitionAnimatesAndSettles(t *testing.T) {
 	top := toolbarHeight + 30
 	faceRegion := func(img interface {
 		At(int, int) color.Color
-	}) []byte {
+	},
+	) []byte {
 		return litRegion(img, 0, top, testSize, testSize-top-resizeZone)
 	}
 	for _, tc := range pairs {

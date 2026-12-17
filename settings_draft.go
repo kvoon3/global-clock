@@ -133,11 +133,12 @@ func (s *settingsWindow) previousTarget() (prefs, bool) {
 		return prefs{}, false
 	}
 	var fl faceLook
-	if s.hasUnsavedChanges() {
+	switch {
+	case s.hasUnsavedChanges():
 		fl = faceLookFromPrefs(s.baseline)
-	} else if s.base.previousLook != nil {
+	case s.base.previousLook != nil:
 		fl = faceLookFromPrefs(*s.base.previousLook)
-	} else {
+	default:
 		return prefs{}, false
 	}
 	base := normalizePrefs(cloneLook(s.base.lookPrefs()))
@@ -246,9 +247,4 @@ func (s *settingsWindow) smoothScrollInput(key string, st *ui.ScrollState) func(
 func (s *settingsWindow) settingsScrollView(c *ui.Context, key string, gap float32, children func()) ui.Element {
 	st := s.scrollState(key)
 	return ui.Scroll(c).Key("settings-scroll-" + key).Fill().Gap(gap).TrackScroll(st).HandleInput(s.smoothScrollInput(key, st)).Children(children)
-}
-
-func (s *settingsWindow) scrollFromWheel(key string, dy float32) bool {
-	st := s.scrollState(key)
-	return s.smoothScrollInput(key, st)(ui.InputEvent{Kind: ui.InputScroll, DY: dy})
 }

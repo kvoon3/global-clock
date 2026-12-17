@@ -1,0 +1,103 @@
+version: "2"
+
+linters:
+  # golangci-lint govet covers ./... while mygo vet covers the root package plus uivet.
+  default: standard
+  enable:
+    # Trials: 0 findings each. Guard ASCII identifiers, bidi controls, duplicate
+    # words, error names, experimental stdlib wrappers, go.mod directives,
+    # spelling, test cleanup helpers, and whitespace.
+    - asciicheck
+    - bidichk
+    - dupword
+    - errname
+    - exptostd
+    - gomoddirectives
+    - misspell
+    - usetesting
+    - whitespace
+    # Trial: 0 findings. Guards the HTTP response body close in online_gallery.go.
+    - bodyclose
+    # Trial: 0 findings. Guards loop-variable capture in goroutines.
+    - copyloopvar
+    # Trial: 0 findings. Guards error wrapping with %w.
+    - errorlint
+    # Trial: 3 findings in two dropdown switches and handlePointer; fixed in the cleanup commit.
+    - exhaustive
+    - forbidigo
+    # Trial: 8 findings; fixed with comma-ok checks in the cleanup commit.
+    - forcetypeassert
+    # Trial: 2 findings, the deliberate init functions excluded below.
+    - gochecknoinits
+    # Trial: 6 findings, all ifElseChain style; fixed in the cleanup commit.
+    - gocritic
+    # Trial: 25 findings, all deliberate desktop-app patterns. Codes excluded below.
+    - gosec
+    # Trial: 3 findings in test helpers; fixed in the cleanup commit.
+    - perfsprint
+    # Trial: 3 findings; capacity added in the cleanup commit.
+    - prealloc
+    # Trial: 2 findings; shadowing locals renamed in the cleanup commit.
+    - predeclared
+    # Trial: 2 findings in test helpers; fixed in the cleanup commit.
+    - thelper
+  settings:
+    errcheck:
+      # Deliberate cleanup close/remove, HTTP body close, Win32 call and shell-open discards.
+      exclude-functions:
+        - (*os.File).Close
+        - os.Remove
+        - (io.ReadCloser).Close
+        - (*syscall.LazyProc).Call
+        - (github.com/egoist/mygo.ShellModule).OpenExternal
+    exhaustive:
+      # Existing switches with intentional default arms cover the zero state.
+      default-signifies-exhaustive: true
+    gosec:
+      # Deliberate desktop-app patterns:
+      # G103 unsafe and G115 integer conversions in Win32 calls and shader test pixels.
+      # G104 discarded cleanup errors also handled by errcheck.
+      # G301 directory and G306 file modes for user data, G304 and G703 user-chosen paths.
+      # G602 test slice indexing.
+      excludes:
+        - G103
+        - G104
+        - G115
+        - G301
+        - G304
+        - G306
+        - G602
+        - G703
+    staticcheck:
+      # Trial with all checks: 1 finding, ST1000 on clock/clock.go. The no-comment
+      # gate bans package comments, so ST1000 stays off.
+      checks:
+        - all
+        - -ST1000
+    forbidigo:
+      forbid:
+        - pattern: '.*GetPixel.*'
+          msg: 'per-pixel GetPixel froze the eyedropper; BitBlt a DIB block once (see docs/LINT.md)'
+        - pattern: '^panic$'
+          msg: 'panics crash the UI build pass; fail-fast panic only in backgrounds.go and clock (see docs/LINT.md)'
+        - pattern: '^fmt\.Print'
+          msg: 'stray stdout output is invisible in the GUI app; tests use t.Log instead (see docs/LINT.md)'
+        - pattern: '^println$'
+          msg: 'stray stdout output is invisible in the GUI app; tests use t.Log instead (see docs/LINT.md)'
+  exclusions:
+    rules:
+      # backgrounds.go and clock/clock.go fail fast on embedded data and zone load.
+      - path: '(backgrounds\.go|clock/clock\.go)$'
+        linters:
+          - forbidigo
+      # backgrounds.go and fonts.go register embedded assets and fonts in init.
+      - path: '(backgrounds\.go|fonts\.go)$'
+        linters:
+          - gochecknoinits
+
+formatters:
+  # Before enabling, gofumpt flagged 15 files and goimports 14, and gofmt was clean.
+  enable:
+    - gofmt
+    - gofumpt
+    - goimports

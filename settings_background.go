@@ -123,8 +123,7 @@ func (w *widget) settingsBackgroundSection(c *ui.Context, cardW float32) {
 		if rotating {
 			ui.Row(c).Width(innerW).AlignItems(ui.Center).Gap(8).Children(func() {
 				ui.Text(c, w.lang.tr("settings_background_interval")).Width(60).FontSize(12).FontWeight(600).TextColor(uiTextColor).SingleLine()
-				for _, min := range rotationIntervalOptions {
-					minutes := min
+				for _, minutes := range rotationIntervalOptions {
 					settingsChoice(c, fmt.Sprintf("settings-bg-interval-%d", minutes), w.lang.tr(intervalLabelKey(minutes)), w.wallpaper.IntervalMinutes == minutes, func() { w.setRotationInterval(minutes) })
 				}
 			})
@@ -433,7 +432,8 @@ func (w *widget) settingsOnlineTile(c *ui.Context, snap gallerySnapshot, photo o
 	g := w.gallery
 	w.settingsTileButton(c, "settings-bg-online-"+id, label, tileW, tileH, selected, func(p *ui.Painter, r ui.Rect) {
 		reduceMotion := p.Preferences().ReduceMotion
-		if thumb != nil {
+		switch {
+		case thumb != nil:
 			progress := float32(1)
 			if g != nil && !reduceMotion {
 				progress = g.revealProgress(id, p.Now())
@@ -442,10 +442,10 @@ func (w *widget) settingsOnlineTile(c *ui.Context, snap gallerySnapshot, photo o
 			if progress < 1 {
 				p.AnimationFrame()
 			}
-		} else if g != nil && g.thumbInFlight(id) && !reduceMotion {
+		case g != nil && g.thumbInFlight(id) && !reduceMotion:
 			drawLoadingTile(p, r, p.Now())
 			p.AnimationFrame()
-		} else {
+		default:
 			drawGalleryPlaceholder(p, r)
 		}
 		if downloading {

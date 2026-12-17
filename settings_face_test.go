@@ -61,15 +61,16 @@ func bringFaceLabelIntoView(st *settingsTester, label string) ui.Rect {
 			return r
 		}
 		var dy float32
-		if ok && r.H > 0 {
+		switch {
+		case ok && r.H > 0:
 			if r.Y < top {
 				dy = -min(float32(260), max(float32(60), top-r.Y+40))
 			} else {
 				dy = min(float32(260), max(float32(60), r.Y+r.H-bottom+40))
 			}
-		} else if ok && r.Y > bottom {
+		case ok && r.Y > bottom:
 			dy = min(float32(220), max(float32(60), r.Y-bottom+40))
-		} else {
+		default:
 			dy = -160
 		}
 		scrollFaceContent(st, dy)
@@ -256,7 +257,7 @@ func TestSettingsFaceTabFixedPreviewAndHorizontalSubtabs(t *testing.T) {
 	if math.Abs(float64(preview.X-contentX-(settingsContentW-preview.W)/2)) > 0.5 {
 		t.Errorf("preview X = %.1f, want centered in content %.1f..%.1f", preview.X, contentX, contentRight)
 	}
-	var tabRects []ui.Rect
+	tabRects := make([]ui.Rect, 0, 2)
 	var prevX float32 = -1
 	for _, label := range []string{"Style", "Background"} {
 		r, ok := st.tt.Find(label)
@@ -1326,7 +1327,7 @@ func TestFaceSubtabsLayoutOrder(t *testing.T) {
 		t.Errorf("preview y = %.1f, want top %.1f", preview.Y, faceContentTop())
 	}
 	prevBottom := preview.Y + preview.H
-	var tabs []ui.Rect
+	tabs := make([]ui.Rect, 0, 2)
 	for _, label := range []string{"Style", "Background"} {
 		r, ok := st.tt.Find(label)
 		if !ok {

@@ -107,7 +107,7 @@ func TestBelgradeDST(t *testing.T) {
 		t.Errorf("2026-03-29 01:30 UTC has offset %d, want +7200", off)
 	}
 
-before := time.Date(2026, 10, 25, 0, 30, 0, 0, time.UTC).In(Belgrade)
+	before := time.Date(2026, 10, 25, 0, 30, 0, 0, time.UTC).In(Belgrade)
 	if before.Hour() != 2 || before.Minute() != 30 {
 		t.Errorf("2026-10-25 00:30 UTC shows %02d:%02d, want 02:30", before.Hour(), before.Minute())
 	}

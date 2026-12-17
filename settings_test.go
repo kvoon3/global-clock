@@ -94,6 +94,7 @@ func newSettingsTesterAt(t *testing.T, w *widget, width, height int, now time.Ti
 }
 
 func newSettingsTester(t *testing.T, w *widget, times ...time.Time) *settingsTester {
+	t.Helper()
 	now := defaultSettingsNow()
 	if len(times) > 0 && !times[0].IsZero() {
 		now = times[0]

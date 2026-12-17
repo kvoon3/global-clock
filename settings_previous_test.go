@@ -56,36 +56,6 @@ func assertPreviousPreviewCard(t *testing.T, st *settingsTester) (ui.Rect, *imag
 	return r, img
 }
 
-func assertFooterOrder(t *testing.T, st *settingsTester, hintLabel, prevLabel, saveLabel string) {
-	t.Helper()
-	hint, ok := st.tt.Find(hintLabel)
-	if !ok {
-		t.Fatalf("footer hint %q not found", hintLabel)
-	}
-	prev, ok := st.tt.Find(prevLabel)
-	if !ok {
-		t.Fatalf("footer previous button %q not found", prevLabel)
-	}
-	save, ok := st.tt.Find(saveLabel)
-	if !ok {
-		t.Fatalf("footer save %q not found", saveLabel)
-	}
-	for _, item := range []struct {
-		label string
-		r     ui.Rect
-	}{{hintLabel, hint}, {prevLabel, prev}, {saveLabel, save}} {
-		if item.r.X < 0 || item.r.Y < 0 || item.r.X+item.r.W > float32(st.width) || item.r.Y+item.r.H > float32(st.height) {
-			t.Errorf("%q at %.1f..%.1f x %.1f..%.1f outside panel", item.label, item.r.X, item.r.X+item.r.W, item.r.Y, item.r.Y+item.r.H)
-		}
-	}
-	if hint.X+hint.W > prev.X+0.5 {
-		t.Errorf("footer hint right %.1f overlaps previous button left %.1f", hint.X+hint.W, prev.X)
-	}
-	if prev.X+prev.W > save.X+0.5 {
-		t.Errorf("footer previous button right %.1f overlaps save left %.1f", prev.X+prev.W, save.X)
-	}
-}
-
 func previousTargetPrefs(face int, extra func(*prefs)) prefs {
 	p := normalizePrefs(prefs{
 		Face:        face,
@@ -462,6 +432,7 @@ func TestPreviousFaceFooterHoverPreview(t *testing.T) {
 }
 
 func newHoverCardTester(t *testing.T, now time.Time) (*settingsTester, ui.Rect) {
+	t.Helper()
 	target := previousTargetPrefs(faceFlip, func(p *prefs) {
 		p.Wallpapers[faceBackgroundFlip] = wallpaperConfig{Mode: wallpaperModeSingle, Spec: builtinBackgroundPrefix + "beach"}
 	})

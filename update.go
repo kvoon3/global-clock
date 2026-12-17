@@ -670,17 +670,18 @@ func updateWindowButton(c *ui.Context, key, label string, primary bool, onClick 
 	bg := ui.Transparent
 	fg := updInk
 	border := updBorder
-	if primary {
+	switch {
+	case primary:
 		bg, fg, border = updInk, updCream, updInk
 		if hovered {
 			bg = updPrimary
 		}
-	} else if hovered {
+	case hovered:
 		bg = updHover
 		if b.Pressed() {
 			bg = updPressed
 		}
-	} else if b.Pressed() {
+	case b.Pressed():
 		bg = updPressed
 	}
 	b.Background(bg).Border(1, border)
