@@ -106,7 +106,8 @@ func TestBackgroundRendering(t *testing.T) {
 	if c := pixelAt(img, 1, 1); c.A != 0 {
 		t.Errorf("flip corner pixel = %v, want rounded clip transparency", c)
 	}
-	if c := pixelAt(img, 160, 180); isBackgroundGreen(c) {
+	fcx, fcy := liveFaceCenter()
+	if c := pixelAt(img, fcx, fcy); isBackgroundGreen(c) {
 		t.Errorf("flip center pixel = %v, want face drawn over background", c)
 	}
 	compact := renderWidgetImage(w, minSide, now)
@@ -187,7 +188,8 @@ func TestFaceTransitionKeepsBackgroundUnfaded(t *testing.T) {
 	if c := pixelAt(img, 20, 20); !isBackgroundGreen(c) {
 		t.Errorf("flip over background corner pixel = %v, want green background", c)
 	}
-	if c := pixelAt(img, 160, 180); isBackgroundGreen(c) {
+	fcx, fcy := liveFaceCenter()
+	if c := pixelAt(img, fcx, fcy); isBackgroundGreen(c) {
 		t.Errorf("flip over background center pixel = %v, want face drawn over background", c)
 	}
 	w.switchFace(faceScript)
@@ -624,8 +626,9 @@ func TestBuiltinBackgroundRendering(t *testing.T) {
 	if pixelAt(beachImg, 20, 20) == pixelAt(forestImg, 20, 20) {
 		t.Errorf("beach and forest renders have identical near-corner pixel %v", pixelAt(beachImg, 20, 20))
 	}
-	if pixelAt(beachImg, 160, 180) != pixelAt(forestImg, 160, 180) {
-		t.Errorf("face center pixels beach=%v forest=%v differ, want face drawn above background", pixelAt(beachImg, 160, 180), pixelAt(forestImg, 160, 180))
+	fcx, fcy := liveFaceCenter()
+	if pixelAt(beachImg, fcx, fcy) != pixelAt(forestImg, fcx, fcy) {
+		t.Errorf("face center pixels beach=%v forest=%v differ, want face drawn above background", pixelAt(beachImg, fcx, fcy), pixelAt(forestImg, fcx, fcy))
 	}
 	plain := &widget{hour12: true}
 	plainImg := renderWidgetImage(plain, testSize, now)
@@ -635,8 +638,8 @@ func TestBuiltinBackgroundRendering(t *testing.T) {
 	if pixelAt(beachImg, 160, 10) == pixelAt(plainImg, 160, 10) {
 		t.Errorf("builtin background render matches no-background top pixel %v", pixelAt(plainImg, 160, 10))
 	}
-	if c := pixelAt(plainImg, 160, 180); c != pixelAt(beachImg, 160, 180) {
-		t.Errorf("classic face center differs with builtin background: plain=%v beach=%v", c, pixelAt(beachImg, 160, 180))
+	if c := pixelAt(plainImg, fcx, fcy); c != pixelAt(beachImg, fcx, fcy) {
+		t.Errorf("classic face center differs with builtin background: plain=%v beach=%v", c, pixelAt(beachImg, fcx, fcy))
 	}
 }
 

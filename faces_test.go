@@ -24,6 +24,7 @@ func rgbaOf(c ui.Color) color.RGBA {
 func renderFaceMode(t *testing.T, face int, dark, hour12 bool, size int, now time.Time) *ui.Tester {
 	t.Helper()
 	w := &widget{face: face, systemDark: dark, hour12: hour12, pinned: defaultPinned}
+	w.now = func(time.Time) time.Time { return now }
 	tt := ui.NewTesterWith(w.view, size, size, ui.TesterOptions{Now: now})
 	tt.Frame()
 	return tt
@@ -32,6 +33,14 @@ func renderFaceMode(t *testing.T, face int, dark, hour12 bool, size int, now tim
 func renderFace(t *testing.T, face int, dark bool, size int, now time.Time) *ui.Tester {
 	t.Helper()
 	return renderFaceMode(t, face, dark, false, size, now)
+}
+
+func renderLiveFace(t *testing.T, face int, now time.Time) *ui.Tester {
+	t.Helper()
+	w := &widget{face: face, pinned: defaultPinned}
+	tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
+	tt.Frame()
+	return tt
 }
 
 func TestDarkAnalogueFacesDrawLightHands(t *testing.T) {
@@ -173,7 +182,7 @@ func TestFlipAnimatesOnMinuteChange(t *testing.T) {
 	if bytes.Equal(before, settled) {
 		t.Error("flip clock looks the same before and after the minute changed")
 	}
-	fresh := renderFace(t, faceFlip, false, testSize, time.Date(2026, 6, 15, 14, 9, 0, 0, clock.Belgrade)).Image()
+	fresh := renderLiveFace(t, faceFlip, time.Date(2026, 6, 15, 14, 9, 0, 0, clock.Belgrade)).Image()
 	if !bytes.Equal(settled, fresh.Pix) {
 		t.Error("settled flip animation differs from a fresh 14:09 render")
 	}
@@ -221,7 +230,7 @@ func TestFlipSingleFlipSmoothFrames(t *testing.T) {
 	if bytes.Equal(before, prev) {
 		t.Error("flip did not change digits")
 	}
-	fresh := renderFace(t, faceFlip, false, testSize, time.Date(2026, 6, 15, 14, 9, 0, 0, clock.Belgrade)).Image()
+	fresh := renderLiveFace(t, faceFlip, time.Date(2026, 6, 15, 14, 9, 0, 0, clock.Belgrade)).Image()
 	if !bytes.Equal(litRegion(tt.Image(), 0, toolbarHeight, testSize, testSize-toolbarHeight), litRegion(fresh, 0, toolbarHeight, testSize, testSize-toolbarHeight)) {
 		t.Error("settled flip frame differs from a fresh 14:09 render")
 	}
@@ -359,7 +368,7 @@ func TestFaceTransitionAnimatesAndSettles(t *testing.T) {
 			}
 			tt.Advance(80 * time.Millisecond)
 			tt.Frame()
-			cx, cy := faceCenter()
+			cx, cy := liveFaceCenter()
 			if c := pixelAt(tt.Image(), cx, cy); c.A <= 100 {
 				t.Errorf("mid-transition face center pixel = %v (alpha %d), want visible centered face fill", c, c.A)
 			}
@@ -598,6 +607,7 @@ func TestScriptFaceCustomColor(t *testing.T) {
 	now := time.Date(2026, 6, 15, 16, 42, 0, 0, clock.Belgrade)
 	render := func(face int, dark bool, scriptColor string, hour12 bool, lang Lang) *image.RGBA {
 		w := &widget{face: face, scriptColor: scriptColor, systemDark: dark, hour12: hour12, lang: lang, pinned: defaultPinned}
+		w.now = func(time.Time) time.Time { return now }
 		tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
 		tt.Frame()
 		return tt.Image()
@@ -771,6 +781,7 @@ func TestScriptFaceInkCenteredHorizontally(t *testing.T) {
 			for _, size := range []int{minSide, 180, testSize} {
 				t.Run(opt.Name+"/"+tc.name+"/"+strconv.Itoa(size), func(t *testing.T) {
 					w := &widget{face: faceScript, handFont: opt.ID, hour12: tc.hour12, lang: langEN, pinned: defaultPinned}
+					w.now = func(time.Time) time.Time { return tc.now }
 					tt := ui.NewTesterWith(w.view, size, size, ui.TesterOptions{Now: tc.now})
 					tt.Frame()
 					img := tt.Image()

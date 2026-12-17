@@ -19,6 +19,10 @@ jobs:
         run: go test -count=1 ./...
         env:
           CGO_ENABLED: "0"
+      - name: Test devbadge tag
+        run: go test -count=1 -tags devbadge ./...
+        env:
+          CGO_ENABLED: "0"
       - name: No-comment policy
         run: go run ./tools/nocomment
         env:
@@ -31,12 +35,25 @@ jobs:
         run: go build -ldflags="-H=windowsgui" -o global-clock.exe .
         env:
           CGO_ENABLED: "0"
+      - name: Production binary carries no dev strings
+        run: |
+          $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes('global-clock.exe'))
+          foreach ($needle in 'dev-badge', 'dev-branch', 'copy branch name') {
+            if ($text.Contains($needle)) {
+              Write-Error "global-clock.exe contains the dev-only string $needle"
+              exit 1
+            }
+          }
       - name: Cross-compile macOS arm64
         run: go build -o global-clock-darwin-arm64 .
         env:
           CGO_ENABLED: "0"
           GOOS: darwin
           GOARCH: arm64
+      - name: Build devbadge Windows GUI binary
+        run: go build -tags devbadge -ldflags "-H=windowsgui -X main.devBranch=ci" -o global-clock-devbadge.exe .
+        env:
+          CGO_ENABLED: "0"
       - name: Build Windows installer
         run: go tool mygo build -platform windows/amd64 -skip-build-command -o build/ci .
         env:

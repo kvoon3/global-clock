@@ -116,6 +116,28 @@ go build -ldflags="-H=windowsgui" .     # Windows, no console window
 ./global-clock.exe
 ```
 
+Dev builds can identify their instance: a branch-name badge on the window, a
+`Global Clock [branch]` tray tooltip and tray menu row, and a single-instance
+lock keyed on `GLOBAL_CLOCK_DATA_DIR` so two worktree instances coexist.
+
+```sh
+go build -tags devbadge -ldflags="-X main.devBranch=$(git branch --show-current)" .
+```
+
+```powershell
+go build -tags devbadge -ldflags "-H=windowsgui -X main.devBranch=$(git branch --show-current)" .
+```
+
+`mygo dev` has no `-X` path; the tag alone is enough, the badge resolves the
+branch with git at run time:
+
+```sh
+GOFLAGS=-tags=devbadge go tool mygo dev
+```
+
+Production commands (`go tool mygo build`, CI, release.yml) stay unchanged:
+without `-tags devbadge` the badge code is not in the binary.
+
 Render a fixed time:
 
 ```sh
