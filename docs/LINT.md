@@ -32,12 +32,16 @@ counts below stay current.
 ```sh
 CGO_ENABLED=0 golangci-lint run ./...
 GOOS=windows CGO_ENABLED=0 golangci-lint run ./...
+GOOS=darwin CGO_ENABLED=0 golangci-lint run ./...
 golangci-lint fmt
 ```
 
-`golangci-lint fmt` rewrites files with `gofmt`. The host run covers the `!windows` stub in
-`screen_color_other.go` that darwin also builds. `GOOS=windows` adds
-`screen_color_windows.go`, which the Linux build cannot see.
+`golangci-lint fmt` rewrites files with `gofmt`, `gofumpt`, and `goimports`.
+Before the formatter commit, `gofumpt` flagged 15 files and `goimports` 14,
+while `gofmt` was clean. A second `golangci-lint fmt` run changes nothing. The
+Linux host run covers the `!windows` stub in `screen_color_other.go` that
+darwin also builds. `GOOS=windows` adds `screen_color_windows.go`, which the
+Linux build cannot see.
 
 ## What each enabled linter encodes
 
@@ -49,6 +53,24 @@ Morgan checks, and one unchecked close in `screenshots_verify_test.go` were
 fixed in code. `golangci-lint` runs `govet` over `./...`; `go tool mygo vet .`
 covers the root package plus `uivet`.
 
+- `staticcheck` runs with `checks: ["all", "-ST1000"]`. The trial with `all`
+  reported 1 finding, `ST1000` on `clock/clock.go`. The no-comment gate bans
+  package comments, so `ST1000` stays off.
+- `usetesting`, `errname`, `misspell`, `asciicheck`, `whitespace`, `dupword`,
+  `bidichk`, `exptostd`, and `gomoddirectives` each had a trial of 0 findings.
+- `exhaustive` runs with `default-signifies-exhaustive: true`. Trial: 3
+  findings, the two `dropdown.go` switches that omitted `dropdownNone` and the
+  `handlePointer` switch in `main.go`. The cleanup commit added default arms.
+- `gochecknoinits` reported 2 findings, the deliberate `init` functions in
+  `backgrounds.go` and `fonts.go`. The config excludes those two paths.
+- `thelper` reported 2 findings in `newHoverCardTester` and `newSettingsTester`.
+  Both helpers now call `t.Helper()`.
+- `forcetypeassert` reported 8 findings, in 3 production sites and 5 test
+  sites. The cleanup commit rewrote each site with the comma-ok form.
+- `predeclared` reported 2 findings, `close` in `toolbarControls` and `min` in
+  `settingsBackgroundSection`. The cleanup commit renamed both locals.
+- `prealloc` reported 3 findings in `settings_face_test.go` and
+  `tools/nocomment/gate_test.go`. The cleanup commit added capacity.
 - `bodyclose` guards the HTTP response body close in `online_gallery.go`.
   Trial: 0 findings.
 - `copyloopvar` guards loop-variable capture in goroutines. Trial: 0 findings.
@@ -57,8 +79,8 @@ covers the root package plus `uivet`.
 - `perfsprint` flagged 3 calls in `settings_background_ui_test.go`: 2 in the
   deleted unused `pagedGalleryPhotos` helper and 1 in `galleryPagePhotos`.
   The surviving call now uses `strconv.Itoa`; the trial is clean.
-- `gocritic` reported 3 findings, all `ifElseChain` style. The config
-  disables `ifElseChain` and keeps every other check on.
+- `gocritic` reported 6 findings, all `ifElseChain` style. The cleanup
+  commit rewrote all six as switch statements and keeps every check on.
 - `gosec` reported 25 findings, all deliberate desktop-app patterns. The
   config excludes:
   - `G103`: `unsafe.Pointer` in Win32 calls in `screen_color_windows.go`.
@@ -74,7 +96,7 @@ covers the root package plus `uivet`.
   - `G602`: slice indexing in `clock/clock_test.go` and a settings test.
   - `G703`: path traversal notes in `tools/nocomment/main.go`, which walks
     the repository on purpose.
-- `forbidigo` encodes two lessons:
+- `forbidigo` encodes these lessons:
   - `.*GetPixel.*`: repeated `GetPixel` calls took about 0.8 s per 11x11
     frame and froze the eyedropper. PR #3 (`de6a3ea`) changed
     `screen_color_windows.go` to blit the block once with `BitBlt` into a
@@ -83,6 +105,8 @@ covers the root package plus `uivet`.
     and `clock/clock.go` fail fast on embedded data and zone load, and the
     config excludes those two paths from this rule. A probe confirmed the
     rule fires.
+  - `^fmt\.Print` and `^println$`: stray stdout output is invisible in the GUI
+    app, and tests use `t.Log` instead. A probe confirmed both rules fire.
 - `errcheck` exclusions name the deliberate unchecked calls:
   `(*os.File).Close` and `os.Remove` for cleanup paths in `prefs.go` and
   `online_gallery.go`, `(io.ReadCloser).Close` for the deferred
@@ -93,22 +117,46 @@ covers the root package plus `uivet`.
 
 ## Rejected with trial counts
 
+Linter counts below come from trial runs with golangci-lint's default output
+caps.
+
 - `go get -tool golangci-lint@v2.16.0`: added 224 lines to `go.mod` and 928
   to `go.sum`, and forced `golang.org/x/sys` from 0.48 to 0.50 plus `x/net`
   and `x/crypto` into the shipped module. The repo uses a pinned `go install`
   instead.
-- `revive`: 32 findings. 16 demand comments the no-comment gate rejects: 13
-  `exported` and 3 `package-comments`. 14 flag unused parameters, 1 flags a
-  blank import, and 1 flags a redefined builtin.
-- `modernize`: 16 style-only rewrites.
-- `exhaustive`: 4 findings in intentional zero-value switches in
-  `dropdown.go`, `main.go`, and `settings_background.go`.
-- `godot`, `godoclint`, and `nolintlint`: these need comments, doc comments,
-  or `//nolint` directives, and `tools/nocomment` rejects every comment
-  except `//go:` directives.
-- Before the cleanup, `gofumpt` flagged 17 files and `goimports` 16, while
-  `gofmt` flagged 2 files. At this commit `gofumpt` flags 15 files and
-  `goimports` 14, and `gofmt` is clean. Only `gofmt` is enabled.
+- `errcheck` with `check-blank: true` reported 45 findings. Deliberate `_ =`
+  discards dominate.
+- `errcheck` with `check-type-assertions: true` reported 23 findings before
+  the type-assertion fixes. Those were the same 8 assertion sites
+  `forcetypeassert` flagged plus the ordinary unchecked-call findings. After
+  the fixes it reports 20, the same unchecked-call set as plain `errcheck`.
+  `forcetypeassert` covers the assertion check without the wider linter, so
+  it is enabled and this setting stays off.
+- `revive` reported 32 findings with its default rules. Of those, 17 demand
+  comments the no-comment gate rejects (14 `exported` and 3
+  `package-comments`), 14 are `unused-parameter`, and 1 is `blank-imports`.
+  With `exported`, `package-comments`, and `blank-imports` disabled,
+  `unused-parameter` still reports 14 findings at the cap (29 uncapped) in
+  test callbacks and two UI helpers at `settings_face.go:343` and
+  `settings_window.go:101`. The cleanup commit removed the one
+  `redefines-builtin-id` finding.
+- `govet` `shadow` reported 15 findings, every one in a `_test.go` file.
+- `unparam` reported 13 findings. They mix designed seams such as the
+  `beginCheck` user flag, test helpers that return results for uniformity,
+  and parameters held constant by current callers. Signature churn across the
+  settings UI builders buys little.
+- `goconst`, `gochecknoglobals`, `paralleltest`, `funlen`, and `lll` each hit
+  the 50-issue per-linter cap. `goconst` flags repeated i18n keys and color
+  literals. `gochecknoglobals` flags the embedded bitmap and table globals.
+  `paralleltest` asks for `t.Parallel`, which is unsafe because tests share
+  global UI and bitmap state. `funlen` flags the monolithic UI builders in
+  `main.go`. `lll` flags long i18n and URL lines.
+- `gocyclo` reported 29 findings at the default threshold.
+- `modernize` reported 16 style-only rewrites.
+- `godot` reports 0 findings, but the result is vacuous because the no-comment
+  gate already rejects every comment it would police. `godoclint` and
+  `nolintlint` need doc comments or `//nolint` directives, and
+  `tools/nocomment` rejects every comment except `//go:` directives.
 
 ## Lessons no stock linter encodes
 
