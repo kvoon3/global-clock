@@ -384,11 +384,13 @@ func LayerEffect(pos vec2) vec4 {
 	mt = mt * dims2(vec3(1.0) - warm)
 	da := a * Fill
 
-	od := 2.4 * w * (1.0 - field(pos, w))
-	spread := 10.0 * winScale
-	outerShadow := exp(-od*od / (spread * spread)) * 0.65
-	contactShadow := exp(-od * 0.08 / max(spread*0.04, 0.01)) * 0.35
-	sa := (outerShadow + contactShadow) * 0.85 * (1.0 - a)
+	s1 := layerSample(pos - vec2(0.0, 2.0*w)).a
+	s2 := layerSample(pos - vec2(0.0, 3.3*w)).a
+	s3 := layerSample(pos - vec2(1.3*w, 2.7*w)).a
+	s4 := layerSample(pos + vec2(1.3*w, -2.7*w)).a
+	s5 := layerSample(pos - vec2(0.0, 4.5*w)).a
+	sh := max(s1, max(s2*0.5, max(max(s3, s4)*0.35, s5*0.22)))
+	sa := 0.40 * sh * (1.0 - a)
 	fa := da + sa*(1.0-da)
 	return vec4(mt*da, fa)
 }
