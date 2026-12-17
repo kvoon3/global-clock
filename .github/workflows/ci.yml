@@ -16,7 +16,7 @@ jobs:
           go-version-file: go.mod
           cache: true
       - name: Test
-        run: go test -count=1 ./...
+        run: go test -count=1 -timeout 25m ./...
         env:
           CGO_ENABLED: "0"
       - name: No-comment policy

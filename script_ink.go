@@ -21,11 +21,14 @@ type scriptInkPreset struct {
 	Stops         []ui.GradientStop
 	Angle         float32
 	Refract       float32
+	Chroma        float32
+	EdgeHL        float32
+	Spec          float32
+	Fresnel       float32
+	Sat           float32
+	Mag           float32
 	Blur          float32
 	Tint          ui.Color
-	Edge          ui.Color
-	Rim           float32
-	Prism         float32
 	Fill          float32
 	FallbackLight ui.Color
 	FallbackDark  ui.Color
@@ -66,17 +69,20 @@ var scriptInkPresets = []scriptInkPreset{
 	},
 	{
 		Kind: scriptInkKindGlass, ID: "clear", LabelKey: "ink_glass_clear",
-		Refract: 7, Blur: 0.4, Tint: ui.RGBA(255, 255, 255, 0.06), Edge: ui.Hex("#ffffff"), Rim: 0.95, Fill: 0.62,
+		Refract: 0.16, Chroma: 0.10, EdgeHL: 0.45, Spec: 0.55, Fresnel: 1.0, Mag: 0.12,
+		Blur: 0.4, Tint: ui.RGBA(255, 255, 255, 0.06), Fill: 0.62,
 		FallbackLight: ui.Hex("#93a9c6"), FallbackDark: ui.Hex("#dbeafe"),
 	},
 	{
 		Kind: scriptInkKindGlass, ID: "frosted", LabelKey: "ink_glass_frosted",
-		Refract: 3.5, Blur: 6, Tint: ui.RGBA(248, 250, 252, 0.34), Edge: ui.Hex("#ffffff"), Rim: 0.72, Fill: 0.85,
+		Refract: 0.12, Chroma: 0.08, EdgeHL: 0.35, Spec: 0.40, Fresnel: 0.8, Sat: -0.05, Mag: 0.08,
+		Blur: 6, Tint: ui.RGBA(248, 250, 252, 0.34), Fill: 0.85,
 		FallbackLight: ui.Hex("#7187a4"), FallbackDark: ui.Hex("#cbd5e1"),
 	},
 	{
 		Kind: scriptInkKindGlass, ID: "prism", LabelKey: "ink_glass_prism",
-		Refract: 6, Blur: 2.5, Tint: ui.RGBA(226, 222, 255, 0.10), Edge: ui.Hex("#ffffff"), Rim: 0.95, Prism: 1, Fill: 0.72,
+		Refract: 0.20, Chroma: 0.45, EdgeHL: 0.50, Spec: 0.65, Fresnel: 1.2, Sat: 0.35, Mag: 0.15,
+		Blur: 2.5, Tint: ui.RGBA(226, 222, 255, 0.10), Fill: 0.72,
 		FallbackLight: ui.Hex("#8391c9"), FallbackDark: ui.Hex("#ddd6fe"),
 	},
 }
@@ -204,97 +210,189 @@ func Fragment(dst vec4, pos vec2) vec4 {
 const glassShaderSrc = `package main
 
 var Refract float
+var Chroma float
+var EdgeHL float
+var Spec float
+var Fresnel float
+var Sat float
+var Mag float
 var Tint vec4
-var Edge vec4
 var Fallback vec4
-var Rim float
-var Prism float
-var Light vec2
 var Fill float
+var BackdropEmpty float
 
-func hue(t float) vec3 {
-	return 0.5 + 0.5*cos(6.2831853*(t + vec3(0.0, 0.3333, 0.6667)))
+func bevelHeight(d, zR float) float {
+	if d <= 0.0 {
+		return 0.0
+	}
+	t := pow(clamp(d/zR, 0.0, 1.0), 1.0/1.4)
+	return zR * sqrt(1.0 - (1.0-t)*(1.0-t))
+}
+
+func field(pos vec2, w float) float {
+	acc := layerSample(pos).a
+	acc = acc + layerSample(pos + vec2(w, 0.0)).a
+	acc = acc + layerSample(pos - vec2(w, 0.0)).a
+	acc = acc + layerSample(pos + vec2(0.0, w)).a
+	acc = acc + layerSample(pos - vec2(0.0, w)).a
+	return acc / 5.0
+}
+
+func dims(k float) float {
+	return pow(clamp(k, 0.0, 1.0), 1.0/2.2)
+}
+
+func dims2(k vec3) vec3 {
+	return pow(clamp(k, vec3(0.0), vec3(1.0)), vec3(1.0/2.2))
 }
 
 func LayerEffect(pos vec2) vec4 {
 	cov := layerSample(pos).a
-	if cov <= 0.004 && backdropSample(pos).a >= 0.999 {
+	if cov <= 0.004 && BackdropEmpty <= 0.0 {
 		return vec4(0.0, 0.0, 0.0, 0.0)
 	}
 	sz := max(rectSize(), vec2(0.0001))
 	winScale := clamp(min(sz.x, sz.y)/260.0, 0.5, 1.5)
 	stepLen := winScale * 1.8
+
+	w := 3.4 * winScale
+	e := 2.0 * winScale
+
 	ar := layerSample(pos + vec2(stepLen, 0.0)).a
 	al := layerSample(pos - vec2(stepLen, 0.0)).a
 	ad := layerSample(pos + vec2(0.0, stepLen)).a
 	au := layerSample(pos - vec2(0.0, stepLen)).a
 	g := vec2(ar-al, ad-au)
 	gl := length(g)
+	edge := clamp(gl * 1.35, 0.0, 1.0)
+
+	dC := w * field(pos, w)
+	hGrad := vec2(0.0, 0.0)
+	if dC < w*0.999 {
+		hR := bevelHeight(w*field(pos + vec2(e, 0.0), w), w)
+		hL := bevelHeight(w*field(pos - vec2(e, 0.0), w), w)
+		hU := bevelHeight(w*field(pos + vec2(0.0, e), w), w)
+		hD := bevelHeight(w*field(pos - vec2(0.0, e), w), w)
+		hGrad = vec2(hR-hL, hU-hD) / (2.0 * e)
+	}
+	hC := bevelHeight(dC, w)
+	N := normalize(vec3(-hGrad.x, -hGrad.y, 1.0))
+
+	depth := smoothstep(0.0, w, dC)
+
+	ior := 1.5
+	refrPow := 1.0 - 1.0/ior
+	thickness := hC * 2.0
+	thickNorm := thickness / max(w*2.0, 1.0)
+	exitRefr := hGrad * refrPow
+	entryRefr := hGrad * refrPow
+	throughRefr := entryRefr * thickNorm * 0.5
+	refrPx := (exitRefr + entryRefr + throughRefr) * Refract * 30.0
+
+	caS := Chroma * 18.0 * (edge*0.7 + 0.3) * 2.0
+	caPx := N.xy * caS
+	base := pos + refrPx
+	base = base * (1.0 / (1.0 + Mag*hC/w))
+
+	bR := backdropSample(base + caPx)
+	bG := backdropSample(base)
+	bB := backdropSample(base - caPx)
+	b := backdropSample(base)
+	col := vec3(bR.r, bG.g, bB.b)
+
+	rgb := b.rgb + Fallback.rgb * (1.0 - b.a)
+	rgb = mix(rgb, Tint.rgb, Tint.a)
+	col = mix(col, rgb, 1.0 - b.a)
+
+	lum := dot(col, vec3(0.299, 0.587, 0.114))
+	col = mix(vec3(lum), col, 1.0 + Sat)
+	col = mix(col, col * vec3(0.92, 0.95, 1.05), Tint.a * 0.5)
+	col = col * (1.0 + 0.06 * depth)
+
+	fres := pow(clamp(1.0 - N.z, 0.0, 1.0), 6.0) * Fresnel
+
+	v := vec3(0.0, 0.0, 1.0)
+	l1 := normalize(vec3(0.4, 0.7, 1.0))
+	h1 := normalize(l1 + v)
+	sp1 := pow(max(dot(N, h1), 0.0), 90.0)
+	l2 := normalize(vec3(-0.3, -0.5, 1.0))
+	h2 := normalize(l2 + v)
+	sp2 := pow(max(dot(N, h2), 0.0), 50.0) * 0.3
+	l3 := normalize(vec3(0.1, 0.3, 1.0))
+	spB := pow(max(dot(N, l3), 0.0), 6.0) * 0.05
+	l4 := normalize(vec3(0.0, 0.9, 0.4))
+	h4 := normalize(l4 + v)
+	sp4 := pow(max(dot(N, h4), 0.0), 120.0) * 0.6
+	totalSpec := (sp1 + sp2 + spB + sp4) * Spec
+
+	strokeBand := smoothstep(0.10, 0.30, cov) * (1.0 - smoothstep(0.30, 0.55, cov))
+	topBias := 0.5 + 0.5 * (1.0 - pos.y / sz.y)
+	innerStroke := strokeBand * (0.4 + 0.6 * topBias)
+
+	rim := edge * EdgeHL * 0.22
+	innerGlow := (1.0 - smoothstep(0.0, 5.0*winScale, dC)) * EdgeHL * 0.15
+
+	envRefl := (N.y * 0.5 + 0.5) * fres * 0.08
+
+	fin := col
+	fin = fin + vec3(totalSpec)
+	fin = fin + vec3(rim + innerGlow)
+	fin = fin + vec3(innerStroke * EdgeHL * 0.55)
+	fin = fin + vec3(envRefl)
+	fin = mix(fin, vec3(1.0), fres * 0.2)
+
 	n := vec2(0.0, -1.0)
 	if gl > 0.0001 {
 		n = g / gl
 	}
-	edge := clamp(gl * 1.35, 0.0, 1.0)
-	q := pos - n * (Refract * winScale * (0.35 + 0.65*edge))
-	b := backdropSample(q)
-	rgb := b.rgb + Fallback.rgb * (1.0 - b.a)
-	rgb = mix(rgb, Tint.rgb, Tint.a)
-	bl := dot(b.rgb, vec3(0.2126, 0.7152, 0.0722)) / max(b.a, 0.0001)
-	lift := (1.0 - smoothstep(0.06, 0.42, bl)) * 0.32 * b.a
-	smoke := smoothstep(0.58, 0.95, bl) * 0.26 * b.a
-	rgb = mix(rgb, vec3(1.0), lift)
-	rgb = mix(rgb, vec3(0.0), smoke)
-	uv := pos / sz
-	l := Light
-	ll := length(l)
-	if ll < 0.0001 {
-		l = vec2(0.45, 0.85)
-		ll = 1.0
+	up := clamp(-n.y, 0.0, 1.0)
+	right := clamp(n.x, 0.0, 1.0)
+	left := clamp(-n.x, 0.0, 1.0)
+	down := clamp(n.y, 0.0, 1.0)
+	innerBand := 1.0 - smoothstep(w*0.024, w*0.19, dC)
+	deepBand := 1.0 - smoothstep(w*0.13, w*0.73, dC)
+	hx := (dC - w*0.45) / (w*0.26)
+	ring := exp(-hx*hx)
+	col = col * dims(1.0 - innerBand*(up + left*0.6 + right*0.3 + down*0.15)*0.66)
+	col = col * dims(1.0 - deepBand*left*0.6)
+	col = col * dims(1.0 - ring*(right*0.9 + up*0.5 + left*0.4 + down*0.3)*0.45)
+
+	topLight := (1.0 - smoothstep(-0.05, 0.75, 2.0*pos.y/sz.y - 1.0)) * 0.21 + 0.04
+	warm := vec3(1.0, 1.0, 0.72) * topLight
+	fin = dims2(vec3(1.0) - warm) * fin
+
+	caustic := vec3(1.0, 0.92, 0.86) * smoothstep(0.72, 0.98, 1.0-depth) * down * 0.30
+	fin = fin + caustic
+
+	toLight := abs(n.x + n.y)
+	along := dC / (1.22 * winScale * sqrt(max(1.0, toLight)))
+	if along < 1.0 {
+		fin = mix(fin, vec3(1.0), 0.5 * pow(min(1.0, toLight), 1.5) * (1.0 - pow(along, 1.5)))
 	}
-	l = l / ll
-	lit := clamp(dot(n, l)*0.5 + 0.5, 0.0, 1.0)
-	wave := 0.5 + 0.5*sin((uv.x*1.6 + uv.y*1.2)*3.14159 + n.x*0.9)
-	rimCol := Edge.rgb
-	if Prism > 0.0 {
-		rainbow := hue(uv.x*0.9 + uv.y*0.55 + lit*0.35)
-		rimCol = mix(Edge.rgb, rainbow, Prism)
-		rgb = mix(rgb, hue(uv.x*1.1 + uv.y*0.7 + 0.15), Prism*(0.10 + 0.22*edge))
-	}
-	rimLit := clamp(Rim * edge * (0.25 + 0.75*lit), 0.0, 1.0)
-	rgb = mix(rgb, rimCol, rimLit)
-	glint := pow(clamp(lit, 0.0, 1.0), 4.0) * edge * Rim * (0.55 + 0.45*wave)
-	rgb = rgb + vec3(glint*0.55, glint*0.55, glint*0.55)
-	shade := clamp(dot(n, -l)*0.5 + 0.5, 0.0, 1.0) * edge
-	rgb = rgb * (1.0 - 0.28*shade)
-	rgb = clamp(rgb, vec3(0.0), vec3(1.0))
+
+	fin = clamp(fin, vec3(0.0), vec3(1.0))
+
 	a := clamp(cov, 0.0, 1.0)
-	empty := 1.0 - clamp(b.a, 0.0, 1.0)
-	if empty <= 0.001 {
-		return vec4(rgb*a, a)
+	if BackdropEmpty <= 0.5 {
+		return vec4(fin*a, a)
 	}
-	mat := mix(Fallback.rgb, vec3(1.0), (1.0-uv.y)*0.65)
-	if Prism > 0.0 {
-		mat = mix(mat, hue(uv.x*1.1 + uv.y*0.7 + 0.15), Prism*0.2)
-	}
-	mat = mix(mat, rimCol, rimLit)
-	mat = mat * (1.0 - 0.28*shade)
-	mat = clamp(mat + vec3(glint*0.55), vec3(0.0), vec3(1.0))
+
+	mt := mix(Fallback.rgb, vec3(1.0), (1.0 - pos.y/sz.y) * 0.65)
+	mt = mix(mt, vec3(1.0), rim + innerGlow*0.5)
+	mt = mt + vec3(totalSpec + envRefl + innerStroke*EdgeHL*0.55 + caustic)
+	mt = clamp(mt, vec3(0.0), vec3(1.0))
+	mt = mt * dims2(vec3(1.0) - warm)
 	da := a * Fill
-	shift := 2.2 * winScale
-	sp := pos - vec2(0.0, shift)
-	acc := layerSample(sp).a
-	acc = acc + layerSample(sp + vec2(stepLen, 0.0)).a
-	acc = acc + layerSample(sp - vec2(stepLen, 0.0)).a
-	acc = acc + layerSample(sp + vec2(0.0, stepLen)).a
-	acc = acc + layerSample(sp - vec2(0.0, stepLen)).a
-	acc = acc + layerSample(sp + vec2(stepLen, stepLen)).a
-	acc = acc + layerSample(sp - vec2(stepLen, stepLen)).a
-	acc = acc + layerSample(sp + vec2(stepLen, -stepLen)).a
-	acc = acc + layerSample(sp - vec2(stepLen, -stepLen)).a
-	sa := clamp(acc/9.0, 0.0, 1.0) * 0.42 * empty * (1.0 - a)
+
+	od := 2.4 * w * (1.0 - field(pos, w))
+	spread := 10.0 * winScale
+	outerShadow := exp(-od*od / (spread * spread)) * 0.65
+	contactShadow := exp(-od * 0.08 / max(spread*0.04, 0.01)) * 0.35
+	sa := (outerShadow + contactShadow) * 0.85 * (1.0 - a)
 	fa := da + sa*(1.0-da)
-	return vec4(mat*da, fa)
+	return vec4(mt*da, fa)
 }
+
 `
 
 var (
@@ -355,7 +453,7 @@ func drawGradientScriptSpan(p *ui.Painter, cx, cy float32, span ui.Span, preset 
 	})
 }
 
-func scriptGlassEffect(spec string, dark bool, size float32) (shader.Effect, bool) {
+func scriptGlassEffect(spec string, dark bool, size float32, emptyBackdrop bool) (shader.Effect, bool) {
 	preset, ok := scriptInkPresetFor(spec)
 	if !ok || preset.Kind != scriptInkKindGlass {
 		return shader.Effect{}, false
@@ -365,17 +463,24 @@ func scriptGlassEffect(spec string, dark bool, size float32) (shader.Effect, boo
 	if dark {
 		fallback = preset.FallbackDark
 	}
+	empty := float32(0)
+	if emptyBackdrop {
+		empty = 1
+	}
 	return glassShader.Effect(shader.Options{
 		BackdropBlur: preset.Blur * scale,
 		Uniforms: map[string]any{
-			"Refract":  preset.Refract,
-			"Tint":     preset.Tint,
-			"Edge":     preset.Edge,
-			"Fallback": fallback,
-			"Rim":      preset.Rim,
-			"Prism":    preset.Prism,
-			"Light":    [2]float32{0.45, 0.85},
-			"Fill":     preset.Fill,
+			"Refract":       preset.Refract,
+			"Chroma":        preset.Chroma,
+			"EdgeHL":        preset.EdgeHL,
+			"Spec":          preset.Spec,
+			"Fresnel":       preset.Fresnel,
+			"Sat":           preset.Sat,
+			"Mag":           preset.Mag,
+			"Tint":          preset.Tint,
+			"Fallback":      fallback,
+			"Fill":          preset.Fill,
+			"BackdropEmpty": empty,
 		},
 	}), true
 }
