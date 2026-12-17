@@ -84,12 +84,15 @@ version:
 
 ```sh
 MYGO_UPDATER_PRIVATE_KEY="$(cat .../mygo-update.key)" \
-  go tool mygo build -platform windows/amd64 -skip-installer -upload
+  go tool mygo build -platform windows/amd64 -upload
 ```
 
 This produces `global-clock-setup-<version>-amd64.exe`,
 `global-clock-<version>-windows-amd64.tar.gz`, the delta archives,
-`install.ps1`, `update-windows-amd64.json` and the merged `SHA256SUMS`. The
+`install.ps1`, `update-windows-amd64.json` and the merged `SHA256SUMS`.
+Do not pass `-skip-installer`: it leaves out the setup exe and
+`install.ps1`, and every release must ship the installer like the ones
+before it (the 0.6.0 build was run twice over this). The
 installer installs per user in `%LOCALAPPDATA%\Programs\Global Clock` without
 administrator rights, adds a Start menu shortcut and an optional desktop
 shortcut, registers an uninstaller in Settings > Apps, and removes the
