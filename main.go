@@ -15,7 +15,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-const appVersion = "0.5.0"
+const appVersion = "0.6.0"
 
 type widget struct {
 	now                 func(time.Time) time.Time
