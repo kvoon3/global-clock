@@ -1,5 +1,7 @@
 /build/
 /.mygo/
+/.refs/
+/decisions.tsv
 mygo_windows_*.syso
 /global-clock
 /global-clock.exe
