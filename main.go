@@ -1295,6 +1295,13 @@ func drawFaceIcon(p *ui.Painter, face int, cx, cy, size float32, color ui.Color,
 		var dot ui.Path
 		dot.Circle(cx, cy, 1.4)
 		p.FillPath(&dot, ui.Hex("#ff9500"))
+	case faceStripes:
+		bandH := size / 3
+		for i, c := range stripesBands {
+			p.Fill(ui.Rect{X: cx - size*0.36, Y: cy - size*0.54 + float32(i)*bandH, W: size * 0.72, H: bandH}, c, 0)
+		}
+		p.Line(cx, cy, cx+size*0.1, cy-size*0.2, size*0.036, color)
+		p.Line(cx, cy, cx-size*0.04, cy-size*0.32, size*0.036, color)
 	default:
 		rad := size * 0.27
 		var dial ui.Path

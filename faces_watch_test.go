@@ -84,6 +84,53 @@ func isMonoMagenta(c color.RGBA) bool {
 	return c.A > 200 && c.R > 150 && int(c.R) > int(c.G)+60 && c.B > 120 && c.B < 215
 }
 
+func isStripeNear(want color.RGBA) func(color.RGBA) bool {
+	return func(c color.RGBA) bool {
+		dr := abs8(int(c.R), int(want.R))
+		dg := abs8(int(c.G), int(want.G))
+		db := abs8(int(c.B), int(want.B))
+		return c.A > 200 && dr < 20 && dg < 20 && db < 20
+	}
+}
+
+func abs8(a, b int) int {
+	if a < b {
+		return b - a
+	}
+	return a - b
+}
+
+func isWhiteInk(c color.RGBA) bool {
+	return c.A > 200 && c.R > 235 && c.G > 235 && c.B > 235
+}
+
+func TestStripesFaceBandsAndHands(t *testing.T) {
+	now := time.Date(2026, 6, 15, 10, 9, 30, 0, clock.Belgrade)
+	tt := renderFace(t, faceStripes, false, testSize, now)
+	img := tt.Image()
+	if a := pixelAt(img, 1, 1).A; a != 0 {
+		t.Errorf("stripes corner alpha = %d, want transparent", a)
+	}
+	side := float32(testSize - toolbarHeight - 12)
+	tileY := toolbarHeight + (float32(testSize-toolbarHeight)-side)/2
+	bandH := side / 3
+	for i, want := range []color.RGBA{
+		{R: 0x4d, G: 0xb8, B: 0xe8, A: 255},
+		{R: 0x15, G: 0x3a, B: 0x6b, A: 255},
+		{R: 0x7a, G: 0x52, B: 0xd6, A: 255},
+	} {
+		y := int(tileY + bandH*float32(i) + bandH/2)
+		if n := sampleRect(img, 90, y, 12, 10, isStripeNear(want)); n < 60 {
+			t.Errorf("stripes band %d has %d matching px, want the solid band color", i, n)
+		}
+	}
+	hour := deg((10 + 9.0/60 + 30.0/3600) * 30)
+	minute := deg((9 + 30.0/60) * 6)
+	tileH := float64(side)
+	assertRay(t, img, "stripes hour hand", 1, hour, tileH*0.16, 2, 5, isWhiteInk)
+	assertRay(t, img, "stripes minute hand", 1, minute, tileH*0.30, 2, 5, isWhiteInk)
+}
+
 func TestNumeralsMonoFaceHandsAndDigit(t *testing.T) {
 	now := time.Date(2026, 6, 15, 10, 9, 30, 0, clock.Belgrade)
 	tt := renderFace(t, faceNumeralsMono, false, testSize, now)

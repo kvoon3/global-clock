@@ -208,7 +208,7 @@ var (
 	numeralsMonoSecond = ui.Hex("#ff9500")
 )
 
-func drawMonoHand(p *ui.Painter, cx, cy, angle, length, width, tail float32, color ui.Color) {
+func drawPillHand(p *ui.Painter, cx, cy, angle, length, width, tail float32, color ui.Color) {
 	p.Transform(ui.Rotation(float32(angle)*180/math.Pi), cx, cy, func() {
 		hr := ui.Rect{X: cx - width/2, Y: cy - length, W: width, H: length + tail}
 		p.Fill(hr, color, width/2)
@@ -255,10 +255,36 @@ func drawNumeralsMonoFace(p *ui.Painter, r ui.Rect, now time.Time) {
 	hands := clock.HandsOf(now)
 	cx, cy := tile.X+tile.W/2, tile.Y+tile.H/2
 	handW := tile.H * 0.062
-	drawMonoHand(p, cx, cy, float32(hands.Hour), tile.H*0.25, handW, tile.H*0.04, numeralsMonoHand)
-	drawMonoHand(p, cx, cy, float32(hands.Minute), tile.H*0.38, handW, tile.H*0.04, numeralsMonoHand)
-	drawMonoHand(p, cx, cy, float32(hands.Second), tile.H*0.44, tile.H*0.016, tile.H*0.06, numeralsMonoSecond)
+	drawPillHand(p, cx, cy, float32(hands.Hour), tile.H*0.25, handW, tile.H*0.04, numeralsMonoHand)
+	drawPillHand(p, cx, cy, float32(hands.Minute), tile.H*0.38, handW, tile.H*0.04, numeralsMonoHand)
+	drawPillHand(p, cx, cy, float32(hands.Second), tile.H*0.44, tile.H*0.016, tile.H*0.06, numeralsMonoSecond)
 	var dot ui.Path
 	dot.Circle(cx, cy, tile.H*0.017)
 	p.FillPath(&dot, numeralsMonoSecond)
+}
+
+var stripesBands = [3]ui.Color{ui.Hex("#4db8e8"), ui.Hex("#153a6b"), ui.Hex("#7a52d6")}
+
+func drawStripesFace(p *ui.Painter, r ui.Rect, now time.Time) {
+	tile, corner := watchTile(r)
+	u := tile.H / 240
+	p.Shadow(tile, corner, 0, 2*u, 10*u, 0, ui.RGBA(0, 0, 0, 0.35))
+	p.Clip(tile, corner, func() {
+		bandH := tile.H / 3
+		for i, c := range stripesBands {
+			p.Fill(ui.Rect{X: tile.X, Y: tile.Y + float32(i)*bandH, W: tile.W, H: bandH + 0.6}, c, 0)
+		}
+	})
+	hands := clock.HandsOf(now)
+	cx, cy := tile.X+tile.W/2, tile.Y+tile.H/2
+	white := ui.Hex("#ffffff")
+	drawPillHand(p, cx, cy, float32(hands.Hour), tile.H*0.24, tile.H*0.036, tile.H*0.03, white)
+	drawPillHand(p, cx, cy, float32(hands.Minute), tile.H*0.42, tile.H*0.036, tile.H*0.03, white)
+	drawPillHand(p, cx, cy, float32(hands.Second), tile.H*0.46, tile.H*0.009, tile.H*0.18, ui.RGBA(212, 216, 222, 255))
+	var hub ui.Path
+	hub.Circle(cx, cy, tile.H*0.020)
+	p.FillPath(&hub, white)
+	var pin ui.Path
+	pin.Circle(cx, cy, tile.H*0.008)
+	p.FillPath(&pin, ui.Hex("#8e8e93"))
 }
