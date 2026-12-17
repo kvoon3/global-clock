@@ -887,7 +887,7 @@ func (w *widget) view(c *ui.Context) {
 	if activeMotion {
 		c.AnimationFrame()
 	}
-	if w.face == faceIOS && !activeMotion && w.now == nil && !c.WindowHidden() {
+	if (w.face == faceIOS || w.face == faceIOS26) && !activeMotion && w.now == nil && !c.WindowHidden() {
 		c.AnimationFrame()
 	}
 	next := now.Truncate(time.Second).Add(time.Second)
@@ -1273,6 +1273,19 @@ func drawFaceIcon(p *ui.Painter, face int, cx, cy, size float32, color ui.Color,
 		p.Line(cx, cy, cx-rad*0.42, cy-rad*0.38, 1.9, color)
 		p.Line(cx, cy, cx+rad*0.62, cy-rad*0.5, 1.6, color)
 		p.Line(cx, cy, cx, cy+rad*0.68, 1.1, ui.Hex("#ff9500"))
+		var dot ui.Path
+		dot.Circle(cx, cy, 1.3)
+		p.FillPath(&dot, color)
+	case faceIOS26:
+		rad := size * 0.27
+		p.Stroke(ui.Rect{X: cx - rad, Y: cy - rad, W: 2 * rad, H: 2 * rad}, color, rad*0.38, 1.4)
+		p.Line(cx, cy-rad*0.72, cx, cy-rad*0.52, 1.6, color)
+		p.Line(cx, cy+rad*0.72, cx, cy+rad*0.52, 1.6, color)
+		p.Line(cx-rad*0.72, cy, cx-rad*0.52, cy, 1.6, color)
+		p.Line(cx+rad*0.72, cy, cx+rad*0.52, cy, 1.6, color)
+		p.Line(cx, cy, cx-rad*0.34, cy-rad*0.34, 1.9, color)
+		p.Line(cx, cy, cx+rad*0.5, cy-rad*0.42, 1.6, color)
+		p.Line(cx, cy, cx, cy+rad*0.66, 1.1, ui.Hex("#ff9500"))
 		var dot ui.Path
 		dot.Circle(cx, cy, 1.3)
 		p.FillPath(&dot, color)

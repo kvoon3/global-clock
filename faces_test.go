@@ -1255,3 +1255,65 @@ func TestIOSFaceMatchesClockIconStyle(t *testing.T) {
 		}
 	}
 }
+
+func isGold(c color.RGBA) bool {
+	return c.A > 0 && c.R > 220 && c.G > 180 && c.B < 140
+}
+
+func TestIOSFaceDarkVariant(t *testing.T) {
+	now := time.Date(2026, 6, 15, 9, 41, 30, 0, clock.Belgrade)
+	tt := renderFace(t, faceIOS, true, testSize, now)
+	img := tt.Image()
+	hour := deg((9 + 41.0/60 + 30.0/3600) * 30)
+	minute := deg((41 + 30.0/60) * 6)
+	assertRay(t, img, "iOS dark hour hand", 1, hour, hourR, 2, 8, isLight)
+	assertRay(t, img, "iOS dark minute hand", 1, minute, minuteR, 2, 8, isLight)
+	assertRay(t, img, "iOS dark second hand", 1, deg(180), secondR, 3, 3, isGold)
+	assertRay(t, img, "iOS dark dial", 1, deg(15), bareR, 2, 20, isDark)
+	side := float32(testSize - faceInsetFor(testSize) - 8)
+	dialR := iosDialRadius(side)
+	assertRay(t, img, "iOS dark second tail", 1, 0, float64(dialR)*0.10, 2, 2, isGold)
+}
+
+func TestIOS26FaceMatchesClockIconStyle(t *testing.T) {
+	now := time.Date(2026, 6, 15, 9, 41, 30, 0, clock.Belgrade)
+	for _, dark := range []bool{false, true} {
+		tt := renderFace(t, faceIOS26, dark, testSize, now)
+		img := tt.Image()
+		hour := deg((9 + 41.0/60 + 30.0/3600) * 30)
+		minute := deg((41 + 30.0/60) * 6)
+		hand := isDark
+		if dark {
+			hand = isLight
+		}
+		tick := func(c color.RGBA) bool {
+			if dark {
+				return c.A > 0 && c.R > 110 && c.G > 110 && c.B > 110
+			}
+			return c.A > 0 && c.R < 180 && c.G < 180 && c.B < 180
+		}
+		assertRay(t, img, "iOS 26 hour hand", 1, hour, hourR, 2, 8, hand)
+		assertRay(t, img, "iOS 26 minute hand", 1, minute, minuteR, 2, 8, hand)
+		assertRay(t, img, "iOS 26 second hand", 1, deg(180), secondR, 3, 3, isOrange)
+		side := float64(testSize - faceInsetFor(testSize) - 8)
+		for _, n := range []int{12, 3, 6, 9} {
+			assertRay(t, img, "iOS 26 numeral", 1, float64(n)*(math.Pi/6), side*0.2825, 8, 1, hand)
+		}
+		tickInk := 0
+		for a := 0.0; a < 360; a += 1 {
+			for _, rf := range []float64{0.44, 0.46, 0.48, 0.52, 0.56} {
+				tickInk += sampleRay(img, 1, deg(a), side*rf, 2, tick)
+			}
+		}
+		if tickInk < 250 {
+			t.Errorf("iOS 26 border tick ring has %d ink pixels in the band, want a dense border-hugging tick ring", tickInk)
+		}
+		if !dark {
+			if n := sampleRay(img, 1, deg(15), bareR, 2, isDark); n > 0 {
+				t.Errorf("iOS 26 face has %d dark pixels between numerals at radius %d, want a clean dial", n, bareR)
+			}
+		} else if n := sampleRay(img, 1, deg(15), bareR, 2, isLight); n > 0 {
+			t.Errorf("iOS 26 dark face has %d light pixels between numerals at radius %d, want a clean dial", n, bareR)
+		}
+	}
+}
