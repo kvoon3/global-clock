@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"global-clock/clock"
 )
 
 const (
@@ -92,12 +93,12 @@ func appendWatchRing(path *ui.Path, ox, oy, s, sx float32, pts []watchPt) {
 	path.Close()
 }
 
-func drawWatchDigit(p *ui.Painter, d rune, cx, cy, cw, ch float32, color ui.Color) {
+func drawWatchDigit(p *ui.Painter, d rune, cx, cy, cw, ch, aspect float32, slit bool, color ui.Color) {
 	gh := ch
-	gw := watchDigitAspect * gh
+	gw := aspect * gh
 	if gw > cw {
 		gw = cw
-		gh = gw / watchDigitAspect
+		gh = gw / aspect
 	}
 	gx := cx + (cw-gw)/2
 	gy := cy + (ch-gh)/2
@@ -109,16 +110,10 @@ func drawWatchDigit(p *ui.Painter, d rune, cx, cy, cw, ch float32, color ui.Colo
 		} else {
 			appendRoundedRect(&path, gx, gy, gw, gh, gh*watchCornerBig)
 		}
-		switch d {
-		case '0':
-			appendRoundedRect(&path, gx+gw*0.265, gy+gh*0.19, gw*0.47, gh*0.62, gh*0.03)
-		case '8':
-			appendRoundedRect(&path, gx+gw*0.265, gy+gh*0.19, gw*0.47, gh*0.215, gh*0.05)
-			appendRoundedRect(&path, gx+gw*0.265, gy+gh*0.595, gw*0.47, gh*0.215, gh*0.05)
-		case '6':
-			appendRoundedRect(&path, gx+gw*0.265, gy+gh*0.595, gw*0.47, gh*0.215, gh*0.03)
-		case '9':
-			appendRoundedRect(&path, gx+gw*0.265, gy+gh*0.19, gw*0.47, gh*0.215, gh*0.03)
+		if slit {
+			appendSlitCounter(&path, d, gx, gy, gw, gh)
+		} else {
+			appendCounters(&path, d, gx, gy, gw, gh)
 		}
 		p.FillPath(&path, color)
 		return
@@ -130,6 +125,37 @@ func drawWatchDigit(p *ui.Painter, d rune, cx, cy, cw, ch float32, color ui.Colo
 	var path ui.Path
 	appendWatchRing(&path, gx, gy, gh, gw/watchGlyphUnitWidth, pts)
 	p.FillPath(&path, color)
+}
+
+func appendCounters(path *ui.Path, d rune, gx, gy, gw, gh float32) {
+	switch d {
+	case '0':
+		appendRoundedRect(path, gx+gw*0.265, gy+gh*0.19, gw*0.47, gh*0.62, gh*0.03)
+	case '8':
+		appendRoundedRect(path, gx+gw*0.265, gy+gh*0.19, gw*0.47, gh*0.215, gh*0.05)
+		appendRoundedRect(path, gx+gw*0.265, gy+gh*0.595, gw*0.47, gh*0.215, gh*0.05)
+	case '6':
+		appendRoundedRect(path, gx+gw*0.265, gy+gh*0.595, gw*0.47, gh*0.215, gh*0.03)
+	case '9':
+		appendRoundedRect(path, gx+gw*0.265, gy+gh*0.19, gw*0.47, gh*0.215, gh*0.03)
+	}
+}
+
+func appendSlitCounter(path *ui.Path, d rune, gx, gy, gw, gh float32) {
+	slit := func(top, bottom float32) {
+		appendRoundedRect(path, gx+gw*0.35, gy+gh*top, gw*0.15, gh*(bottom-top), gh*0.025)
+	}
+	switch d {
+	case '0':
+		slit(0.18, 0.77)
+	case '8':
+		slit(0.16, 0.44)
+		slit(0.54, 0.82)
+	case '6':
+		slit(0.54, 0.82)
+	case '9':
+		slit(0.16, 0.44)
+	}
 }
 
 func drawNumeralsDuoFace(p *ui.Painter, r ui.Rect, now time.Time) {
@@ -158,8 +184,9 @@ func drawNumeralsDuoFace(p *ui.Painter, r ui.Rect, now time.Time) {
 		for _, ch := range digits {
 			adv := duoAdvance(ch) * h
 			if ch == '1' {
-				drawWatchDigit(p, ch, x+adv/2-watchDigitAspect*h/2, y, watchDigitAspect*h, h, numeralsDuoDigit)
-			} else {				drawWatchDigit(p, ch, x, y, adv, h, numeralsDuoDigit)
+				drawWatchDigit(p, ch, x+adv/2-watchDigitAspect*h/2, y, watchDigitAspect*h, h, watchDigitAspect, false, numeralsDuoDigit)
+			} else {
+				drawWatchDigit(p, ch, x, y, adv, h, watchDigitAspect, false, numeralsDuoDigit)
 			}
 			x += adv + gap
 		}
@@ -171,4 +198,67 @@ func duoAdvance(ch rune) float32 {
 		return watchDigitAspect / 2
 	}
 	return watchDigitAspect
+}
+
+const monoAspect = 0.39
+
+var (
+	numeralsMonoInk    = ui.Hex("#c5389e")
+	numeralsMonoHand   = ui.Hex("#f2ddec")
+	numeralsMonoSecond = ui.Hex("#ff9500")
+)
+
+func drawMonoHand(p *ui.Painter, cx, cy, angle, length, width, tail float32, color ui.Color) {
+	p.Transform(ui.Rotation(float32(angle)*180/math.Pi), cx, cy, func() {
+		hr := ui.Rect{X: cx - width/2, Y: cy - length, W: width, H: length + tail}
+		p.Fill(hr, color, width/2)
+	})
+}
+
+func drawMonoDigit(p *ui.Painter, d rune, x, y, w, h float32) {
+	drawWatchDigit(p, d, x, y, w, h, monoAspect, true, numeralsMonoInk)
+	if d != '1' {
+		return
+	}
+	barLeft := x + w*0.368
+	flagW := w * 0.264
+	pivotX, pivotY := barLeft, y+h*0.02
+	p.Transform(ui.Rotation(38), pivotX, pivotY, func() {
+		p.Fill(ui.Rect{X: pivotX - flagW/2, Y: pivotY, W: flagW, H: h*0.34}, numeralsMonoInk, flagW/2)
+	})
+}
+
+func drawNumeralsMonoFace(p *ui.Painter, r ui.Rect, now time.Time) {
+	tile, corner := watchTile(r)
+	u := tile.W / 240
+	p.Shadow(tile, corner, 0, 2*u, 10*u, 0, ui.RGBA(0, 0, 0, 0.35))
+	p.Fill(tile, ui.Hex("#050505"), corner)
+	hour := now.Hour() % 12
+	if hour == 0 {
+		hour = 12
+	}
+	digits := strconv.Itoa(hour)
+	gap := tile.W * 0.068
+	target := tile.W * 0.72
+	h := min((target-gap)/(monoAspect*float32(len(digits))), tile.H*0.88)
+	width := float32(len(digits))*monoAspect*h + (float32(len(digits))-1)*gap
+	if width > tile.W*0.94 {
+		h *= tile.W * 0.94 / width
+		width = tile.W * 0.94
+	}
+	x := tile.X + (tile.W-width)/2
+	y := tile.Y + (tile.H-h)/2
+	for _, ch := range digits {
+		drawMonoDigit(p, ch, x, y, monoAspect*h, h)
+		x += monoAspect*h + gap
+	}
+	hands := clock.HandsOf(now)
+	cx, cy := tile.X+tile.W/2, tile.Y+tile.H/2
+	handW := tile.H * 0.062
+	drawMonoHand(p, cx, cy, float32(hands.Hour), tile.H*0.25, handW, tile.H*0.04, numeralsMonoHand)
+	drawMonoHand(p, cx, cy, float32(hands.Minute), tile.H*0.38, handW, tile.H*0.04, numeralsMonoHand)
+	drawMonoHand(p, cx, cy, float32(hands.Second), tile.H*0.44, tile.H*0.016, tile.H*0.06, numeralsMonoSecond)
+	var dot ui.Path
+	dot.Circle(cx, cy, tile.H*0.017)
+	p.FillPath(&dot, numeralsMonoSecond)
 }

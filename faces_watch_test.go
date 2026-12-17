@@ -76,6 +76,67 @@ func TestNumeralsDuoFaceLayout(t *testing.T) {
 	}
 }
 
+func isMonoHandInk(c color.RGBA) bool {
+	return c.A > 200 && c.R > 225 && c.G > 205 && c.B > 220
+}
+
+func isMonoMagenta(c color.RGBA) bool {
+	return c.A > 200 && c.R > 150 && int(c.R) > int(c.G)+60 && c.B > 120 && c.B < 215
+}
+
+func TestNumeralsMonoFaceHandsAndDigit(t *testing.T) {
+	now := time.Date(2026, 6, 15, 10, 9, 30, 0, clock.Belgrade)
+	tt := renderFace(t, faceNumeralsMono, false, testSize, now)
+	img := tt.Image()
+	hour := deg((10 + 9.0/60 + 30.0/3600) * 30)
+	minute := deg((9 + 30.0/60) * 6)
+	tileH := float64(testSize - toolbarHeight - 12)
+	assertRay(t, img, "mono hour hand", 1, hour, tileH*0.20, 2, 6, isMonoHandInk)
+	assertRay(t, img, "mono minute hand", 1, minute, tileH*0.34, 2, 6, isMonoHandInk)
+	assertRay(t, img, "mono second hand", 1, deg(180), tileH*0.35, 2, 3, isOrange)
+	if n := sampleRay(img, 1, deg(0), tileH*0.045, 2, isOrange); n == 0 {
+		t.Error("mono second tail has no orange pixels above the hub")
+	}
+	side := float32(testSize - toolbarHeight - 12)
+	tileX := (float32(testSize) - side) / 2
+	tileY := toolbarHeight + (float32(testSize-toolbarHeight)-side)/2
+	h := side * 0.78
+	digitW := monoAspect * h
+	width := 2*digitW + side*0.045
+	x0 := tileX + (side-width)/2
+	barX := int(x0 + digitW*0.44)
+	y0 := int(tileY + (side-h)/2)
+	if n := sampleRect(img, barX, y0+40, 8, 30, isMonoMagenta); n < 24 {
+		t.Errorf("mono hour 1 bar has %d magenta px, want a solid slab", n)
+	}
+	zeroX := int(x0 + digitW + side*0.045)
+	if n := sampleRect(img, zeroX+6, y0+40, 10, 30, isMonoMagenta); n < 24 {
+		t.Errorf("mono hour 0 left wall has %d magenta px, want a solid wall", n)
+	}
+	slitX := int(x0 + digitW + side*0.045 + digitW*0.42)
+	if n := sampleRect(img, slitX, y0+60, 5, 24, isNearBlack); n < 20 {
+		t.Errorf("mono hour 0 counter has %d black px, want a narrow open slit", n)
+	}
+}
+
+func TestNumeralsMonoSingleDigitHour(t *testing.T) {
+	dusk := time.Date(2026, 6, 15, 14, 5, 0, 0, clock.Belgrade)
+	tt := renderFace(t, faceNumeralsMono, false, testSize, dusk)
+	img := tt.Image()
+	side := float32(testSize - toolbarHeight - 12)
+	tileX := (float32(testSize) - side) / 2
+	tileY := toolbarHeight + (float32(testSize-toolbarHeight)-side)/2
+	h := side * 0.88
+	digitW := monoAspect * h
+	x0 := tileX + (side-digitW)/2
+	if n := sampleRect(img, int(x0-10), int(tileY+40), 8, 40, isMonoMagenta); n > 0 {
+		t.Errorf("mono single-digit hour has %d magenta px left of the digit, want one centered giant digit", n)
+	}
+	if n := sampleRect(img, int(x0+digitW*0.42), int(tileY+40), 8, 30, isMonoMagenta); n < 20 {
+		t.Errorf("mono single-digit hour has only %d magenta px at the digit center, want the giant digit inside the tile", n)
+	}
+}
+
 func TestNumeralsDuoFaceSingleDigitHourAndTwelveHourDial(t *testing.T) {
 	dusk := time.Date(2026, 6, 15, 14, 5, 0, 0, clock.Belgrade)
 	tt := renderFace(t, faceNumeralsDuo, false, testSize, dusk)

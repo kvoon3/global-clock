@@ -1282,10 +1282,19 @@ func drawFaceIcon(p *ui.Painter, face int, cx, cy, size float32, color ui.Color,
 		gw := d * watchDigitAspect
 		x0 := cx - (2*gw + gap) / 2
 		y0 := cy - d - gap/2
-		drawWatchDigit(p, '1', x0, y0, gw, d, color)
-		drawWatchDigit(p, '0', x0+gw+gap, y0, gw, d, color)
-		drawWatchDigit(p, '0', x0, y0+d+gap, gw, d, color)
-		drawWatchDigit(p, '0', x0+gw+gap, y0+d+gap, gw, d, color)
+		drawWatchDigit(p, '1', x0, y0, gw, d, watchDigitAspect, false, color)
+		drawWatchDigit(p, '0', x0+gw+gap, y0, gw, d, watchDigitAspect, false, color)
+		drawWatchDigit(p, '0', x0, y0+d+gap, gw, d, watchDigitAspect, false, color)
+		drawWatchDigit(p, '0', x0+gw+gap, y0+d+gap, gw, d, watchDigitAspect, false, color)
+	case faceNumeralsMono:
+		d := size * 0.34
+		drawWatchDigit(p, '1', cx-d*monoAspect/2, cy-d*0.55, d*monoAspect, d, monoAspect, false, color)
+		p.Line(cx, cy, cx+d*0.16, cy-d*0.42, size*0.055, color)
+		p.Line(cx, cy, cx-d*0.35, cy-d*0.2, size*0.055, color)
+		p.Line(cx, cy, cx-d*0.1, cy+d*0.5, size*0.02, ui.Hex("#ff9500"))
+		var dot ui.Path
+		dot.Circle(cx, cy, 1.4)
+		p.FillPath(&dot, ui.Hex("#ff9500"))
 	default:
 		rad := size * 0.27
 		var dial ui.Path
