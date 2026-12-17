@@ -1217,6 +1217,15 @@ func TestPinTogglesStayOrdered(t *testing.T) {
 	}
 }
 
+func TestWindowOpensWithRememberedPinState(t *testing.T) {
+	if !windowOptions(&widget{pinned: defaultPinned}).AlwaysOnTop {
+		t.Error("a pinned widget must open always-on-top")
+	}
+	if windowOptions(&widget{pinned: false}).AlwaysOnTop {
+		t.Error("an unpinned widget must open without always-on-top")
+	}
+}
+
 func TestCloseButtonCloses(t *testing.T) {
 	closed := make(chan struct{}, 1)
 	w := &widget{closeWin: func() { closed <- struct{}{} }}

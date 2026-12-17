@@ -11,7 +11,7 @@ import (
 
 const (
 	settingsFile       = "settings.json"
-	prefsSchemaVersion = 4
+	prefsSchemaVersion = 5
 )
 
 type prefs struct {
@@ -19,6 +19,7 @@ type prefs struct {
 	Theme       string         `json:"theme,omitempty"`
 	Hour12      bool           `json:"hour12"`
 	Zone        string         `json:"zone,omitempty"`
+	AlwaysOnTop *bool          `json:"alwaysOnTop,omitempty"`
 	Pinned      []string       `json:"pinned"`
 	Language    string         `json:"language,omitempty"`
 	Font        string         `json:"font,omitempty"`
@@ -47,6 +48,7 @@ type storedPrefs struct {
 	Theme       string           `json:"theme,omitempty"`
 	Hour12      bool             `json:"hour12"`
 	Zone        string           `json:"zone,omitempty"`
+	AlwaysOnTop *bool            `json:"alwaysOnTop,omitempty"`
 	Pinned      []string         `json:"pinned"`
 	Language    string           `json:"language,omitempty"`
 	Font        string           `json:"font,omitempty"`
@@ -59,6 +61,13 @@ type storedPrefs struct {
 
 func defaultPrefs() prefs {
 	return prefs{Pinned: defaultPinnedPlaces(), Wallpapers: defaultFaceWallpapers()}
+}
+
+func (p prefs) alwaysOnTopOrDefault() bool {
+	if p.AlwaysOnTop == nil {
+		return defaultPinned
+	}
+	return *p.AlwaysOnTop
 }
 
 func normalizeTheme(s string) string {
@@ -191,6 +200,7 @@ func loadPrefs(path string) prefs {
 		Theme:       theme,
 		Hour12:      st.Hour12,
 		Zone:        st.Zone,
+		AlwaysOnTop: st.AlwaysOnTop,
 		Pinned:      normalizePinned(st.Pinned),
 		Language:    normalizeLanguage(st.Language),
 		Font:        normalizeHandFont(st.Font),
@@ -301,6 +311,7 @@ func lookEqual(a, b prefs) bool {
 		a.Hour12 == b.Hour12 &&
 		a.Zone == b.Zone &&
 		slices.Equal(a.Pinned, b.Pinned) &&
+		a.alwaysOnTopOrDefault() == b.alwaysOnTopOrDefault() &&
 		a.Language == b.Language &&
 		a.Font == b.Font &&
 		a.ScriptColor == b.ScriptColor &&
@@ -347,6 +358,7 @@ func savePrefs(path string, p prefs) error {
 		Theme:       p.Theme,
 		Hour12:      p.Hour12,
 		Zone:        p.Zone,
+		AlwaysOnTop: p.AlwaysOnTop,
 		Pinned:      p.Pinned,
 		Language:    p.Language,
 		Font:        p.Font,

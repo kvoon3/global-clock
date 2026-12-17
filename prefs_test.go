@@ -13,6 +13,10 @@ func containsString(s, sub string) bool {
 	return strings.Contains(s, sub)
 }
 
+func boolPtr(v bool) *bool {
+	return &v
+}
+
 func writePrefsFile(t *testing.T, dir, name, raw string) string {
 	t.Helper()
 	path := filepath.Join(dir, name)
@@ -26,7 +30,8 @@ func TestPrefsRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")
 	want := prefs{
 		Face: faceHandwritten, Theme: "dark", Hour12: true, Zone: "tokyo",
-		Pinned: []string{"tokyo", "belgrade"}, Language: "zh-Hans", Font: "caveat",
+		AlwaysOnTop: boolPtr(true),
+		Pinned:      []string{"tokyo", "belgrade"}, Language: "zh-Hans", Font: "caveat",
 		ScriptColor: "#ef4444",
 		Wallpapers: faceWallpapers{
 			faceBackgroundFlip:   {Mode: wallpaperModeRotation, Spec: "builtin:beach", Pool: []string{"builtin:beach", "live:aurora", dayCycleSpec}, IntervalMinutes: 15},
@@ -40,7 +45,7 @@ func TestPrefsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, wantField := range []string{`"version": 4`, `"font": "caveat"`, `"scriptColor": "#ef4444"`, `"wallpapers"`, `"flip"`, `"script"`, `"live:aurora"`, `"intervalMinutes": 15`} {
+	for _, wantField := range []string{`"version": 5`, `"alwaysOnTop": true`, `"font": "caveat"`, `"scriptColor": "#ef4444"`, `"wallpapers"`, `"flip"`, `"script"`, `"live:aurora"`, `"intervalMinutes": 15`} {
 		if !containsString(string(raw), wantField) {
 			t.Errorf("saved settings missing %s: %s", wantField, raw)
 		}
@@ -117,6 +122,23 @@ func TestPrefsLegacyV1Compatibility(t *testing.T) {
 		if got := loaded.Wallpapers[faceBackgroundScript].Spec; got != tc.want {
 			t.Errorf("%s script spec = %q, want %q", name, got, tc.want)
 		}
+	}
+}
+
+func TestPrefsAlwaysOnTopMigration(t *testing.T) {
+	dir := t.TempDir()
+	if got := loadPrefs(writePrefsFile(t, dir, "v4.json", `{"face": 0, "zone": "tokyo"}`)); got.alwaysOnTopOrDefault() != defaultPinned {
+		t.Errorf("v4 file without the field loaded alwaysOnTopOrDefault()=%v, want defaultPinned", got.alwaysOnTopOrDefault())
+	}
+	path := filepath.Join(dir, "off.json")
+	if err := savePrefs(path, prefs{Face: faceClassic, AlwaysOnTop: boolPtr(false)}); err != nil {
+		t.Fatalf("savePrefs: %v", err)
+	}
+	if got := loadPrefs(path); got.alwaysOnTopOrDefault() {
+		t.Errorf("explicitly unpinned prefs loaded as pinned: %+v", got)
+	}
+	if got := loadPrefs(filepath.Join(dir, "missing.json")); !got.alwaysOnTopOrDefault() {
+		t.Errorf("missing file loaded alwaysOnTopOrDefault()=%v, want defaultPinned", got.alwaysOnTopOrDefault())
 	}
 }
 
