@@ -297,11 +297,13 @@ func TestFlipRapidStressNoDroppedFrames(t *testing.T) {
 	}
 	p95 := sorted[len(sorted)*95/100]
 	t.Logf("rapid flip stress: %d frames, %d switches, active=%d, stalled=%d, avg=%v, p95=%v, max=%v", totalTicks, switches, activeFrames, stalled, avg, p95, sorted[len(sorted)-1])
-	if avg > 16*time.Millisecond {
-		t.Errorf("average frame render %v exceeds 16ms 60fps budget", avg)
+	budget := 16 * time.Millisecond * raceBudgetScale
+	if avg > budget {
+		t.Errorf("average frame render %v exceeds the %v frame budget", avg, budget)
 	}
-	if p95 > 25*time.Millisecond {
-		t.Errorf("p95 frame render %v exceeds 25ms; frames would drop", p95)
+	p95Budget := 25 * time.Millisecond * raceBudgetScale
+	if p95 > p95Budget {
+		t.Errorf("p95 frame render %v exceeds the %v budget; frames would drop", p95, p95Budget)
 	}
 	for i := 0; i < 40; i++ {
 		tt.Advance(tick)
@@ -451,8 +453,9 @@ func TestPlaceTransitionRapidRetargetStress(t *testing.T) {
 	if maxSameRun > 2 {
 		t.Errorf("hand transition froze for %d consecutive frames while active", maxSameRun)
 	}
-	if avg > 16*time.Millisecond {
-		t.Errorf("average frame render %v exceeds 16ms 60fps budget", avg)
+	budget := 16 * time.Millisecond * raceBudgetScale
+	if avg > budget {
+		t.Errorf("average frame render %v exceeds the %v frame budget", avg, budget)
 	}
 	for i := 0; i < 40; i++ {
 		tt.Advance(tick)
