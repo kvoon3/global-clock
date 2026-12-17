@@ -24,7 +24,10 @@ func brightnessSum(img image.Image) int {
 	b := img.Bounds()
 	for y := b.Min.Y; y < b.Max.Y; y++ {
 		for x := b.Min.X; x < b.Max.X; x++ {
-			c := color.RGBAModel.Convert(img.At(x, y)).(color.RGBA)
+			c, ok := color.RGBAModel.Convert(img.At(x, y)).(color.RGBA)
+			if !ok {
+				continue
+			}
 			sum += int(c.R) + int(c.G) + int(c.B)
 		}
 	}
@@ -83,7 +86,11 @@ func TestLiveWallpaperViewRendering(t *testing.T) {
 	dayAt := time.Date(2026, 6, 15, 12, 30, 0, 0, clock.Belgrade)
 	renderCycle := func(at time.Time) *image.RGBA {
 		cw := &widget{face: faceFlip, lang: langEN, pinned: defaultPinned, wallpaper: singleWallpaper(dayCycleSpec), now: func(time.Time) time.Time { return at }}
-		return renderWidgetImage(cw, 72, at).(*image.RGBA)
+		img, ok := renderWidgetImage(cw, 72, at).(*image.RGBA)
+		if !ok {
+			t.Fatal("day cycle render is not *image.RGBA")
+		}
+		return img
 	}
 	night := renderCycle(nightAt)
 	day := renderCycle(dayAt)

@@ -432,6 +432,7 @@ func TestPreviousFaceFooterHoverPreview(t *testing.T) {
 }
 
 func newHoverCardTester(t *testing.T, now time.Time) (*settingsTester, ui.Rect) {
+	t.Helper()
 	target := previousTargetPrefs(faceFlip, func(p *prefs) {
 		p.Wallpapers[faceBackgroundFlip] = wallpaperConfig{Mode: wallpaperModeSingle, Spec: builtinBackgroundPrefix + "beach"}
 	})

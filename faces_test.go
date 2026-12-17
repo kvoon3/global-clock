@@ -76,7 +76,10 @@ func countColorNear(img interface{ At(x, y int) color.Color }, x0, y0, x1, y1 in
 	n := 0
 	for y := y0; y < y1; y++ {
 		for x := x0; x < x1; x++ {
-			c := color.RGBAModel.Convert(img.At(x, y)).(color.RGBA)
+			c, ok := color.RGBAModel.Convert(img.At(x, y)).(color.RGBA)
+			if !ok {
+				continue
+			}
 			dr := int(c.R) - int(want.R)
 			dg := int(c.G) - int(want.G)
 			db := int(c.B) - int(want.B)
@@ -101,7 +104,10 @@ func litRegion(img interface{ At(x, y int) color.Color }, x0, y0, w, h int) []by
 	out := make([]byte, 0, w*h*4)
 	for y := y0; y < y0+h; y++ {
 		for x := x0; x < x0+w; x++ {
-			c := color.RGBAModel.Convert(img.At(x, y)).(color.RGBA)
+			c, ok := color.RGBAModel.Convert(img.At(x, y)).(color.RGBA)
+			if !ok {
+				c = color.RGBA{}
+			}
 			out = append(out, c.R, c.G, c.B, c.A)
 		}
 	}

@@ -40,8 +40,9 @@ func (w *widget) dropdownPanelSize(kind dropdownKind) (int, int) {
 		return 248, 340
 	case dropdownFace:
 		return 176, 148
+	default:
+		return 0, 0
 	}
-	return 0, 0
 }
 
 func faceUsesHandFont(face int) bool {
@@ -104,6 +105,8 @@ func (w *widget) dropdownPanelView(kind dropdownKind, st *dropdownPanelState) fu
 			root = w.placeMenuView(c)
 		case dropdownFace:
 			root = w.faceMenuView(c)
+		default:
+			return
 		}
 		entered := ui.Local(root, "entered", func() bool { return false })
 		pose := ui.Pose{}

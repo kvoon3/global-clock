@@ -260,7 +260,8 @@ func settingsFooterButton(c *ui.Context, key, label string, primary, enabled boo
 	targetBg := ui.Transparent
 	targetFg := uiTextColor
 	borderColor := pillBorder
-	if primary {
+	switch {
+	case primary:
 		targetBg = uiTextColor
 		targetFg = ui.Hex("#0a0a0a")
 		borderColor = uiTextColor
@@ -269,10 +270,10 @@ func settingsFooterButton(c *ui.Context, key, label string, primary, enabled boo
 			targetFg = ui.RGBA(255, 255, 255, 0.42)
 			borderColor = ui.RGBA(255, 255, 255, 0.08)
 		}
-	} else if !enabled {
+	case !enabled:
 		targetFg = ui.RGBA(255, 255, 255, 0.38)
 		borderColor = ui.RGBA(255, 255, 255, 0.07)
-	} else if hovered {
+	case hovered:
 		targetBg = controlHoverBg
 		if pressed {
 			targetBg = controlPressBg

@@ -133,11 +133,12 @@ func (s *settingsWindow) previousTarget() (prefs, bool) {
 		return prefs{}, false
 	}
 	var fl faceLook
-	if s.hasUnsavedChanges() {
+	switch {
+	case s.hasUnsavedChanges():
 		fl = faceLookFromPrefs(s.baseline)
-	} else if s.base.previousLook != nil {
+	case s.base.previousLook != nil:
 		fl = faceLookFromPrefs(*s.base.previousLook)
-	} else {
+	default:
 		return prefs{}, false
 	}
 	base := normalizePrefs(cloneLook(s.base.lookPrefs()))

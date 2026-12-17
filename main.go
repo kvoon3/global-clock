@@ -685,8 +685,9 @@ func (w *widget) handlePointer(ev ui.InputEvent) bool {
 			w.resize(target)
 		}
 		return true
+	default:
+		return false
 	}
-	return false
 }
 
 func (w *widget) view(c *ui.Context) {
@@ -951,12 +952,12 @@ func (w *widget) toolbarControls(size float32) []toolbarControl {
 	pin := toolbarControl{icon: iconPin, label: w.pinLabel(w.pinned), filled: w.pinned, color: pinColor, hoverColor: pinHover, hoverBg: controlHoverBg, onClick: func() {
 		w.setPinned(!w.pinned)
 	}}
-	close := toolbarControl{icon: iconClose, label: w.lang.tr("close"), color: iconColor, hoverColor: closeHoverColor, hoverBg: closeHoverBg, onClick: func() {
+	closeControl := toolbarControl{icon: iconClose, label: w.lang.tr("close"), color: iconColor, hoverColor: closeHoverColor, hoverBg: closeHoverBg, onClick: func() {
 		if w.closeWin != nil {
 			go w.closeWin()
 		}
 	}}
-	return []toolbarControl{settings, pin, close}
+	return []toolbarControl{settings, pin, closeControl}
 }
 
 func fitSpanText(p *ui.Painter, s string, span ui.Span, maxW float32) string {
