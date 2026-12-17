@@ -1376,6 +1376,94 @@ func TestToolbarPillMorphsAcrossSizes(t *testing.T) {
 	}
 }
 
+func TestToolbarPillKeepsContentInsideWhileMorphing(t *testing.T) {
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	pillSpan := func(tt *ui.Tester, size int) (int, int, bool) {
+		img := tt.Image()
+		minX, maxX := size, -1
+		for y := 0; y < toolbarHeight; y++ {
+			for x := 0; x < size; x++ {
+				c := pixelAt(img, x, y)
+				if c.A > 220 && c.R < 90 && c.G < 90 && c.B < 90 {
+					minX = min(minX, x)
+					maxX = max(maxX, x)
+				}
+			}
+		}
+		return minX, maxX, maxX >= minX
+	}
+	lightOutside := func(tt *ui.Tester, size, minX, maxX, slack int) (int, int) {
+		img := tt.Image()
+		total, outside := 0, 0
+		for y := 0; y < toolbarHeight; y++ {
+			for x := 0; x < size; x++ {
+				c := pixelAt(img, x, y)
+				if int(c.R)+int(c.G)+int(c.B) > 330 {
+					total++
+					if x < minX-slack || x > maxX+slack {
+						outside++
+					}
+				}
+			}
+		}
+		return total, outside
+	}
+	near := func(a, b, tol int) bool {
+		d := a - b
+		if d < 0 {
+			d = -d
+		}
+		return d <= tol
+	}
+	w := &widget{pinned: defaultPinned}
+	tt := ui.NewTesterWith(w.view, 130, 130, ui.TesterOptions{Now: now})
+	tt.Move(65, 91)
+	tt.Frame()
+	cMin, cMax, ok := pillSpan(tt, 130)
+	if !ok {
+		t.Fatalf("no toolbar pill pixels at the compact size")
+	}
+	compactW := cMax - cMin + 1
+	w = &widget{pinned: defaultPinned}
+	ttFull := ui.NewTesterWith(w.view, 320, 320, ui.TesterOptions{Now: now})
+	ttFull.Move(160, 224)
+	ttFull.Frame()
+	fMin, fMax, ok := pillSpan(ttFull, 320)
+	if !ok {
+		t.Fatalf("no toolbar pill pixels at the full size")
+	}
+	fullW := fMax - fMin + 1
+	w = &widget{pinned: defaultPinned}
+	tt = ui.NewTesterWith(w.view, 130, 130, ui.TesterOptions{Now: now})
+	tt.Move(65, 91)
+	tt.Frame()
+	tt.SetSize(320, 320)
+	tt.Frame()
+	minX, maxX, ok := pillSpan(tt, 320)
+	if !ok {
+		t.Fatalf("no toolbar pill pixels on the first frame after growing")
+	}
+	if got := maxX - minX + 1; !near(got, compactW, 4) {
+		t.Fatalf("pill width %d on the first frame after growing, want near the compact %d so the morph is mid-flight (full is %d)", got, compactW, fullW)
+	}
+	if _, n := lightOutside(tt, 320, minX, maxX, 2); n > 0 {
+		t.Fatalf("%d light content pixels outside the capsule span [%d, %d]+2 on the first frame after growing", n, minX, maxX)
+	}
+	tt.Advance(120 * time.Millisecond)
+	tt.Frame()
+	minX, maxX, ok = pillSpan(tt, 320)
+	if !ok {
+		t.Fatalf("no toolbar pill pixels 120 ms into the morph")
+	}
+	total, n := lightOutside(tt, 320, minX, maxX, 0)
+	if n > 0 {
+		t.Fatalf("%d light content pixels outside the capsule span [%d, %d] 120 ms into the morph", n, minX, maxX)
+	}
+	if total == 0 {
+		t.Logf("no light content pixels at all in the band 120 ms into the morph, so the fade check is vacuous")
+	}
+}
+
 func TestCompactFaceBelowToolbar(t *testing.T) {
 	const size = 130
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)

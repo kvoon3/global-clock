@@ -961,15 +961,24 @@ func (w *widget) toolbar(c *ui.Context, shown bool, trans faceTransition) {
 			return
 		}
 		ui.Row(c).Fill().Center().Children(func() {
-			pill := ui.Row(c).Padding(padY, padX).Gap(m.gap).Radius(999).Background(pillColor).Shadow(0, 2, 10, 0, pillShadow)
+			pill := ui.Row(c).Padding(padY, padX).Radius(999).Background(pillColor).Shadow(0, 2, 10, 0, pillShadow)
 			pw, ph := pillSizeFor(size)
-			pill.Width(pill.AnimateTo("pill-w", pw, toolbarPillAnim)).Height(pill.AnimateTo("pill-h", ph, toolbarPillAnim))
+			aw := pill.AnimateTo("pill-w", pw, toolbarPillAnim)
+			ah := pill.AnimateTo("pill-h", ph, toolbarPillAnim)
+			pill.Width(aw).Height(ah)
+			fade := float32(0)
+			if aw > pw-2 {
+				fade = 1
+			}
 			pill.Children(func() {
-				w.placeTrigger(c, m, trans, compactToolbar(size))
-				w.faceTrigger(c, m, compactToolbar(size))
-				for _, spec := range w.toolbarControls(size) {
-					toolbarIconButton(c, spec, m.button)
-				}
+				inner := ui.Row(c).Gap(m.gap).Width(aw-2*padX).Height(ah-2*padY).ClipInset(0, 0, 0, 0, ah/2-padY)
+				inner.Opacity(inner.AnimateTo("pill-fade", fade, toolbarColorAnim)).Children(func() {
+					w.placeTrigger(c, m, trans, compactToolbar(size))
+					w.faceTrigger(c, m, compactToolbar(size))
+					for _, spec := range w.toolbarControls(size) {
+						toolbarIconButton(c, spec, m.button)
+					}
+				})
 			})
 		})
 	})
