@@ -1643,13 +1643,14 @@ func wireWindow(w *widget, win *mygo.Window) {
 	}
 }
 
+var shotAnchorDate = time.Date(2026, time.January, 15, 0, 0, 0, 0, time.UTC)
+
 func fixedTime(hhmmss string, place clock.Place) (time.Time, error) {
 	parsed, err := time.Parse("15:04:05", hhmmss)
 	if err != nil {
 		return time.Time{}, fmt.Errorf("--shot: %w", err)
 	}
-	today := time.Now().In(place.Zone)
-	return time.Date(today.Year(), today.Month(), today.Day(), parsed.Hour(), parsed.Minute(), parsed.Second(), 0, place.Zone), nil
+	return time.Date(shotAnchorDate.Year(), shotAnchorDate.Month(), shotAnchorDate.Day(), parsed.Hour(), parsed.Minute(), parsed.Second(), 0, place.Zone), nil
 }
 
 func fixedUTC(rfc3339 string, place clock.Place) (time.Time, error) {
