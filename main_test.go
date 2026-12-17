@@ -1,9 +1,11 @@
 package main
 
 import (
+	"global-clock/clock"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestDataDirOverride(t *testing.T) {
@@ -31,5 +33,23 @@ func TestDataDirOverride(t *testing.T) {
 	}
 	if dir != filepath.Join(base, "leaf") {
 		t.Fatalf("relative dir: got %q, want %q", dir, filepath.Join(base, "leaf"))
+	}
+}
+
+func TestFixedTimeRendersTheSameInstantEveryRun(t *testing.T) {
+	want := time.Date(2026, 1, 15, 2, 30, 0, 0, clock.Places[0].Zone)
+	got, err := fixedTime("02:30:00", clock.Places[0])
+	if err != nil {
+		t.Fatalf("fixedTime: %v", err)
+	}
+	if !got.Equal(want) {
+		t.Fatalf("fixedTime(\"02:30:00\") = %s, want the anchored instant %s", got, want)
+	}
+	again, _ := fixedTime("02:30:00", clock.Places[0])
+	if !got.Equal(again) {
+		t.Fatalf("fixedTime is not stable across calls: %s then %s", got, again)
+	}
+	if _, err := fixedTime("not-a-time", clock.Places[0]); err == nil {
+		t.Fatal("fixedTime accepted a bogus wall time")
 	}
 }
