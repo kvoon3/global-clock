@@ -94,6 +94,10 @@ linters:
       - path: '(backgrounds\.go|fonts\.go)$'
         linters:
           - gochecknoinits
+      # devbadge.go resolves the branch name with git in builds that opt into the devbadge tag.
+      - path: 'devbadge\.go$'
+        linters:
+          - gosec
 
 formatters:
   # Before enabling, gofumpt flagged 15 files and goimports 14, and gofmt was clean.
