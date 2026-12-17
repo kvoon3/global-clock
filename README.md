@@ -9,20 +9,28 @@ A small desktop clock widget for macOS and Windows, written in pure Go with
 
 - 54 time zones. China · Shanghai and Serbia · Belgrade are pinned on top; pin
   or unpin any place from the menu.
-- Five faces: classic analogue, handwritten, flip clock, handwritten text
-  (`HH:mm` in the script font, sized to fill the window), and an iOS clock
-  face that replicates the Apple Clock app icon: the black rounded-square
-  tile, the white dial with 12 SF-style numerals and no tick marks, black
-  hands with blurred shadows, and the orange second hand sweeping smoothly,
-  all at the icon's measured proportions (fixed light look, always a
-  12-hour dial). Every other face supports
-  light and dark themes and 12-hour or 24-hour time. Small analogue dials
-  simplify their ticks and numerals as they shrink; handwritten text keeps its
-  visible ink horizontally centered at small sizes. Switching faces crossfades
-  with blur and scale instead of sliding vertically.
-- Six bundled handwriting fonts (Caveat, Shadows Into Light, Indie Flower,
-  Sacramento, Dancing Script, Pacifico) plus the system script stack,
-  selectable for the handwritten faces. Handwritten text also offers a text
+- Thirteen faces. Five originals: classic analogue, handwritten, flip clock,
+  handwritten text (`HH:mm` in the script font, sized to fill the window), and
+  an iOS clock face that replicates the Apple Clock app icon. Eight replicate
+  Apple Watch faces, each drawn from official Apple imagery at measured
+  proportions (see [docs/watch-faces-catalog.md](docs/watch-faces-catalog.md)):
+  Numerals Duo's four giant periwinkle digits, Numerals Mono's giant hour
+  numeral with pill hands, Stripes' three color bands, Typograph's giant
+  serif numerals on a blush dial (bundled OFL GFS Didot), California's
+  roman-above arabic-below dial with light and dark variants, GMT's
+  blue-and-red 24-hour bezel, Contour's numerals wrapping the display edge
+  with the current hour expanded, and Exactograph's three concentric
+  regulator tracks with a sweeping second needle. Every original face
+  supports light and dark themes and 12-hour or 24-hour time. The Apple Watch
+  replicas draw one canonical look each, keep a 12-hour dial, and stay fixed
+  across dark mode except California, which ships both official variants.
+  Small analogue dials simplify their ticks and numerals as they shrink;
+  handwritten text keeps its visible ink horizontally centered at small
+  sizes. Switching faces crossfades with blur and scale instead of sliding
+  vertically.
+- Seven bundled OFL fonts: six handwriting faces (Caveat, Shadows Into Light,
+  Indie Flower, Sacramento, Dancing Script, Pacifico) selectable for the
+  handwritten faces, plus GFS Didot for the Typograph face. Handwritten text also offers a text
   style selector with solid color dots, eight gradient palettes, and three
   Liquid Glass styles that refract the background through the letters, plus
   a theme-aware black/white default, a color-space picker, and a screen
@@ -120,7 +128,9 @@ Render a fixed time:
 ./global-clock --shot=10:08:42 --face=script --lang=zh-Hans --out=script.png
 ```
 
-`--face` takes `classic`, `handwritten`, `flip` or `script`; add `--dark` or
+`--face` takes `classic`, `handwritten`, `flip`, `script`, `ios`,
+`numerals-duo`, `numerals-mono`, `stripes`, `typograph`, `california`,
+`gmt`, `contour` or `exactograph`; add `--dark` or
 `--hour12`. `--zone` takes a place id (`tokyo`, `belgrade`), a city or country
 name in English or Chinese, or the legacy aliases `Shenzhen` / `Huizhou`. Set
 `GLOBAL_CLOCK_DATA_DIR` to give an instance its own settings.json.

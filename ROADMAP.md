@@ -2,6 +2,15 @@
 
 Deferred faces, pending a short design check against the references below.
 
+## More Apple Watch faces
+
+The first batch of eight replicas shipped in 0.6.0. The next vector-friendly
+candidates from the reference catalog ([docs/watch-faces-catalog.md](docs/watch-faces-catalog.md)):
+Simple, Utility, Color, Meridian, Metropolitan, Count Up, X-Large, Palette,
+Flux, the Unity and Pride families, and the Solar family (needs a sun-path
+model). Data-dense and photo-licensed faces stay out until the app gains
+those sources.
+
 ## Electronic watch face
 
 A realistic LCD face with clean, aligned segments, like a Casio / G-Shock.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0
+
+- Eight Apple Watch face replicas join the clock, each drawn in code from official Apple imagery at measured proportions: Numerals Duo (four giant periwinkle slab digits in a 2×2 grid), Numerals Mono (one giant magenta hour numeral with pale pill hands and a flagged 1 glyph), Stripes (sky, navy, and violet bands with slim white hands), Typograph (giant serif numerals on a blush dial using the bundled OFL GFS Didot), California (roman-above arabic-below dial with triangle and pill markers, light and dark variants), GMT (steel-blue day and red night 24-hour ring with skeleton sword hands and a halo-tipped red second hand), Contour (numerals wrapped around the display edge with the current hour expanded), and Exactograph (coral, pink, and gray regulator tracks with a sweeping silver second needle). Replicas draw one canonical look, keep a 12-hour dial, and stay fixed across dark mode except California's two official variants; complications that need weather, battery, or music sources are left out.
+- New reference catalog `docs/watch-faces-catalog.md` lists all 65 faces in Apple's current gallery with zh-Hans names, introducing releases, selection criteria, and per-face specs for this batch.
+- Bundled fonts grow to seven with OFL GFS Didot for Typograph (`resources/fonts/gfsdidot.ttf`).
+- `--shot` and `--face` accept every new face id; the face picker, settings grid, and toolbar icons cover all thirteen faces.
+
 ## 0.5.0
 
 - Classic and handwritten dials stay legible at small sizes with fading ticks and reduced numerals, minimum stroke widths, and a continuous face area that removes the 260 px resize jump. Wheel zoom stays anchored at the top center.
