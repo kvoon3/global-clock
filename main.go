@@ -966,13 +966,15 @@ func (w *widget) toolbar(c *ui.Context, shown bool, trans faceTransition) {
 			aw := pill.AnimateTo("pill-w", pw, toolbarPillAnim)
 			ah := pill.AnimateTo("pill-h", ph, toolbarPillAnim)
 			pill.Width(aw).Height(ah)
-			fade := float32(0)
+			fade := float32(0.3)
+			blur := float32(5)
 			if aw > pw-2 {
 				fade = 1
+				blur = 0
 			}
 			pill.Children(func() {
 				inner := ui.Row(c).Gap(m.gap).Width(aw-2*padX).Height(ah-2*padY).ClipInset(0, 0, 0, 0, ah/2-padY)
-				inner.Opacity(inner.AnimateTo("pill-fade", fade, toolbarColorAnim)).Children(func() {
+				inner.Opacity(inner.AnimateTo("pill-fade", fade, toolbarColorAnim)).Blur(inner.AnimateTo("pill-blur", blur, toolbarColorAnim)).Children(func() {
 					w.placeTrigger(c, m, trans, compactToolbar(size))
 					w.faceTrigger(c, m, compactToolbar(size))
 					for _, spec := range w.toolbarControls(size) {
