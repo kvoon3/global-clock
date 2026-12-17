@@ -105,8 +105,10 @@ type widget struct {
 	gallery             *onlineGallery
 }
 
-var toolbarColorAnim = ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut}
-var toolbarPillAnim = ui.Animation{Spring: ui.SpringOptions{Duration: 400 * time.Millisecond, Bounce: 0.15}}
+var (
+	toolbarColorAnim = ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut}
+	toolbarPillAnim  = ui.Animation{Spring: ui.SpringOptions{Duration: 400 * time.Millisecond, Bounce: 0.15}}
+)
 
 const (
 	toolbarHeight        = 40
