@@ -336,7 +336,7 @@ func (w *widget) setPinned(v bool) {
 	}
 	w.pinned = v
 	if w.pin != nil {
-		go w.pin(v)
+		w.pin(v)
 	}
 	w.rememberLook()
 	w.notifyChanged()
@@ -406,7 +406,8 @@ func (w *widget) applyFaceLook(fl faceLook) {
 func (w *widget) lookPrefs() prefs {
 	pins := make([]string, len(w.pinnedPlaces))
 	copy(pins, w.pinnedPlaces)
-	return prefs{Face: w.face, Theme: w.theme, Hour12: w.hour12, Zone: w.place().ID, Pinned: pins, Language: w.langPref, Font: w.handFont, ScriptColor: w.scriptColor, Wallpapers: w.snapshotWallpapers()}
+	ap := w.pinned
+	return prefs{Face: w.face, Theme: w.theme, Hour12: w.hour12, Zone: w.place().ID, AlwaysOnTop: &ap, Pinned: pins, Language: w.langPref, Font: w.handFont, ScriptColor: w.scriptColor, Wallpapers: w.snapshotWallpapers()}
 }
 
 func (w *widget) currentPrefs() prefs {
@@ -1302,7 +1303,7 @@ func windowOptions(w *widget) mygo.WindowOptions {
 		Height:        size,
 		Frameless:     true,
 		Transparent:   true,
-		AlwaysOnTop:   defaultPinned,
+		AlwaysOnTop:   w.pinned,
 		DisableResize: true,
 		DisableShadow: true,
 		SkipTaskbar:   true,
@@ -1453,6 +1454,7 @@ func main() {
 		}
 		w.systemDark = mygo.Theme.IsDark()
 		w.pinnedPlaces = normalizePinned(p.Pinned)
+		w.pinned = p.alwaysOnTopOrDefault()
 		if path != "" {
 			save := coalesce(func(next prefs) { _ = savePrefs(path, next) })
 			w.saveLook = save
@@ -1632,7 +1634,7 @@ func wireWindow(w *widget, win *mygo.Window) {
 		return resizeLimit(b.X, b.Y, d.WorkArea)
 	}
 	w.closeWin = win.Close
-	w.pin = win.SetAlwaysOnTop
+	w.pin = coalesce(win.SetAlwaysOnTop)
 	w.refresh = win.Invalidate
 	w.present = func() {
 		win.Show()
@@ -1641,13 +1643,14 @@ func wireWindow(w *widget, win *mygo.Window) {
 	}
 }
 
+var shotAnchorDate = time.Date(2026, time.January, 15, 0, 0, 0, 0, time.UTC)
+
 func fixedTime(hhmmss string, place clock.Place) (time.Time, error) {
 	parsed, err := time.Parse("15:04:05", hhmmss)
 	if err != nil {
 		return time.Time{}, fmt.Errorf("--shot: %w", err)
 	}
-	today := time.Now().In(place.Zone)
-	return time.Date(today.Year(), today.Month(), today.Day(), parsed.Hour(), parsed.Minute(), parsed.Second(), 0, place.Zone), nil
+	return time.Date(shotAnchorDate.Year(), shotAnchorDate.Month(), shotAnchorDate.Day(), parsed.Hour(), parsed.Minute(), parsed.Second(), 0, place.Zone), nil
 }
 
 func fixedUTC(rfc3339 string, place clock.Place) (time.Time, error) {

@@ -541,6 +541,9 @@ func TestPreviousFaceFooterHoverCardGapBand(t *testing.T) {
 }
 
 func TestPreviousHoverCardAnimatesDynamicBackground(t *testing.T) {
+	if testing.Short() {
+		t.Skip("hundreds of animated preview frames; run without -short")
+	}
 	base := defaultSettingsNow()
 	target := previousTargetPrefs(faceFlip, func(p *prefs) {
 		p.Wallpapers[faceBackgroundFlip] = wallpaperConfig{Mode: wallpaperModeSingle, Spec: "live:aurora"}

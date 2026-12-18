@@ -680,6 +680,9 @@ func edgeBrightPixels(img image.Image, r ui.Rect) int {
 }
 
 func TestSettingsScriptInkStyles(t *testing.T) {
+	if testing.Short() {
+		t.Skip("hundreds of animated preview frames; run without -short")
+	}
 	now := defaultSettingsNow()
 	fixed := func(time.Time) time.Time { return now }
 	var saved []prefs
@@ -939,6 +942,9 @@ func TestSettingsScriptInkStyles(t *testing.T) {
 }
 
 func TestSettingsScriptInkStylesChinese(t *testing.T) {
+	if testing.Short() {
+		t.Skip("hundreds of animated preview frames; run without -short")
+	}
 	now := defaultSettingsNow()
 	var saved []prefs
 	w := &widget{
@@ -2419,6 +2425,9 @@ func TestSettingsSmallWindowScrollsSubtabAndKeepsPreviewFixed(t *testing.T) {
 }
 
 func TestSettingsDynamicWallpapersAndRotation(t *testing.T) {
+	if testing.Short() {
+		t.Skip("hundreds of animated preview frames; run without -short")
+	}
 	now := defaultSettingsNow()
 	fixed := func(time.Time) time.Time { return now }
 	var saved []prefs
@@ -2534,6 +2543,9 @@ func TestSettingsDynamicWallpapersAndRotation(t *testing.T) {
 }
 
 func TestSettingsDynamicWallpapersChinese(t *testing.T) {
+	if testing.Short() {
+		t.Skip("hundreds of animated preview frames; run without -short")
+	}
 	now := defaultSettingsNow()
 	fixed := func(time.Time) time.Time { return now }
 	var saved []prefs

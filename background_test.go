@@ -292,7 +292,7 @@ func TestBackgroundChooseAndNoBackgroundTileFlow(t *testing.T) {
 	dir := t.TempDir()
 	imgPath := writeTestPNG(t, dir, "sky.png", color.RGBA{R: 0, G: 200, B: 0, A: 255})
 	picked := make(chan struct{})
-	done := make(chan struct{})
+	pump := &testMainPump{}
 	var pickedTitle string
 	var saved []prefs
 	refreshCalls := 0
@@ -308,10 +308,7 @@ func TestBackgroundChooseAndNoBackgroundTileFlow(t *testing.T) {
 			return imgPath, nil
 		},
 	}
-	w.onMain = func(fn func()) {
-		fn()
-		close(done)
-	}
+	w.onMain = pump.post
 	st := newSettingsTester(t, w, now)
 	openBackgroundSection(st)
 	scrollSettingsToTop(st, "Choose Image…")
@@ -324,11 +321,7 @@ func TestBackgroundChooseAndNoBackgroundTileFlow(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("backgroundPicker was not called")
 	}
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		t.Fatal("background choice did not post back to the main thread")
-	}
+	pump.wait(t, "the chosen background applied to the draft", func() bool { return st.s.w.wallpaper.Spec == imgPath })
 	if pickedTitle != w.lang.tr("settings_background_pick_title") {
 		t.Errorf("picker title = %q, want %q", pickedTitle, w.lang.tr("settings_background_pick_title"))
 	}
