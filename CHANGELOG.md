@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.1
+
+- Always on top now survives restarts: the pin state is saved with the rest of the settings (schema v5), so an unpinned clock stays unpinned after relaunch instead of snapping back to pinned.
+- Rapid pin toggles from the toolbar land in the order pressed; the on-top state can no longer desync from the real window during quick clicks.
+- `--shot` screenshot renders are deterministic on daylight-saving transition days: the fixed clock time is anchored to a transition-free date, so the same command produces the same pixels on any day in any zone.
+- CI gains a race-detector job on every pull request; stress-test frame budgets scale under the race detector and the six animation marathons skip in `-short` mode so the race suite fits the CI window.
+
 ## 0.6.0
 
 - The toolbar pill springs between its compact and full sizes like the Dynamic Island: crossing the 260 px window threshold now widens or narrows the pill with a 400 ms spring instead of snapping to the new size. The pill clips its contents during the spring so controls never render outside the capsule, blurring and fading them with the 120 ms animation while the capsule travels.
