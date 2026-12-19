@@ -822,7 +822,7 @@ func (w *widget) view(c *ui.Context) {
 		layer := func(face int, faceAnim faceAnim) ui.Element {
 			outer := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0)
 			if face == faceScript {
-				if fx, ok := scriptGlassEffect(w.scriptColor, dark, float32(wSize)); ok {
+				if fx, ok := scriptGlassEffect(w.scriptColor, dark, float32(wSize), activeWallpaper == ""); ok {
 					outer.Children(func() {
 						ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Draw(faceDraw(face, faceAnim)).Effect(fx)
 					})

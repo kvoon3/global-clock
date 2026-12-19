@@ -175,5 +175,7 @@ trials are in [docs/LINT.md](docs/LINT.md).
 in [ROADMAP.md](ROADMAP.md). The bundled fonts under `resources/fonts` use the
 SIL Open Font License; their licenses are in `resources/fonts/licenses`. The
 bundled background photos are from Unsplash under the Unsplash License; their
-sources are listed in `resources/backgrounds/CREDITS.md`. Further dynamic
-background ideas are noted in `ROADMAP.md`.
+sources are listed in `resources/backgrounds/CREDITS.md`. The liquid glass
+text shader incorporates work from two open-source glass renderers; their
+required notices are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Further dynamic background ideas are noted in `ROADMAP.md`.

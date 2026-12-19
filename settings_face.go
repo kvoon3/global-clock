@@ -389,7 +389,7 @@ func (w *widget) settingsFaceTabs(c *ui.Context, cardW float32) {
 func facePreviewView(c *ui.Context, key, label string, cardW, h, radius float32, st facePreviewState) ui.Element {
 	box := ui.Box(c).Key(key).Label(label).Width(cardW).Height(h)
 	if st.face == faceScript {
-		if fx, ok := scriptGlassEffect(st.scriptColor, st.dark, h); ok {
+		if fx, ok := scriptGlassEffect(st.scriptColor, st.dark, h, false); ok {
 			return box.Draw(func(p *ui.Painter, r ui.Rect) {
 				drawFacePreviewSurface(p, r, radius, st)
 			}).Children(func() {

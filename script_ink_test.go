@@ -326,7 +326,7 @@ func TestGlassScriptInkRendering(t *testing.T) {
 	if masked < 200 {
 		t.Fatalf("glass ink mask has %d pixels, want visible glass text with no background", masked)
 	}
-	if n := countOpaque(plain, 180); n < 200 {
+	if n := countOpaque(plain, 150); n < 200 {
 		t.Errorf("glass clear no-background has %d visible pixels, want >= 200", n)
 	}
 	green := renderScriptInk(t, "glass:clear", false, false, langEN, size, greenPath)
@@ -353,17 +353,17 @@ func TestGlassScriptInkRendering(t *testing.T) {
 	if bytes.Equal(plain.Pix, frosted.Pix) || bytes.Equal(plain.Pix, prism.Pix) || bytes.Equal(frosted.Pix, prism.Pix) {
 		t.Error("glass presets clear, frosted and prism do not render distinctly")
 	}
-	if n := countOpaque(frosted, 180); n < 200 {
+	if n := countOpaque(frosted, 150); n < 200 {
 		t.Errorf("frosted glass no-background visible pixels = %d, want >= 200", n)
 	}
-	if n := countOpaque(prism, 180); n < 200 {
+	if n := countOpaque(prism, 150); n < 200 {
 		t.Errorf("prism glass no-background visible pixels = %d, want >= 200", n)
 	}
 	darkPlain := renderScriptInk(t, "glass:clear", true, false, langEN, size, "")
 	if bytes.Equal(plain.Pix, darkPlain.Pix) {
 		t.Error("dark theme glass renders identically to light theme without a background")
 	}
-	if n := countOpaque(darkPlain, 180); n < 200 {
+	if n := countOpaque(darkPlain, 150); n < 200 {
 		t.Errorf("dark theme glass no-background visible pixels = %d, want >= 200", n)
 	}
 	pr, pg, pb, pn := maskAverages(plain, mask)
@@ -512,5 +512,128 @@ func TestScriptInkDoesNotAffectOtherFaces(t *testing.T) {
 				t.Errorf("face %d rendering changed by script ink %s", face, spec)
 			}
 		}
+	}
+}
+
+func flatDesktop(v uint8) *image.RGBA {
+	img := image.NewRGBA(image.Rect(0, 0, 240, 240))
+	for y := 0; y < 240; y++ {
+		for x := 0; x < 240; x++ {
+			img.SetRGBA(x, y, color.RGBA{R: v, G: v, B: v, A: 255})
+		}
+	}
+	return img
+}
+
+func compositeOverDesktop(desk *image.RGBA, img image.Image) *image.RGBA {
+	out := image.NewRGBA(image.Rect(0, 0, 240, 240))
+	for y := 0; y < 240; y++ {
+		for x := 0; x < 240; x++ {
+			out.SetRGBA(x, y, desk.RGBAAt(x, y))
+		}
+	}
+	for y := 0; y < 240; y++ {
+		for x := 0; x < 240; x++ {
+			c := pixelAt(img, x, y)
+			a := float32(c.A) / 255
+			if a <= 0 {
+				continue
+			}
+			d := out.RGBAAt(x, y)
+			out.SetRGBA(x, y, color.RGBA{
+				R: uint8(float32(c.R) + float32(d.R)*(1-a)),
+				G: uint8(float32(c.G) + float32(d.G)*(1-a)),
+				B: uint8(float32(c.B) + float32(d.B)*(1-a)),
+				A: 255,
+			})
+		}
+	}
+	return out
+}
+
+func glassMask(img image.Image) (n int, minX, minY, maxX, maxY int) {
+	minX, minY, maxX, maxY = 1<<30, 1<<30, -1, -1
+	for y := 0; y < 240; y++ {
+		for x := 0; x < 240; x++ {
+			if pixelAt(img, x, y).A >= 100 {
+				n++
+				minX = min(minX, x)
+				minY = min(minY, y)
+				maxX = max(maxX, x)
+				maxY = max(maxY, y)
+			}
+		}
+	}
+	return
+}
+
+func maskDesktopDelta(a, b, raw image.Image, minX, minY, maxX, maxY int) float64 {
+	sum, n := 0.0, 0.0
+	for y := minY; y <= maxY; y++ {
+		for x := minX; x <= maxX; x++ {
+			if pixelAt(raw, x, y).A < 100 {
+				continue
+			}
+			ca, cb := pixelAt(a, x, y), pixelAt(b, x, y)
+			d := (int(ca.R) - int(cb.R) + int(ca.G) - int(cb.G) + int(ca.B) - int(cb.B)) / 3
+			if d < 0 {
+				d = -d
+			}
+			sum += float64(d)
+			n++
+		}
+	}
+	if n == 0 {
+		return 0
+	}
+	return sum / n
+}
+
+func TestGlassScriptInkNoBackgroundAppearance(t *testing.T) {
+	const size = 240
+	lightDesk := flatDesktop(238)
+	darkDesk := flatDesktop(25)
+
+	clearInk := renderScriptInk(t, "glass:clear", false, false, langEN, size, "")
+	cn, cMinX, cMinY, cMaxX, cMaxY := glassMask(clearInk)
+	if cn < 200 {
+		t.Fatalf("glass clear ink pixels = %d, want visible ink", cn)
+	}
+	overLight := compositeOverDesktop(lightDesk, clearInk)
+	overDark := compositeOverDesktop(darkDesk, clearInk)
+	clearDelta := maskDesktopDelta(overLight, overDark, clearInk, cMinX, cMinY, cMaxX, cMaxY)
+	t.Logf("clear glass desktop show-through delta %.1f", clearDelta)
+	if clearDelta < 20 {
+		t.Errorf("clear glass ink shows %.1f mean level difference between light and dark desktops, want the desktop to show through the glass", clearDelta)
+	}
+
+	frosted := renderScriptInk(t, "glass:frosted", false, false, langEN, size, "")
+	fn, fMinX, fMinY, fMaxX, fMaxY := glassMask(frosted)
+	if fn < 200 {
+		t.Fatalf("glass frosted ink pixels = %d, want visible ink", fn)
+	}
+	frostedDelta := maskDesktopDelta(compositeOverDesktop(lightDesk, frosted), compositeOverDesktop(darkDesk, frosted), frosted, fMinX, fMinY, fMaxX, fMaxY)
+	t.Logf("frosted glass desktop show-through delta %.1f", frostedDelta)
+	if frostedDelta < 8 {
+		t.Errorf("frosted glass shows %.1f mean desktop difference, want some translucency", frostedDelta)
+	}
+	if frostedDelta >= clearDelta {
+		t.Errorf("frosted desktop difference %.1f >= clear %.1f, want frost more opaque than clear", frostedDelta, clearDelta)
+	}
+
+	shadow := compositeOverDesktop(lightDesk, clearInk)
+	dark := 0
+	for y := cMaxY + 2; y <= cMaxY+7; y++ {
+		for x := cMinX; x <= cMaxX; x++ {
+			c := pixelAt(shadow, x, y)
+			drop := 238 - int(c.R)
+			if drop >= 15 && int(c.B)-int(c.R) <= 6 {
+				dark++
+			}
+		}
+	}
+	t.Logf("neutral shadow pixels below the ink: %d", dark)
+	if dark < 20 {
+		t.Errorf("found %d neutral pixels below the ink darkened by 15+ levels over a 238 desktop, want a drop shadow under no-background glass text", dark)
 	}
 }
