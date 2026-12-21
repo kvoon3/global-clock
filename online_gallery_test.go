@@ -1327,3 +1327,55 @@ func TestOnlineCacheGalleryEntriesThumbAndDelete(t *testing.T) {
 		t.Errorf("unrelated cache dir file changed: %q, %v", data, err)
 	}
 }
+
+func TestOnlineGalleryKeepsTextPlacement(t *testing.T) {
+	now := defaultSettingsNow()
+	photos := galleryPhotos(2)
+	thumb := testGalleryPNG(t, 20, 14, color.RGBA{R: 20, G: 60, B: 220, A: 255})
+	full := testGalleryPNG(t, 32, 20, color.RGBA{R: 0, G: 200, B: 0, A: 255})
+	g := &onlineGallery{
+		list: func(page int) ([]onlinePhoto, error) { return photos, nil },
+		fetch: func(url string) ([]byte, error) {
+			if strings.HasSuffix(url, "/400/240") {
+				return thumb, nil
+			}
+			return full, nil
+		},
+		cacheDir: t.TempDir(),
+	}
+	pump := &testMainPump{}
+	w := &widget{
+		pinned:     defaultPinned,
+		face:       faceScript,
+		lang:       langEN,
+		now:        func(time.Time) time.Time { return now },
+		gallery:    g,
+		wallpapers: defaultFaceWallpapers(),
+		onMain:     pump.post,
+		refresh:    func() {},
+	}
+	st := newSettingsTester(t, w, now)
+	openBackgroundSection(st)
+	st.frame()
+	pump.wait(t, "catalog loaded", func() bool { return g.snapshot().state == galleryLoaded })
+	st.frame()
+	pump.wait(t, "thumbnails loaded", func() bool { return len(g.snapshot().thumbs) == len(photos) })
+	st.frame()
+	scrollSubLabelFully(st, "Inside text")
+	st.click("Inside text")
+	st.frame()
+	d := faceDraftForTest(st)
+	if d.wallpaper.Placement != wallpaperPlacementText {
+		t.Fatalf("placement after choosing text = %q, want text", d.wallpaper.Placement)
+	}
+	advanceReveal(st, galleryRevealDuration+100*time.Millisecond)
+	scrollSubLabelFully(st, "Online gallery")
+	label := w.lang.trf("settings_background_online_by_fmt", photos[0].Author)
+	scrollSubLabelFully(st, label)
+	st.click(label)
+	spec := "online:" + photos[0].ID
+	pump.wait(t, "online background applied", func() bool { return d.wallpaper.Spec == spec })
+	if d.wallpaper.Placement != wallpaperPlacementText {
+		t.Errorf("placement after online pick = %q, want text", d.wallpaper.Placement)
+	}
+}
