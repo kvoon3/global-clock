@@ -1319,3 +1319,20 @@ func TestIOS26FaceMatchesClockIconStyle(t *testing.T) {
 		}
 	}
 }
+
+func TestFitScriptSize(t *testing.T) {
+	cases := []struct {
+		pw, ph, maxW, maxH, want float32
+	}{
+		{322, 160.6, 122.2, 72, 37.95},
+		{322, 160.6, 300.8, 224, 93.42},
+		{322, 160.6, 752, 608, 233.54},
+		{100, 100, 200, 200, 200},
+		{0, 0, 200, 200, 100},
+	}
+	for _, tc := range cases {
+		if got := fitScriptSize(tc.pw, tc.ph, tc.maxW, tc.maxH); float32(math.Abs(float64(got-tc.want))) > 0.05 {
+			t.Errorf("fitScriptSize(%.1f, %.1f, %.1f, %.1f) = %.2f, want %.2f", tc.pw, tc.ph, tc.maxW, tc.maxH, got, tc.want)
+		}
+	}
+}
