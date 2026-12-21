@@ -173,6 +173,58 @@ func TestBackgroundRendering(t *testing.T) {
 	}
 }
 
+func TestBackgroundPlacementPreservedAcrossChanges(t *testing.T) {
+	dir := t.TempDir()
+	green := writeTestPNG(t, dir, "green.png", color.RGBA{R: 0, G: 200, B: 0, A: 255})
+	blue := writeTestPNG(t, dir, "blue.png", color.RGBA{R: 0, G: 0, B: 220, A: 255})
+	var saved []prefs
+	w := &widget{face: faceScript, hour12: true, saveLook: func(p prefs) { saved = append(saved, p) }}
+	if !w.setWallpaperSpec(green) {
+		t.Fatal("setWallpaperSpec failed")
+	}
+	w.setWallpaperPlacement(wallpaperPlacementText)
+	if w.wallpaper.Placement != wallpaperPlacementText {
+		t.Fatalf("placement after set = %q, want text", w.wallpaper.Placement)
+	}
+	if len(saved) == 0 || saved[len(saved)-1].Wallpapers[faceBackgroundScript].Placement != wallpaperPlacementText {
+		t.Fatalf("placement not persisted: %+v", saved)
+	}
+	if !w.setWallpaperSpec(blue) {
+		t.Fatal("second setWallpaperSpec failed")
+	}
+	if w.wallpaper.Spec != blue || w.wallpaper.Placement != wallpaperPlacementText {
+		t.Errorf("spec change reset placement: %+v", w.wallpaper)
+	}
+	w.setRotationMode(true)
+	if w.wallpaper.Mode != wallpaperModeRotation || w.wallpaper.Placement != wallpaperPlacementText {
+		t.Errorf("rotation on lost placement: %+v", w.wallpaper)
+	}
+	w.setRotationMode(false)
+	if w.wallpaper.Mode != wallpaperModeSingle || w.wallpaper.Spec != blue || w.wallpaper.Placement != wallpaperPlacementText {
+		t.Errorf("rotation off lost placement: %+v", w.wallpaper)
+	}
+	w.setWallpaperPlacement("")
+	if w.wallpaper.Placement != "" {
+		t.Errorf("cover placement = %q, want empty", w.wallpaper.Placement)
+	}
+	w.setWallpaperPlacement(" TEXT ")
+	if w.wallpaper.Placement != wallpaperPlacementText {
+		t.Errorf("setWallpaperPlacement(\" TEXT \") = %q, want text", w.wallpaper.Placement)
+	}
+	w.setWallpaperPlacement("diagonal")
+	if w.wallpaper.Placement != "" {
+		t.Errorf("unknown placement = %q, want empty cover", w.wallpaper.Placement)
+	}
+	w.setWallpaperPlacement(wallpaperPlacementText)
+	w.clearBackground()
+	if w.wallpaper.Placement != "" || w.wallpaper.Spec != "" {
+		t.Errorf("clear left %+v, want default without placement", w.wallpaper)
+	}
+	if len(saved) == 0 || saved[len(saved)-1].Wallpapers[faceBackgroundScript].Placement != "" {
+		t.Errorf("cleared look kept placement: %+v", saved)
+	}
+}
+
 func TestFaceTransitionKeepsBackgroundUnfaded(t *testing.T) {
 	now := time.Date(2026, 6, 15, 10, 8, 42, 0, time.UTC)
 	dir := t.TempDir()

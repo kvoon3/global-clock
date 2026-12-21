@@ -181,14 +181,14 @@ func handsFor(t time.Time, hour12 bool) clock.Hands {
 	return clock.HandsOf24(t)
 }
 
-func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Time, hands clock.Hands, anim faceAnim, lang Lang, trans faceTransition, handFamily string, scriptColor string, topInset float32) {
+func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Time, hands clock.Hands, anim faceAnim, lang Lang, trans faceTransition, handFamily string, scriptColor string, topInset float32, fill scriptInkFill) {
 	switch face {
 	case faceHandwritten:
 		drawHandwrittenFace(p, r, hands, dark, hour12, handFamily)
 	case faceFlip:
 		drawFlipFace(p, r, now, anim, hour12, lang, dark)
 	case faceScript:
-		drawScriptFace(p, r, now, trans, dark, hour12, lang, handFamily, scriptColor, topInset)
+		drawScriptFace(p, r, now, trans, dark, hour12, lang, handFamily, scriptColor, topInset, fill)
 	case faceIOS:
 		drawIOSFace(p, r, now, dark)
 	case faceIOS26:
@@ -224,7 +224,7 @@ func fitScriptSize(pw, ph, maxW, maxH float32) float32 {
 	return scriptProbeSize * min(maxW/pw, maxH/ph)
 }
 
-func drawScriptFace(p *ui.Painter, r ui.Rect, now time.Time, trans faceTransition, dark, hour12 bool, lang Lang, handFamily string, scriptColor string, topInset float32) {
+func drawScriptFace(p *ui.Painter, r ui.Rect, now time.Time, trans faceTransition, dark, hour12 bool, lang Lang, handFamily string, scriptColor string, topInset float32, fill scriptInkFill) {
 	kind := scriptInkKind(scriptColor)
 	preset, _ := scriptInkPresetFor(scriptColor)
 	ink := resolveScriptInk(scriptColor, dark)
@@ -242,6 +242,10 @@ func drawScriptFace(p *ui.Painter, r ui.Rect, now time.Time, trans faceTransitio
 			return
 		}
 		offset := scriptInkOffsetRatio(s, handFamily, 600) * size
+		if fill.present() {
+			drawImageScriptSpan(p, cx-offset, cy+dy, spanFor(s, size, ui.RGB(255, 255, 255)), fill, alpha)
+			return
+		}
 		switch kind {
 		case scriptInkKindGradient:
 			span := spanFor(s, size, ui.RGB(255, 255, 255))

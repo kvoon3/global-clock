@@ -390,6 +390,95 @@ func TestBackgroundNoneTileAndDraftIsolation(t *testing.T) {
 	}
 }
 
+func TestBackgroundPlacementRowOnScriptFace(t *testing.T) {
+	now := defaultSettingsNow()
+	fixed := func(time.Time) time.Time { return now }
+	var saved []prefs
+	w := &widget{
+		pinned:       defaultPinned,
+		pinnedPlaces: defaultPinnedPlaces(),
+		face:         faceScript,
+		lang:         langEN,
+		systemLang:   langEN,
+		wallpapers:   defaultFaceWallpapers(),
+		now:          fixed,
+		saveLook:     func(p prefs) { saved = append(saved, p) },
+	}
+	st := newSettingsTester(t, w, now)
+	draft := faceDraftForTest(st)
+	openBackgroundSection(st)
+	st.settle()
+	for _, label := range []string{"Placement", "Full window", "Inside text"} {
+		scrollSubLabelFully(st, label)
+	}
+	st.click("Inside text")
+	st.settle()
+	if draft.wallpaper.Placement != wallpaperPlacementText {
+		t.Fatalf("draft placement after Inside text = %q, want text", draft.wallpaper.Placement)
+	}
+	if w.wallpaper.Placement != "" || len(saved) != 0 {
+		t.Errorf("base placement = %q saved=%+v, want untouched before Save", w.wallpaper.Placement, saved)
+	}
+	if hasLabel(st.tt, "Live wallpapers stay full window.") {
+		t.Error("dynamic wallpaper hint shown without a dynamic spec selected")
+	}
+	scrollSubLabelFully(st, "Aurora Flow")
+	st.click("Aurora Flow")
+	st.settle()
+	if draft.wallpaper.Spec != "live:aurora" {
+		t.Fatalf("draft spec after Aurora Flow = %q, want live:aurora", draft.wallpaper.Spec)
+	}
+	if !hasLabel(st.tt, "Live wallpapers stay full window.") {
+		t.Error("dynamic wallpaper hint missing with live:aurora selected")
+	}
+	scrollSubLabelFully(st, "Full window")
+	st.click("Full window")
+	st.settle()
+	if draft.wallpaper.Placement != "" {
+		t.Errorf("draft placement after Full window = %q, want empty", draft.wallpaper.Placement)
+	}
+	st.click("Inside text")
+	st.settle()
+	if draft.wallpaper.Placement != wallpaperPlacementText || draft.wallpaper.Spec != "live:aurora" {
+		t.Fatalf("draft before Save = %+v, want live:aurora with text placement", draft.wallpaper)
+	}
+	st.click("Save")
+	st.settle()
+	if len(saved) != 1 {
+		t.Fatalf("saved records = %d, want 1 after Save", len(saved))
+	}
+	if got := saved[0].Wallpapers[faceBackgroundScript]; got.Spec != "live:aurora" || got.Placement != wallpaperPlacementText {
+		t.Errorf("saved script wallpaper = %+v, want live:aurora with text placement", got)
+	}
+	if w.wallpaper.Placement != wallpaperPlacementText || w.wallpaper.Spec != "live:aurora" {
+		t.Errorf("base wallpaper after Save = %+v, want live:aurora with text placement", w.wallpaper)
+	}
+}
+
+func TestBackgroundPlacementRowHiddenOnFlipFace(t *testing.T) {
+	now := defaultSettingsNow()
+	fixed := func(time.Time) time.Time { return now }
+	w := &widget{
+		pinned:       defaultPinned,
+		pinnedPlaces: defaultPinnedPlaces(),
+		face:         faceFlip,
+		lang:         langEN,
+		systemLang:   langEN,
+		wallpapers:   defaultFaceWallpapers(),
+		now:          fixed,
+		saveLook:     func(prefs) {},
+	}
+	st := newSettingsTester(t, w, now)
+	openBackgroundSection(st)
+	st.settle()
+	scrollSubLabelFully(st, "Mode")
+	for _, label := range []string{"Placement", "Full window", "Inside text"} {
+		if hasLabel(st.tt, label) {
+			t.Errorf("flip background tab shows placement label %q", label)
+		}
+	}
+}
+
 func TestDynamicTabSelectsAnimatedWallpaperDraft(t *testing.T) {
 	now := defaultSettingsNow()
 	fixed := func(time.Time) time.Time { return now }

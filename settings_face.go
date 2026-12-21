@@ -55,6 +55,7 @@ type facePreviewState struct {
 	handFamily  string
 	scriptColor string
 	bg          facePreviewBackground
+	fill        scriptInkFill
 	animate     bool
 }
 
@@ -139,7 +140,7 @@ func drawFacePreviewSurface(p *ui.Painter, r ui.Rect, radius float32, st facePre
 				p.Stroke(r, ui.RGBA(255, 255, 255, 0.10), radius, 1)
 				return
 			}
-		} else {
+		} else if !st.fill.present() {
 			p.Clip(r, radius, func() {
 				p.Image(bg.bitmap, r, ui.Cover)
 			})
@@ -198,7 +199,7 @@ func (w *widget) facePreviewStateAt(now time.Time, animate bool) facePreviewStat
 		face = faceClassic
 	}
 	bg := w.facePreviewBackgroundAt(now)
-	return facePreviewState{
+	st := facePreviewState{
 		face:        face,
 		now:         now,
 		hands:       handsFor(now, w.hour12),
@@ -210,6 +211,10 @@ func (w *widget) facePreviewStateAt(now time.Time, animate bool) facePreviewStat
 		bg:          bg,
 		animate:     animate && bg.dynamic,
 	}
+	if face == faceScript && w.wallpaper.Placement == wallpaperPlacementText && !bg.dynamic {
+		st.fill = scriptInkFill{bitmap: bg.bitmap}
+	}
+	return st
 }
 
 func facePreviewAnimate(w *widget) bool {
@@ -217,7 +222,12 @@ func facePreviewAnimate(w *widget) bool {
 }
 
 func (st facePreviewState) paintFace(p *ui.Painter, r ui.Rect, face int, inset float32) {
-	drawFace(p, r, face, st.dark, st.hour12, st.now, st.hands, faceAnim{}, st.lang, faceTransition{}, st.handFamily, st.scriptColor, inset)
+	fill := st.fill
+	if fill.present() {
+		fill.origin = [2]float32{r.X, r.Y}
+		fill.full = [2]float32{r.W, r.H}
+	}
+	drawFace(p, r, face, st.dark, st.hour12, st.now, st.hands, faceAnim{}, st.lang, faceTransition{}, st.handFamily, st.scriptColor, inset, fill)
 }
 
 func (w *widget) setFaceDraft(face int) {
@@ -388,7 +398,7 @@ func (w *widget) settingsFaceTabs(c *ui.Context, cardW float32) {
 
 func facePreviewView(c *ui.Context, key, label string, cardW, h, radius float32, st facePreviewState) ui.Element {
 	box := ui.Box(c).Key(key).Label(label).Width(cardW).Height(h)
-	if st.face == faceScript {
+	if st.face == faceScript && !st.fill.present() {
 		if fx, ok := scriptGlassEffect(st.scriptColor, st.dark, h); ok {
 			return box.Draw(func(p *ui.Painter, r ui.Rect) {
 				drawFacePreviewSurface(p, r, radius, st)

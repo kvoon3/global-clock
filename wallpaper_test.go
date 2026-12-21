@@ -19,6 +19,27 @@ func singleWallpaper(spec string) wallpaperConfig {
 	return wallpaperConfig{Mode: wallpaperModeSingle, Spec: spec}
 }
 
+func TestNormalizeWallpaperPlacement(t *testing.T) {
+	cases := map[string]string{
+		"":         "",
+		"text":     "text",
+		" TEXT ":   "text",
+		"Texture":  "",
+		"diagonal": "",
+	}
+	for in, want := range cases {
+		if got := normalizeWallpaperPlacement(in); got != want {
+			t.Errorf("normalizeWallpaperPlacement(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := normalizeWallpaperConfig(wallpaperConfig{Mode: wallpaperModeSingle, Placement: "TeXt"}); got.Placement != wallpaperPlacementText {
+		t.Errorf("normalizeWallpaperConfig placement = %q, want text", got.Placement)
+	}
+	if got := defaultWallpaperConfig(); got.Placement != "" {
+		t.Errorf("default placement = %q, want empty cover", got.Placement)
+	}
+}
+
 func brightnessSum(img image.Image) int {
 	sum := 0
 	b := img.Bounds()

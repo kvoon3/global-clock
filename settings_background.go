@@ -114,6 +114,16 @@ func (w *widget) settingsBackgroundSection(c *ui.Context, cardW float32) {
 			settingsChoice(c, "settings-bg-mode-single", w.lang.tr("settings_background_mode_single"), !rotating, func() { w.setRotationMode(false) })
 			settingsChoice(c, "settings-bg-mode-rotate", w.lang.tr("settings_background_mode_rotate"), rotating, func() { w.setRotationMode(true) })
 		})
+		if w.face == faceScript {
+			ui.Row(c).Width(innerW).AlignItems(ui.Center).Gap(8).Children(func() {
+				ui.Text(c, w.lang.tr("settings_background_placement")).Width(60).FontSize(12).FontWeight(600).TextColor(uiTextColor).SingleLine()
+				settingsChoice(c, "settings-bg-place-cover", w.lang.tr("settings_background_placement_cover"), w.wallpaper.Placement != wallpaperPlacementText, func() { w.setWallpaperPlacement("") })
+				settingsChoice(c, "settings-bg-place-text", w.lang.tr("settings_background_placement_text"), w.wallpaper.Placement == wallpaperPlacementText, func() { w.setWallpaperPlacement(wallpaperPlacementText) })
+			})
+			if rotating || isDynamicWallpaperSpec(w.wallpaper.Spec) {
+				ui.Text(c, w.lang.tr("settings_background_placement_hint")).FontSize(11).TextColor(idleLabelColor.Alpha(0.72)).SingleLine()
+			}
+		}
 		statusSpec := w.activeWallpaperSpec(w.wallpaperNow())
 		statusColor := uiTextColor
 		if statusSpec == "" {

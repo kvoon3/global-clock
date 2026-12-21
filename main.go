@@ -701,7 +701,7 @@ func (w *widget) view(c *ui.Context) {
 	root := c.Root()
 	root.Background(ui.Transparent).DragWindow()
 	root.HandleInput(w.handlePointer)
-	wSize, _ := c.Size()
+	wSize, hSize := c.Size()
 	w.windowSize = int(math.Round(float64(wSize)))
 	rawNow := c.Now()
 	now := rawNow.In(w.place().Zone)
@@ -795,11 +795,15 @@ func (w *widget) view(c *ui.Context) {
 	if isStaticWallpaperSpec(activeWallpaper) {
 		staticBitmap = w.bitmapForWallpaper(activeWallpaper)
 	}
+	var textFill scriptInkFill
+	if w.face == faceScript && w.wallpaper.Placement == wallpaperPlacementText && staticBitmap != nil {
+		textFill = scriptInkFill{bitmap: staticBitmap, origin: [2]float32{0, 0}, full: [2]float32{wSize, hSize}}
+	}
 	showDynamic := isDynamicWallpaperSpec(activeWallpaper)
 	wallpaperHour := dayCycleHour(now)
 	wallpaperTime := liveWallpaperElapsed(rawNow, &w.wallpaperEpoch)
 	ui.Box(c).Grow(1).Draw(func(p *ui.Painter, r ui.Rect) {
-		if activeWallpaper == "" {
+		if activeWallpaper == "" || textFill.present() {
 			return
 		}
 		p.Clip(r, 18, func() {
@@ -816,12 +820,12 @@ func (w *widget) view(c *ui.Context) {
 		faceDraw := func(face int, faceAnim faceAnim) func(p *ui.Painter, r ui.Rect) {
 			return func(p *ui.Painter, r ui.Rect) {
 				fr := ui.Rect{X: r.X, Y: r.Y + inset, W: r.W, H: r.H - inset - band}
-				drawFace(p, fr, face, dark, w.hour12, now, hands, faceAnim, w.lang, trans, handFamily, w.scriptColor, inset)
+				drawFace(p, fr, face, dark, w.hour12, now, hands, faceAnim, w.lang, trans, handFamily, w.scriptColor, inset, textFill)
 			}
 		}
 		layer := func(face int, faceAnim faceAnim) ui.Element {
 			outer := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0)
-			if face == faceScript {
+			if face == faceScript && !textFill.present() {
 				if fx, ok := scriptGlassEffect(w.scriptColor, dark, float32(wSize)); ok {
 					outer.Children(func() {
 						ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Draw(faceDraw(face, faceAnim)).Effect(fx)

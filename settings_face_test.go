@@ -1311,6 +1311,49 @@ func TestFacePerFaceBackgroundPreview(t *testing.T) {
 	}
 }
 
+func TestFacePreviewTextPlacement(t *testing.T) {
+	now := defaultSettingsNow()
+	fixed := func(time.Time) time.Time { return now }
+	dir := t.TempDir()
+	greenPath := writeTestPNG(t, dir, "green.png", color.RGBA{R: 0, G: 200, B: 0, A: 255})
+	w := &widget{
+		pinned:       defaultPinned,
+		pinnedPlaces: defaultPinnedPlaces(),
+		face:         faceScript,
+		lang:         langEN,
+		systemLang:   langEN,
+		wallpapers:   defaultFaceWallpapers(),
+		now:          fixed,
+		saveLook:     func(prefs) {},
+	}
+	st := newSettingsTester(t, w, now)
+	st.switchTab("Face")
+	draft := faceDraftForTest(st)
+	selectFaceSubtab(t, st, "Background")
+	if !draft.setWallpaperSpec(greenPath) {
+		t.Fatal("draft setWallpaperSpec failed")
+	}
+	st.frame()
+	preview, coverImg := facePreviewAtTop(t, st)
+	if n := faceRectPixelCount(coverImg, preview, isBackgroundGreen); n < int(preview.W)*int(preview.H)/2 {
+		t.Errorf("cover preview green pixels = %d, want the wallpaper covering the card", n)
+	}
+	draft.setWallpaperPlacement(wallpaperPlacementText)
+	st.frame()
+	_, textImg := facePreviewAtTop(t, st)
+	if rectPixelsEqual(coverImg, textImg, preview) {
+		t.Fatal("text placement preview matches the cover preview")
+	}
+	for _, pt := range [][2]float32{{6, 6}, {preview.W - 7, 6}, {6, preview.H - 7}, {preview.W - 7, preview.H - 7}} {
+		if c := pixelAt(textImg, int(preview.X+pt[0]), int(preview.Y+pt[1])); isBackgroundGreen(c) {
+			t.Errorf("text placement preview corner at %.0f,%.0f = %v, want the backdrop ground", pt[0], pt[1], c)
+		}
+	}
+	if n := faceRectPixelCount(textImg, preview, isBackgroundGreen); n < 500 {
+		t.Errorf("text placement preview green pixels = %d, want glyphs carrying the wallpaper", n)
+	}
+}
+
 func TestFaceSubtabsLayoutOrder(t *testing.T) {
 	now := defaultSettingsNow()
 	w := &widget{

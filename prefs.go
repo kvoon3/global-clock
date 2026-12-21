@@ -253,6 +253,7 @@ func normalizePrefs(p prefs) prefs {
 
 func wallpaperConfigEqual(a, b wallpaperConfig) bool {
 	return a.Mode == b.Mode &&
+		a.Placement == b.Placement &&
 		a.Spec == b.Spec &&
 		slices.Equal(a.Pool, b.Pool) &&
 		a.IntervalMinutes == b.IntervalMinutes
