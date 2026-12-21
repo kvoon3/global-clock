@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.2
+
+- The handwritten-text face keeps one text-to-background ratio at every window size: the fit used to freeze the text at its probe size on windows past about 343 px and multiply both caps on small ones, so the text sank to 40% of the background at the 130 px minimum and 38% at 800 px. It now scales by the single binding cap, holding near 89% width from 130 px to 800 px.
+- The handwritten-text face's background gains a Placement setting (铺满窗口 / 文字内部). 文字内部 clips the image to the time-text glyphs through a shader fill and keeps the window transparent outside the strokes; the crop stays window-aligned, so switching placements never jumps the image. Dynamic wallpapers (Aurora Flow, Night Drift, Water Light, and the Day Cycle) fill the glyphs too, animated, via a per-frame canvas capture at device scale.
+- The placement survives builtin picks, custom image files, online gallery downloads, and rotation switches; clearing the background resets it. Old settings files without the field load as 铺满窗口, and every other face renders byte-identically.
+
 ## 0.6.1
 
 - Always on top now survives restarts: the pin state is saved with the rest of the settings (schema v5), so an unpinned clock stays unpinned after relaunch instead of snapping back to pinned.
