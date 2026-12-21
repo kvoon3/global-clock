@@ -20,16 +20,18 @@ func singleWallpaper(spec string) wallpaperConfig {
 }
 
 func TestNormalizeWallpaperPlacement(t *testing.T) {
-	cases := map[string]string{
-		"":         "",
-		"text":     "text",
-		" TEXT ":   "text",
-		"Texture":  "",
-		"diagonal": "",
+	cases := []struct {
+		in, want string
+	}{
+		{"", ""},
+		{"text", "text"},
+		{" TEXT ", "text"},
+		{"Texture", ""},
+		{"diagonal", ""},
 	}
-	for in, want := range cases {
-		if got := normalizeWallpaperPlacement(in); got != want {
-			t.Errorf("normalizeWallpaperPlacement(%q) = %q, want %q", in, got, want)
+	for _, tc := range cases {
+		if got := normalizeWallpaperPlacement(tc.in); got != tc.want {
+			t.Errorf("normalizeWallpaperPlacement(%q) = %q, want %q", tc.in, got, tc.want)
 		}
 	}
 	if got := normalizeWallpaperConfig(wallpaperConfig{Mode: wallpaperModeSingle, Placement: "TeXt"}); got.Placement != wallpaperPlacementText {
