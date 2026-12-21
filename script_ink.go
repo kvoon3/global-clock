@@ -200,6 +200,23 @@ func Fragment(dst vec4, pos vec2) vec4 {
 }
 `
 
+const imageInkShaderSrc = `package main
+
+var Origin vec2
+var Full vec2
+var Alpha float
+
+func Fragment(dst vec4, pos vec2) vec4 {
+	isz := max(image0Size(), vec2(1.0))
+	sc := max(Full.x/isz.x, Full.y/isz.y)
+	vis := Full / sc
+	q := (pos+Origin)/sc + (isz-vis)*0.5
+	c := image0Sample(q)
+	a := clamp(Alpha, 0.0, 1.0)
+	return vec4(c.rgb*a*c.a, a*c.a)
+}
+`
+
 const glassShaderSrc = `package main
 
 var Refract float
@@ -273,7 +290,30 @@ func LayerEffect(pos vec2) vec4 {
 var (
 	gradientShader = shader.MustCompile(gradientShaderSrc)
 	glassShader    = shader.MustCompile(glassShaderSrc)
+	imageInkShader = shader.MustCompile(imageInkShaderSrc)
 )
+
+type scriptInkFill struct {
+	bitmap *ui.Bitmap
+	origin [2]float32
+	full   [2]float32
+}
+
+func (f scriptInkFill) present() bool { return f.bitmap != nil }
+
+type canvasFillKey struct {
+	spec    string
+	hour    float32
+	elapsed float32
+}
+
+func ensureCanvas(cur *ui.Canvas, size [2]int, wPx, hPx int) (*ui.Canvas, [2]int) {
+	if cur != nil && size == [2]int{wPx, hPx} {
+		return cur, size
+	}
+	next := [2]int{max(wPx, 1), max(hPx, 1)}
+	return ui.NewCanvas(next[0], next[1]), next
+}
 
 func centeredSpanPlacement(span ui.Span, cx, cy float32) (layout *ui.TextLayout, x, y, w, h float32) {
 	layout = shapedSpan(span)
@@ -324,6 +364,26 @@ func drawGradientScriptSpan(p *ui.Painter, cx, cy float32, span ui.Span, preset 
 	}}
 	box := ui.Rect{X: x, Y: y, W: w, H: h}
 	gradientShader.Fill(p, box, opts, func() {
+		p.TextLayout(layout, x, y, ui.RGB(255, 255, 255))
+	})
+}
+
+func drawImageScriptSpan(p *ui.Painter, cx, cy float32, span ui.Span, fill scriptInkFill, alpha float32) {
+	if alpha <= 0.001 || span.Text == "" || !fill.present() {
+		return
+	}
+	layout, x, y, w, h := centeredSpanPlacement(span, cx, cy)
+	shadow := span.Size * 0.02
+	p.TextLayout(layout, x+shadow*0.75, y+shadow*1.25, ui.RGBA(0, 0, 0, 0.34*alpha))
+	box := ui.Rect{X: x, Y: y, W: w, H: h}
+	imageInkShader.Fill(p, box, shader.Options{
+		Images: [4]*ui.Bitmap{fill.bitmap},
+		Uniforms: map[string]any{
+			"Origin": [2]float32{x - fill.origin[0], y - fill.origin[1]},
+			"Full":   fill.full,
+			"Alpha":  alpha,
+		},
+	}, func() {
 		p.TextLayout(layout, x, y, ui.RGB(255, 255, 255))
 	})
 }

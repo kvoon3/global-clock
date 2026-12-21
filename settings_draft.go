@@ -24,6 +24,10 @@ func (w *widget) cloneForDraft() *widget {
 	d.settingsWin = nil
 	d.menuHost = nil
 	d.menu = dropdownNone
+	d.fillCanvas = nil
+	d.fillCanvasSize = [2]int{}
+	d.previewFillCanvas = nil
+	d.previewFillCanvasSize = [2]int{}
 	d.refresh = nil
 	d.saveLook = nil
 	d.pin = nil

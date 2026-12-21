@@ -129,13 +129,17 @@ func (w *widget) loadWallpaperConfig(cfg wallpaperConfig) bool {
 	return true
 }
 
+func (w *widget) singleModeConfig(spec string) wallpaperConfig {
+	return wallpaperConfig{Mode: wallpaperModeSingle, Spec: spec, Placement: w.wallpaper.Placement}
+}
+
 func (w *widget) setWallpaperSpec(spec string) bool {
 	spec = normalizeWallpaperSpec(spec)
 	if spec == "" || !faceSupportsBackground(w.face) {
 		return false
 	}
 	if isDynamicWallpaperSpec(spec) {
-		w.wallpaper = wallpaperConfig{Mode: wallpaperModeSingle, Spec: spec}
+		w.wallpaper = w.singleModeConfig(spec)
 		w.storeCurrentWallpaper()
 		w.background = nil
 		w.backgroundSpec = spec
@@ -150,7 +154,7 @@ func (w *widget) setWallpaperSpec(spec string) bool {
 		w.notifyChanged()
 		return false
 	}
-	w.wallpaper = wallpaperConfig{Mode: wallpaperModeSingle, Spec: spec}
+	w.wallpaper = w.singleModeConfig(spec)
 	w.storeCurrentWallpaper()
 	w.background = b
 	w.backgroundSpec = spec
@@ -216,7 +220,7 @@ func (w *widget) setRotationMode(on bool) {
 		if spec == "" && len(cfg.Pool) > 0 {
 			spec = cfg.Pool[0]
 		}
-		cfg = wallpaperConfig{Mode: wallpaperModeSingle, Spec: spec}
+		cfg = w.singleModeConfig(spec)
 	}
 	cfg = normalizeWallpaperConfig(cfg)
 	if cfg.Mode == wallpaperModeRotation {
@@ -243,6 +247,20 @@ func (w *widget) setRotationMode(on bool) {
 			w.backgroundErr = false
 		}
 	}
+	w.storeCurrentWallpaper()
+	w.rememberLook()
+	w.notifyChanged()
+}
+
+func (w *widget) setWallpaperPlacement(placement string) {
+	if !faceSupportsBackground(w.face) {
+		return
+	}
+	placement = normalizeWallpaperPlacement(placement)
+	if w.wallpaper.Placement == placement {
+		return
+	}
+	w.wallpaper.Placement = placement
 	w.storeCurrentWallpaper()
 	w.rememberLook()
 	w.notifyChanged()

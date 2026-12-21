@@ -313,6 +313,46 @@ func TestSavePrefsAtomicReplacement(t *testing.T) {
 	}
 }
 
+func TestWallpaperPlacementPrefsAndEquality(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "settings.json")
+	want := prefs{Face: faceScript, Pinned: defaultPinnedPlaces(), Wallpapers: faceWallpapers{
+		faceBackgroundFlip:   {Mode: wallpaperModeSingle},
+		faceBackgroundScript: {Mode: wallpaperModeSingle, Spec: "builtin:beach", Placement: wallpaperPlacementText},
+	}}
+	if err := savePrefs(path, want); err != nil {
+		t.Fatalf("savePrefs: %v", err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !containsString(string(raw), `"placement": "text"`) {
+		t.Errorf("saved settings missing placement: %s", raw)
+	}
+	if got := loadPrefs(path); !reflect.DeepEqual(got, want) {
+		t.Errorf("loadPrefs = %+v, want %+v", got, want)
+	}
+	plain := loadPrefs(writePrefsFile(t, dir, "no-key.json", `{"face": 3, "wallpapers": {"script": {"mode": "single", "spec": "builtin:beach"}}}`))
+	if got := plain.Wallpapers[faceBackgroundScript].Placement; got != "" {
+		t.Errorf("file without placement key loaded %q, want empty", got)
+	}
+	if got := loadPrefs(writePrefsFile(t, dir, "mixed.json", `{"face": 3, "wallpapers": {"script": {"placement": " Text "}}}`)).Wallpapers[faceBackgroundScript].Placement; got != wallpaperPlacementText {
+		t.Errorf("mixed-case placement = %q, want text", got)
+	}
+	if got := loadPrefs(writePrefsFile(t, dir, "unknown.json", `{"face": 3, "wallpapers": {"script": {"placement": "diagonal"}}}`)).Wallpapers[faceBackgroundScript].Placement; got != "" {
+		t.Errorf("unknown placement = %q, want empty", got)
+	}
+	text := wallpaperConfig{Mode: wallpaperModeSingle, Spec: "builtin:beach", Placement: wallpaperPlacementText}
+	cover := wallpaperConfig{Mode: wallpaperModeSingle, Spec: "builtin:beach"}
+	if wallpaperConfigEqual(text, cover) {
+		t.Error("wallpaperConfigEqual ignored placement")
+	}
+	if !wallpaperConfigEqual(text, wallpaperConfig{Mode: wallpaperModeSingle, Spec: "builtin:beach", Placement: "text"}) {
+		t.Error("wallpaperConfigEqual rejected equal placements")
+	}
+}
+
 func TestWallpaperRotationResolution(t *testing.T) {
 	cfg := wallpaperConfig{Mode: wallpaperModeRotation, Pool: []string{"builtin:beach", "live:aurora", dayCycleSpec}, IntervalMinutes: 15}
 	base := time.Unix(0, 0)

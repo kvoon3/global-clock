@@ -157,6 +157,21 @@ func renderScriptInk(t *testing.T, spec string, dark, hour12 bool, lang Lang, si
 	return tt.Image()
 }
 
+func renderScriptPlacement(t *testing.T, spec, wallpaper, placement string, size int) *image.RGBA {
+	t.Helper()
+	w := &widget{face: faceScript, scriptColor: spec, lang: langEN, pinned: defaultPinned}
+	w.now = func(time.Time) time.Time { return scriptInkTestNow }
+	if wallpaper != "" {
+		if !w.setWallpaperSpec(wallpaper) {
+			t.Fatalf("setWallpaperSpec(%q) failed", wallpaper)
+		}
+	}
+	w.setWallpaperPlacement(placement)
+	tt := ui.NewTesterWith(w.view, size, size, ui.TesterOptions{Now: scriptInkTestNow})
+	tt.Frame()
+	return tt.Image()
+}
+
 func alphaBounds(img image.Image, minAlpha uint8) (minX, minY, maxX, maxY int) {
 	b := img.Bounds()
 	minX, minY, maxX, maxY = b.Max.X, b.Max.Y, -1, -1
@@ -449,6 +464,161 @@ func TestScriptInkPlaceTransition(t *testing.T) {
 				t.Errorf("settled %s transition differs from a fresh Shanghai render", tc.name)
 			}
 		})
+	}
+}
+
+func TestScriptTextPlacementFillsGlyphs(t *testing.T) {
+	const size = 200
+	dir := t.TempDir()
+	greenPath := writeTestPNG(t, dir, "green.png", color.RGBA{R: 0, G: 200, B: 0, A: 255})
+	bluePath := writeTestPNG(t, dir, "blue.png", color.RGBA{R: 0, G: 0, B: 220, A: 255})
+	text := renderScriptPlacement(t, "", greenPath, wallpaperPlacementText, size)
+	for _, pt := range [][2]int{{20, 20}, {size - 30, 20}, {size / 2, 8}} {
+		if c := pixelAt(text, pt[0], pt[1]); c.A != 0 {
+			t.Errorf("text placement pixel at %v = %v, want transparent window outside the glyphs", pt, c)
+		}
+	}
+	cover := renderScriptPlacement(t, "", greenPath, "", size)
+	if c := pixelAt(cover, 20, 20); !isBackgroundGreen(c) {
+		t.Errorf("cover placement corner pixel = %v, want green window", c)
+	}
+	if bytes.Equal(text.Pix, cover.Pix) {
+		t.Fatal("text placement renders identically to cover")
+	}
+	blue := renderScriptPlacement(t, "", bluePath, wallpaperPlacementText, size)
+	if bytes.Equal(text.Pix, blue.Pix) {
+		t.Fatal("text placement renders identically over green and blue wallpapers")
+	}
+	mask := inkMask(renderScriptInk(t, "", false, false, langEN, size, ""))
+	gr, gg, _, gn := maskAverages(text, mask)
+	_, bgr, bb, bn := maskAverages(blue, mask)
+	if gn < 100 || bn < 100 {
+		t.Fatalf("glyph mask samples green=%v blue=%v, want enough glyph pixels", gn, bn)
+	}
+	if gg-gr < 60 {
+		t.Errorf("green wallpaper glyph g-r = %.1f, want green-dominant ink in the glyphs", gg-gr)
+	}
+	if bb-bgr < 60 {
+		t.Errorf("blue wallpaper glyph b-g = %.1f, want blue-dominant ink in the glyphs", bb-bgr)
+	}
+}
+
+func TestDynamicWallpaperFillsScriptGlyphs(t *testing.T) {
+	const size = 200
+	for _, spec := range []string{"live:aurora", dayCycleSpec} {
+		t.Run(spec, func(t *testing.T) {
+			w := &widget{face: faceScript, lang: langEN, pinned: defaultPinned}
+			w.now = func(time.Time) time.Time { return scriptInkTestNow }
+			if !w.setWallpaperSpec(spec) {
+				t.Fatalf("setWallpaperSpec(%q) failed", spec)
+			}
+			w.setWallpaperPlacement(wallpaperPlacementText)
+			tt := ui.NewTesterWith(w.view, size, size, ui.TesterOptions{Now: scriptInkTestNow})
+			tt.Frame()
+			first := tt.Image()
+			for _, pt := range [][2]int{{20, 20}, {size - 30, 20}, {size / 2, 8}} {
+				if c := pixelAt(first, pt[0], pt[1]); c.A != 0 {
+					t.Errorf("text placement corner pixel at %v = %v, want transparent window outside the glyphs", pt, c)
+				}
+			}
+			tt.Advance(2 * time.Second)
+			tt.Frame()
+			second := tt.Image()
+			for _, pt := range [][2]int{{20, 20}, {size - 30, 20}, {size / 2, 8}} {
+				if c := pixelAt(second, pt[0], pt[1]); c.A != 0 {
+					t.Errorf("text placement corner pixel at %v after two seconds = %v, want transparent window outside the glyphs", pt, c)
+				}
+			}
+			if bytes.Equal(first.Pix, second.Pix) {
+				t.Error("text placement renders identical frames two seconds apart, want the animated wallpaper inside the glyphs")
+			}
+			cover := renderScriptPlacement(t, "", spec, "", size)
+			if bytes.Equal(first.Pix, cover.Pix) {
+				t.Fatal("text placement renders identically to cover")
+			}
+			for _, pt := range [][2]int{{20, 20}, {size - 30, 20}} {
+				if c := pixelAt(cover, pt[0], pt[1]); c.A == 0 {
+					t.Errorf("cover corner pixel at %v = %v, want opaque wallpaper", pt, c)
+				}
+			}
+			mask := inkMask(renderScriptInk(t, "", false, false, langEN, size, ""))
+			_, _, _, n := maskAverages(first, mask)
+			if n < 100 {
+				t.Errorf("glyph mask samples = %v, want enough glyph pixels carrying the wallpaper", n)
+			}
+		})
+	}
+}
+
+func TestFlipFaceIgnoresTextPlacement(t *testing.T) {
+	dir := t.TempDir()
+	path := writeTestPNG(t, dir, "green.png", color.RGBA{R: 0, G: 200, B: 0, A: 255})
+	now := time.Date(2026, 6, 15, 10, 8, 42, 0, time.UTC)
+	render := func(placement string) []byte {
+		cfg := wallpaperConfig{Mode: wallpaperModeSingle, Spec: path, Placement: placement}
+		w := &widget{
+			face:       faceFlip,
+			hour12:     true,
+			pinned:     defaultPinned,
+			wallpaper:  cfg,
+			wallpapers: faceWallpapers{faceBackgroundFlip: cfg, faceBackgroundScript: defaultWallpaperConfig()},
+		}
+		tt := ui.NewTesterWith(w.view, testSize, testSize, ui.TesterOptions{Now: now})
+		tt.Frame()
+		top := toolbarHeight + 30
+		h := testSize - top - resizeZone
+		return litRegion(tt.Image(), 0, top, testSize, h)
+	}
+	if !bytes.Equal(render(wallpaperPlacementText), render("")) {
+		t.Error("flip face pixels changed by wallpaper placement text")
+	}
+}
+
+func TestScriptTextPlacementPlaceTransition(t *testing.T) {
+	const size = 200
+	dir := t.TempDir()
+	greenPath := writeTestPNG(t, dir, "green.png", color.RGBA{R: 0, G: 200, B: 0, A: 255})
+	w := &widget{face: faceScript, pinned: defaultPinned}
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	if !w.setWallpaperSpec(greenPath) {
+		t.Fatal("setWallpaperSpec failed")
+	}
+	w.setWallpaperPlacement(wallpaperPlacementText)
+	tt := ui.NewTesterWith(w.view, size, size, ui.TesterOptions{Now: now})
+	tt.Frame()
+	before := append([]byte(nil), tt.Image().Pix...)
+	idx, ok := clock.FindPlace("shanghai")
+	if !ok {
+		t.Fatal("missing shanghai place")
+	}
+	w.zone = idx
+	tt.Frame()
+	if !w.placeAnimating {
+		t.Fatal("text placement place transition did not start")
+	}
+	w.placeAnimStart = w.placeAnimStart.Add(-placeAnimDuration * 45 / 100)
+	tt.Advance(20 * time.Millisecond)
+	mid := append([]byte(nil), tt.Image().Pix...)
+	if bytes.Equal(before, mid) {
+		t.Error("text placement transition did not move mid-flight")
+	}
+	w.placeAnimStart = w.placeAnimStart.Add(-placeAnimDuration * 60 / 100)
+	tt.Advance(20 * time.Millisecond)
+	settled := tt.Image()
+	if w.placeAnimating {
+		t.Fatal("place transition still active after settling")
+	}
+	fresh := &widget{face: faceScript, zone: idx, pinned: defaultPinned}
+	if !fresh.setWallpaperSpec(greenPath) {
+		t.Fatal("fresh setWallpaperSpec failed")
+	}
+	fresh.setWallpaperPlacement(wallpaperPlacementText)
+	ftt := ui.NewTesterWith(fresh.view, size, size, ui.TesterOptions{Now: tt.Now()})
+	ftt.Frame()
+	top := toolbarHeight + 30
+	h := size - top - resizeZone
+	if !bytes.Equal(litRegion(settled, 0, top, size, h), litRegion(ftt.Image(), 0, top, size, h)) {
+		t.Error("settled text placement transition differs from a fresh render")
 	}
 }
 

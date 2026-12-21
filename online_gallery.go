@@ -895,7 +895,7 @@ func (w *widget) applyOnlineBackground(id string, bmp *ui.Bitmap) {
 		w.toggleRotationItem(spec)
 		return
 	}
-	w.wallpaper = wallpaperConfig{Mode: wallpaperModeSingle, Spec: spec}
+	w.wallpaper = w.singleModeConfig(spec)
 	w.background = bmp
 	w.backgroundSpec = spec
 	w.backgroundErr = false

@@ -120,9 +120,9 @@ func (s *settingsWindow) previousHoverCard(c *ui.Context, btn ui.Element, st fac
 			drawLeftSpan(p, r.X+2, r.Y+r.H/2, ui.Span{Text: label, Size: 11, Weight: 700, Color: idleLabelColor})
 		})
 		ui.Box(c).Height(settingsPreviousHoverPreviewH).Draw(func(p *ui.Painter, r ui.Rect) {
-			drawFacePreviewSurface(p, r, radiusTile, st)
+			fill := drawFacePreviewSurface(p, r, radiusTile, st)
 			p.Clip(r, radiusTile, func() {
-				st.paintFace(p, r, st.face, 0)
+				st.paintFace(p, r, st.face, 0, fill)
 			})
 		})
 	})

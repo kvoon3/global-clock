@@ -9,6 +9,8 @@ const (
 	wallpaperModeSingle   = "single"
 	wallpaperModeRotation = "rotation"
 
+	wallpaperPlacementText = "text"
+
 	defaultRotationMinutes = 15
 )
 
@@ -16,6 +18,7 @@ var rotationIntervalOptions = []int{5, 15, 30, 60, 1440}
 
 type wallpaperConfig struct {
 	Mode            string   `json:"mode,omitempty"`
+	Placement       string   `json:"placement,omitempty"`
 	Spec            string   `json:"spec,omitempty"`
 	Pool            []string `json:"pool,omitempty"`
 	IntervalMinutes int      `json:"intervalMinutes,omitempty"`
@@ -57,11 +60,19 @@ func normalizeWallpaperSpec(spec string) string {
 	return spec
 }
 
+func normalizeWallpaperPlacement(placement string) string {
+	if strings.EqualFold(strings.TrimSpace(placement), wallpaperPlacementText) {
+		return wallpaperPlacementText
+	}
+	return ""
+}
+
 func normalizeWallpaperConfig(cfg wallpaperConfig) wallpaperConfig {
 	cfg.Mode = strings.ToLower(strings.TrimSpace(cfg.Mode))
 	if cfg.Mode != wallpaperModeRotation {
 		cfg.Mode = wallpaperModeSingle
 	}
+	cfg.Placement = normalizeWallpaperPlacement(cfg.Placement)
 	cfg.Spec = normalizeWallpaperSpec(cfg.Spec)
 	if cfg.Mode == wallpaperModeSingle {
 		cfg.Pool = nil
