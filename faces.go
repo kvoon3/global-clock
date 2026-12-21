@@ -40,6 +40,8 @@ func faceByName(name string) (int, bool) {
 
 const handFont = "Segoe Script, Ink Free, Bradley Hand, Marker Felt, Noteworthy, Snell Roundhand"
 
+const scriptProbeSize = 100
+
 const (
 	faceMargin = 10
 
@@ -215,6 +217,13 @@ func scriptTimeText(t time.Time, hour12 bool, lang Lang) string {
 	return fmt.Sprintf("%d:%02d %s", h, t.Minute(), start)
 }
 
+func fitScriptSize(pw, ph, maxW, maxH float32) float32 {
+	if pw <= 0 || ph <= 0 {
+		return scriptProbeSize
+	}
+	return scriptProbeSize * min(maxW/pw, maxH/ph)
+}
+
 func drawScriptFace(p *ui.Painter, r ui.Rect, now time.Time, trans faceTransition, dark, hour12 bool, lang Lang, handFamily string, scriptColor string, topInset float32) {
 	kind := scriptInkKind(scriptColor)
 	preset, _ := scriptInkPresetFor(scriptColor)
@@ -226,17 +235,8 @@ func drawScriptFace(p *ui.Painter, r ui.Rect, now time.Time, trans faceTransitio
 	spanFor := func(s string, size float32, color ui.Color) ui.Span {
 		return ui.Span{Text: s, Font: handFamily, Size: size, Weight: 600, Color: color}
 	}
-	const probeSize = 100
-	pw, ph := centeredSpanSize(spanFor(text, probeSize, ink))
-	size := float32(probeSize)
-	maxW := r.W * 0.94
-	maxH := r.H * 0.80
-	if pw > maxW {
-		size *= maxW / pw
-	}
-	if ph > maxH {
-		size *= maxH / ph
-	}
+	pw, ph := centeredSpanSize(spanFor(text, scriptProbeSize, ink))
+	size := fitScriptSize(pw, ph, r.W*0.94, r.H*0.80)
 	drawAt := func(s string, alpha, dy float32) {
 		if alpha <= 0.001 || s == "" {
 			return
