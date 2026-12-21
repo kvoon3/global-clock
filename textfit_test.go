@@ -55,7 +55,7 @@ func TestScriptFaceTextScalesWithWindow(t *testing.T) {
 		size           int
 		wRatio, hRatio float64
 	}
-	var samples []sample
+	samples := make([]sample, 0, 3)
 	for _, size := range []int{130, 200, 320} {
 		w, h := inkBox(size)
 		t.Logf("size=%d ink %dx%d ratio w=%.3f h=%.3f", size, w, h, float64(w)/float64(size), float64(h)/float64(size))
