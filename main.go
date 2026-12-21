@@ -18,91 +18,97 @@ import (
 const appVersion = "0.6.1"
 
 type widget struct {
-	now                 func(time.Time) time.Time
-	zone                int
-	face                int
-	theme               string
-	systemDark          bool
-	hour12              bool
-	handFont            string
-	settingsTab         int
-	pinned              bool
-	dragging            bool
-	interacting         bool
-	menu                dropdownKind
-	menuHost            dropdownHost
-	placeAnchor         ui.Rect
-	faceAnchor          ui.Rect
-	windowSize          int
-	dragStartX          float32
-	dragStartY          float32
-	dragStart           int
-	dragSide            int
-	dragMax             int
-	workLimit           func() int
-	resize              func(int)
-	resizeCentered      func(int)
-	closeWin            func()
-	pin                 func(bool)
-	saveLook            func(prefs)
-	checkUpdate         func()
-	openWhatsNew        func()
-	openSettings        func()
-	updateAvailable     string
-	refresh             func()
-	pinChanged          func(bool)
-	settingsWin         *settingsWindow
-	tray                *trayController
-	present             func()
-	lang                Lang
-	systemLang          Lang
-	langPref            string
-	loginOpen           func() bool
-	loginSet            func(bool) error
-	startAtLogin        bool
-	loginErr            bool
-	pinnedPlaces        []string
-	zoneReady           bool
-	prevZone            int
-	placeFromHands      clock.Hands
-	placeFromText       string
-	placeFromZone       int
-	placeAnimStart      time.Time
-	placeAnimating      bool
-	faceReady           bool
-	prevFace            int
-	switchFrom          int
-	switchStart         time.Time
-	switchAnimating     bool
-	animFace            int
-	flipDigits          string
-	flipFrom            string
-	flipStart           time.Time
-	flipAnimating       bool
-	scriptColor         string
-	pickerOpen          bool
-	zonePickerOpen      bool
-	previousPreviewOpen bool
-	faceSubTab          int
-	onlineLoadedCount   int
-	previewEpoch        time.Time
-	pickerColor         ui.Color
-	deferPersistence    bool
-	draft               bool
-	previousLook        *prefs
-	sampleColor         colorSampler
-	makeEyedropPreview  func() eyedropPreview
-	onMain              func(func())
-	wallpapers          faceWallpapers
-	wallpaper           wallpaperConfig
-	background          *ui.Bitmap
-	backgroundSpec      string
-	backgroundCache     map[string]*ui.Bitmap
-	backgroundErr       bool
-	wallpaperEpoch      time.Time
-	backgroundPicker    func(title string, parent *mygo.Window) (string, error)
-	backgroundParent    func() *mygo.Window
-	gallery             *onlineGallery
+	now                   func(time.Time) time.Time
+	zone                  int
+	face                  int
+	theme                 string
+	systemDark            bool
+	hour12                bool
+	handFont              string
+	settingsTab           int
+	pinned                bool
+	dragging              bool
+	interacting           bool
+	menu                  dropdownKind
+	menuHost              dropdownHost
+	placeAnchor           ui.Rect
+	faceAnchor            ui.Rect
+	windowSize            int
+	dragStartX            float32
+	dragStartY            float32
+	dragStart             int
+	dragSide              int
+	dragMax               int
+	workLimit             func() int
+	resize                func(int)
+	resizeCentered        func(int)
+	closeWin              func()
+	pin                   func(bool)
+	saveLook              func(prefs)
+	checkUpdate           func()
+	openWhatsNew          func()
+	openSettings          func()
+	updateAvailable       string
+	refresh               func()
+	pinChanged            func(bool)
+	settingsWin           *settingsWindow
+	tray                  *trayController
+	present               func()
+	lang                  Lang
+	systemLang            Lang
+	langPref              string
+	loginOpen             func() bool
+	loginSet              func(bool) error
+	startAtLogin          bool
+	loginErr              bool
+	pinnedPlaces          []string
+	zoneReady             bool
+	prevZone              int
+	placeFromHands        clock.Hands
+	placeFromText         string
+	placeFromZone         int
+	placeAnimStart        time.Time
+	placeAnimating        bool
+	faceReady             bool
+	prevFace              int
+	switchFrom            int
+	switchStart           time.Time
+	switchAnimating       bool
+	animFace              int
+	flipDigits            string
+	flipFrom              string
+	flipStart             time.Time
+	flipAnimating         bool
+	scriptColor           string
+	pickerOpen            bool
+	zonePickerOpen        bool
+	previousPreviewOpen   bool
+	faceSubTab            int
+	onlineLoadedCount     int
+	previewEpoch          time.Time
+	pickerColor           ui.Color
+	deferPersistence      bool
+	draft                 bool
+	previousLook          *prefs
+	sampleColor           colorSampler
+	makeEyedropPreview    func() eyedropPreview
+	onMain                func(func())
+	wallpapers            faceWallpapers
+	wallpaper             wallpaperConfig
+	background            *ui.Bitmap
+	backgroundSpec        string
+	backgroundCache       map[string]*ui.Bitmap
+	backgroundErr         bool
+	wallpaperEpoch        time.Time
+	fillCanvas            *ui.Canvas
+	fillCanvasSize        [2]int
+	fillCanvasKey         canvasFillKey
+	previewFillCanvas     *ui.Canvas
+	previewFillCanvasSize [2]int
+	previewFillKey        canvasFillKey
+	backgroundPicker      func(title string, parent *mygo.Window) (string, error)
+	backgroundParent      func() *mygo.Window
+	gallery               *onlineGallery
 }
 
 var (
@@ -701,7 +707,7 @@ func (w *widget) view(c *ui.Context) {
 	root := c.Root()
 	root.Background(ui.Transparent).DragWindow()
 	root.HandleInput(w.handlePointer)
-	wSize, hSize := c.Size()
+	wSize, _ := c.Size()
 	w.windowSize = int(math.Round(float64(wSize)))
 	rawNow := c.Now()
 	now := rawNow.In(w.place().Zone)
@@ -795,15 +801,35 @@ func (w *widget) view(c *ui.Context) {
 	if isStaticWallpaperSpec(activeWallpaper) {
 		staticBitmap = w.bitmapForWallpaper(activeWallpaper)
 	}
-	var textFill scriptInkFill
-	if w.face == faceScript && w.wallpaper.Placement == wallpaperPlacementText && staticBitmap != nil {
-		textFill = scriptInkFill{bitmap: staticBitmap, origin: [2]float32{0, 0}, full: [2]float32{wSize, hSize}}
-	}
 	showDynamic := isDynamicWallpaperSpec(activeWallpaper)
 	wallpaperHour := dayCycleHour(now)
 	wallpaperTime := liveWallpaperElapsed(rawNow, &w.wallpaperEpoch)
+	textPlacement := w.face == faceScript && w.wallpaper.Placement == wallpaperPlacementText
+	fillBacked := textPlacement && (showDynamic || staticBitmap != nil)
+	var fillNow scriptInkFill
 	ui.Box(c).Grow(1).Draw(func(p *ui.Painter, r ui.Rect) {
-		if activeWallpaper == "" || textFill.present() {
+		if activeWallpaper == "" {
+			return
+		}
+		if textPlacement {
+			if showDynamic {
+				px := int(math.Ceil(float64(r.W) * float64(p.Scale())))
+				py := int(math.Ceil(float64(r.H) * float64(p.Scale())))
+				key := canvasFillKey{spec: activeWallpaper, hour: wallpaperHour, elapsed: wallpaperTime}
+				cv, size := ensureCanvas(w.fillCanvas, w.fillCanvasSize, px, py)
+				if cv != w.fillCanvas || w.fillCanvasKey != key {
+					cv.Draw(p, func(cp *ui.Painter) {
+						drawDynamicWallpaper(cp, ui.Rect{X: 0, Y: 0, W: r.W, H: r.H}, activeWallpaper, wallpaperHour, wallpaperTime, 0)
+					})
+					w.fillCanvasKey = key
+				}
+				w.fillCanvas, w.fillCanvasSize = cv, size
+				fillNow = scriptInkFill{bitmap: cv.Bitmap(), origin: [2]float32{r.X, r.Y}, full: [2]float32{r.W, r.H}}
+				return
+			}
+			if staticBitmap != nil {
+				fillNow = scriptInkFill{bitmap: staticBitmap, origin: [2]float32{r.X, r.Y}, full: [2]float32{r.W, r.H}}
+			}
 			return
 		}
 		p.Clip(r, 18, func() {
@@ -820,12 +846,12 @@ func (w *widget) view(c *ui.Context) {
 		faceDraw := func(face int, faceAnim faceAnim) func(p *ui.Painter, r ui.Rect) {
 			return func(p *ui.Painter, r ui.Rect) {
 				fr := ui.Rect{X: r.X, Y: r.Y + inset, W: r.W, H: r.H - inset - band}
-				drawFace(p, fr, face, dark, w.hour12, now, hands, faceAnim, w.lang, trans, handFamily, w.scriptColor, inset, textFill)
+				drawFace(p, fr, face, dark, w.hour12, now, hands, faceAnim, w.lang, trans, handFamily, w.scriptColor, inset, fillNow)
 			}
 		}
 		layer := func(face int, faceAnim faceAnim) ui.Element {
 			outer := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0)
-			if face == faceScript && !textFill.present() {
+			if face == faceScript && !fillBacked {
 				if fx, ok := scriptGlassEffect(w.scriptColor, dark, float32(wSize)); ok {
 					outer.Children(func() {
 						ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Draw(faceDraw(face, faceAnim)).Effect(fx)

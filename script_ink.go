@@ -301,6 +301,20 @@ type scriptInkFill struct {
 
 func (f scriptInkFill) present() bool { return f.bitmap != nil }
 
+type canvasFillKey struct {
+	spec    string
+	hour    float32
+	elapsed float32
+}
+
+func ensureCanvas(cur *ui.Canvas, size [2]int, wPx, hPx int) (*ui.Canvas, [2]int) {
+	if cur != nil && size == [2]int{wPx, hPx} {
+		return cur, size
+	}
+	next := [2]int{max(wPx, 1), max(hPx, 1)}
+	return ui.NewCanvas(next[0], next[1]), next
+}
+
 func centeredSpanPlacement(span ui.Span, cx, cy float32) (layout *ui.TextLayout, x, y, w, h float32) {
 	layout = shapedSpan(span)
 	w, h = layout.Size()

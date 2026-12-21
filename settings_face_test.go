@@ -1354,6 +1354,63 @@ func TestFacePreviewTextPlacement(t *testing.T) {
 	}
 }
 
+func TestFacePreviewDynamicTextPlacement(t *testing.T) {
+	base := defaultSettingsNow()
+	w := &widget{
+		pinned:       defaultPinned,
+		pinnedPlaces: defaultPinnedPlaces(),
+		face:         faceScript,
+		lang:         langEN,
+		systemLang:   langEN,
+		wallpapers:   defaultFaceWallpapers(),
+		saveLook:     func(prefs) {},
+	}
+	if !w.setWallpaperSpec("live:aurora") {
+		t.Fatal("setWallpaperSpec live:aurora failed")
+	}
+	w.setWallpaperPlacement(wallpaperPlacementText)
+	view := func(c *ui.Context) {
+		st := w.facePreviewStateAt(previewFrameNow(w, c), facePreviewAnimate(w))
+		if !st.bg.dynamic || st.placement != wallpaperPlacementText {
+			t.Errorf("preview state dynamic=%v placement=%q, want animated aurora with text placement", st.bg.dynamic, st.placement)
+		}
+		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+			fill := drawFacePreviewSurface(p, r, 0, st)
+			p.Clip(r, 0, func() {
+				st.paintFace(p, r, st.face, 0, fill)
+			})
+		})
+	}
+	tt := ui.NewTesterWith(view, 120, 70, ui.TesterOptions{Now: base})
+	if !tt.FramePending() {
+		t.Fatal("dynamic text placement preview did not request animation frames")
+	}
+	first := snapshotRGBA(tt.Image())
+	for _, pt := range [][2]int{{3, 3}, {116, 3}, {3, 66}, {116, 66}} {
+		c := pixelAt(first, pt[0], pt[1])
+		if int(c.G) >= int(c.R)+12 {
+			t.Errorf("preview corner pixel at %v = %v, want the backdrop ground rather than the wallpaper", pt, c)
+		}
+	}
+	green := 0
+	for y := 2; y < 68; y++ {
+		for x := 2; x < 118; x++ {
+			c := pixelAt(first, x, y)
+			if int(c.G) >= int(c.R)+12 {
+				green++
+			}
+		}
+	}
+	if green < 100 {
+		t.Errorf("preview green-dominant pixels = %d, want glyph pixels carrying the aurora wallpaper", green)
+	}
+	tt.Advance(300 * time.Millisecond)
+	second := snapshotRGBA(tt.Image())
+	if d := faceRectDiffCount(first, second, ui.Rect{W: 120, H: 70}); d < 50 {
+		t.Errorf("preview changed %d pixels over 300ms, want the animated wallpaper inside the glyphs", d)
+	}
+}
+
 func TestFaceSubtabsLayoutOrder(t *testing.T) {
 	now := defaultSettingsNow()
 	w := &widget{

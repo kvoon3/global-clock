@@ -2,6 +2,7 @@ package main
 
 import (
 	"global-clock/clock"
+	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -46,17 +47,19 @@ func (b facePreviewBackground) present() bool {
 }
 
 type facePreviewState struct {
-	face        int
-	now         time.Time
-	hands       clock.Hands
-	dark        bool
-	hour12      bool
-	lang        Lang
-	handFamily  string
-	scriptColor string
-	bg          facePreviewBackground
-	fill        scriptInkFill
-	animate     bool
+	face             int
+	now              time.Time
+	hands            clock.Hands
+	dark             bool
+	hour12           bool
+	lang             Lang
+	handFamily       string
+	scriptColor      string
+	bg               facePreviewBackground
+	fill             scriptInkFill
+	placement        string
+	ensureFillCanvas func(wPx, hPx int, key canvasFillKey) (*ui.Canvas, bool)
+	animate          bool
 }
 
 func facePreviewInkLuminance(c ui.Color) float32 {
@@ -113,7 +116,7 @@ func drawFacePreviewBackdrop(p *ui.Painter, r ui.Rect, dark bool, face int, scri
 	p.Stroke(r, ui.RGBA(255, 255, 255, 0.10), radius, 1)
 }
 
-func drawFacePreviewSurface(p *ui.Painter, r ui.Rect, radius float32, st facePreviewState) {
+func drawFacePreviewSurface(p *ui.Painter, r ui.Rect, radius float32, st facePreviewState) scriptInkFill {
 	if bg := st.bg; bg.present() {
 		if bg.dynamic {
 			hour, elapsed, live := bg.hour, bg.elapsed, false
@@ -129,6 +132,21 @@ func drawFacePreviewSurface(p *ui.Painter, r ui.Rect, radius float32, st facePre
 				}
 				live = true
 			}
+			if st.placement == wallpaperPlacementText && st.ensureFillCanvas != nil {
+				wPx := int(math.Ceil(float64(r.W) * float64(p.Scale())))
+				hPx := int(math.Ceil(float64(r.H) * float64(p.Scale())))
+				cv, redraw := st.ensureFillCanvas(wPx, hPx, canvasFillKey{spec: bg.spec, hour: hour, elapsed: elapsed})
+				if redraw {
+					cv.Draw(p, func(cp *ui.Painter) {
+						drawDynamicWallpaper(cp, ui.Rect{X: 0, Y: 0, W: r.W, H: r.H}, bg.spec, hour, elapsed, 0)
+					})
+				}
+				drawFacePreviewBackdrop(p, r, st.dark, st.face, st.scriptColor, radius)
+				if live {
+					p.AnimationFrame()
+				}
+				return scriptInkFill{bitmap: cv.Bitmap(), origin: [2]float32{r.X, r.Y}, full: [2]float32{r.W, r.H}}
+			}
 			drawn := false
 			p.Clip(r, radius, func() {
 				drawn = drawDynamicWallpaper(p, r, bg.spec, hour, elapsed, 0)
@@ -138,17 +156,18 @@ func drawFacePreviewSurface(p *ui.Painter, r ui.Rect, radius float32, st facePre
 					p.AnimationFrame()
 				}
 				p.Stroke(r, ui.RGBA(255, 255, 255, 0.10), radius, 1)
-				return
+				return scriptInkFill{}
 			}
 		} else if !st.fill.present() {
 			p.Clip(r, radius, func() {
 				p.Image(bg.bitmap, r, ui.Cover)
 			})
 			p.Stroke(r, ui.RGBA(255, 255, 255, 0.10), radius, 1)
-			return
+			return scriptInkFill{}
 		}
 	}
 	drawFacePreviewBackdrop(p, r, st.dark, st.face, st.scriptColor, radius)
+	return st.fill
 }
 
 func previewFrameNow(w *widget, c *ui.Context) time.Time {
@@ -209,7 +228,17 @@ func (w *widget) facePreviewStateAt(now time.Time, animate bool) facePreviewStat
 		handFamily:  w.handFontFamily(),
 		scriptColor: w.scriptColor,
 		bg:          bg,
-		animate:     animate && bg.dynamic,
+		placement:   w.wallpaper.Placement,
+		ensureFillCanvas: func(wPx, hPx int, key canvasFillKey) (*ui.Canvas, bool) {
+			cv, size := ensureCanvas(w.previewFillCanvas, w.previewFillCanvasSize, wPx, hPx)
+			redraw := cv != w.previewFillCanvas || w.previewFillKey != key
+			w.previewFillCanvas, w.previewFillCanvasSize = cv, size
+			if redraw {
+				w.previewFillKey = key
+			}
+			return cv, redraw
+		},
+		animate: animate && bg.dynamic,
 	}
 	if face == faceScript && w.wallpaper.Placement == wallpaperPlacementText && !bg.dynamic {
 		st.fill = scriptInkFill{bitmap: bg.bitmap}
@@ -221,8 +250,7 @@ func facePreviewAnimate(w *widget) bool {
 	return w != nil && w.now == nil
 }
 
-func (st facePreviewState) paintFace(p *ui.Painter, r ui.Rect, face int, inset float32) {
-	fill := st.fill
+func (st facePreviewState) paintFace(p *ui.Painter, r ui.Rect, face int, inset float32, fill scriptInkFill) {
 	if fill.present() {
 		fill.origin = [2]float32{r.X, r.Y}
 		fill.full = [2]float32{r.W, r.H}
@@ -398,7 +426,8 @@ func (w *widget) settingsFaceTabs(c *ui.Context, cardW float32) {
 
 func facePreviewView(c *ui.Context, key, label string, cardW, h, radius float32, st facePreviewState) ui.Element {
 	box := ui.Box(c).Key(key).Label(label).Width(cardW).Height(h)
-	if st.face == faceScript && !st.fill.present() {
+	glassBacked := st.bg.present() && st.placement == wallpaperPlacementText
+	if st.face == faceScript && !glassBacked {
 		if fx, ok := scriptGlassEffect(st.scriptColor, st.dark, h); ok {
 			return box.Draw(func(p *ui.Painter, r ui.Rect) {
 				drawFacePreviewSurface(p, r, radius, st)
@@ -406,16 +435,16 @@ func facePreviewView(c *ui.Context, key, label string, cardW, h, radius float32,
 				outer := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0)
 				outer.Children(func() {
 					ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Draw(func(p *ui.Painter, r ui.Rect) {
-						st.paintFace(p, r, st.face, 0)
+						st.paintFace(p, r, st.face, 0, scriptInkFill{})
 					}).Effect(fx)
 				})
 			})
 		}
 	}
 	return box.Draw(func(p *ui.Painter, r ui.Rect) {
-		drawFacePreviewSurface(p, r, radius, st)
+		fill := drawFacePreviewSurface(p, r, radius, st)
 		p.Clip(r, radius, func() {
-			st.paintFace(p, r, st.face, 0)
+			st.paintFace(p, r, st.face, 0, fill)
 		})
 	})
 }
@@ -479,7 +508,7 @@ func (w *widget) settingsFaceCard(c *ui.Context, idx int, cellW float32, st face
 			}
 		}
 		p.Clip(mini, radiusTile, func() {
-			st.paintFace(p, fr, idx, 0)
+			st.paintFace(p, fr, idx, 0, scriptInkFill{})
 		})
 		drawCenteredSpan(p, r.X+r.W/2, r.Y+r.H-settingsFaceNameOffset, ui.Span{Text: label, Size: 12, Weight: 600, Color: nameColor})
 		width := float32(1)

@@ -503,6 +503,53 @@ func TestScriptTextPlacementFillsGlyphs(t *testing.T) {
 	}
 }
 
+func TestDynamicWallpaperFillsScriptGlyphs(t *testing.T) {
+	const size = 200
+	for _, spec := range []string{"live:aurora", dayCycleSpec} {
+		t.Run(spec, func(t *testing.T) {
+			w := &widget{face: faceScript, lang: langEN, pinned: defaultPinned}
+			w.now = func(time.Time) time.Time { return scriptInkTestNow }
+			if !w.setWallpaperSpec(spec) {
+				t.Fatalf("setWallpaperSpec(%q) failed", spec)
+			}
+			w.setWallpaperPlacement(wallpaperPlacementText)
+			tt := ui.NewTesterWith(w.view, size, size, ui.TesterOptions{Now: scriptInkTestNow})
+			tt.Frame()
+			first := tt.Image()
+			for _, pt := range [][2]int{{20, 20}, {size - 30, 20}, {size / 2, 8}} {
+				if c := pixelAt(first, pt[0], pt[1]); c.A != 0 {
+					t.Errorf("text placement corner pixel at %v = %v, want transparent window outside the glyphs", pt, c)
+				}
+			}
+			tt.Advance(2 * time.Second)
+			tt.Frame()
+			second := tt.Image()
+			for _, pt := range [][2]int{{20, 20}, {size - 30, 20}, {size / 2, 8}} {
+				if c := pixelAt(second, pt[0], pt[1]); c.A != 0 {
+					t.Errorf("text placement corner pixel at %v after two seconds = %v, want transparent window outside the glyphs", pt, c)
+				}
+			}
+			if bytes.Equal(first.Pix, second.Pix) {
+				t.Error("text placement renders identical frames two seconds apart, want the animated wallpaper inside the glyphs")
+			}
+			cover := renderScriptPlacement(t, "", spec, "", size)
+			if bytes.Equal(first.Pix, cover.Pix) {
+				t.Fatal("text placement renders identically to cover")
+			}
+			for _, pt := range [][2]int{{20, 20}, {size - 30, 20}} {
+				if c := pixelAt(cover, pt[0], pt[1]); c.A == 0 {
+					t.Errorf("cover corner pixel at %v = %v, want opaque wallpaper", pt, c)
+				}
+			}
+			mask := inkMask(renderScriptInk(t, "", false, false, langEN, size, ""))
+			_, _, _, n := maskAverages(first, mask)
+			if n < 100 {
+				t.Errorf("glyph mask samples = %v, want enough glyph pixels carrying the wallpaper", n)
+			}
+		})
+	}
+}
+
 func TestFlipFaceIgnoresTextPlacement(t *testing.T) {
 	dir := t.TempDir()
 	path := writeTestPNG(t, dir, "green.png", color.RGBA{R: 0, G: 200, B: 0, A: 255})

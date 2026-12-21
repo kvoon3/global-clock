@@ -419,17 +419,11 @@ func TestBackgroundPlacementRowOnScriptFace(t *testing.T) {
 	if w.wallpaper.Placement != "" || len(saved) != 0 {
 		t.Errorf("base placement = %q saved=%+v, want untouched before Save", w.wallpaper.Placement, saved)
 	}
-	if hasLabel(st.tt, "Live wallpapers stay full window.") {
-		t.Error("dynamic wallpaper hint shown without a dynamic spec selected")
-	}
 	scrollSubLabelFully(st, "Aurora Flow")
 	st.click("Aurora Flow")
 	st.settle()
 	if draft.wallpaper.Spec != "live:aurora" {
 		t.Fatalf("draft spec after Aurora Flow = %q, want live:aurora", draft.wallpaper.Spec)
-	}
-	if !hasLabel(st.tt, "Live wallpapers stay full window.") {
-		t.Error("dynamic wallpaper hint missing with live:aurora selected")
 	}
 	scrollSubLabelFully(st, "Full window")
 	st.click("Full window")

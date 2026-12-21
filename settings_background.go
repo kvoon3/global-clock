@@ -120,9 +120,6 @@ func (w *widget) settingsBackgroundSection(c *ui.Context, cardW float32) {
 				settingsChoice(c, "settings-bg-place-cover", w.lang.tr("settings_background_placement_cover"), w.wallpaper.Placement != wallpaperPlacementText, func() { w.setWallpaperPlacement("") })
 				settingsChoice(c, "settings-bg-place-text", w.lang.tr("settings_background_placement_text"), w.wallpaper.Placement == wallpaperPlacementText, func() { w.setWallpaperPlacement(wallpaperPlacementText) })
 			})
-			if rotating || isDynamicWallpaperSpec(w.wallpaper.Spec) {
-				ui.Text(c, w.lang.tr("settings_background_placement_hint")).FontSize(11).TextColor(idleLabelColor.Alpha(0.72)).SingleLine()
-			}
 		}
 		statusSpec := w.activeWallpaperSpec(w.wallpaperNow())
 		statusColor := uiTextColor
