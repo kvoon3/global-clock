@@ -9,18 +9,25 @@ A small desktop clock widget for macOS and Windows, written in pure Go with
 
 - 54 time zones. China · Shanghai and Serbia · Belgrade are pinned on top; pin
   or unpin any place from the menu.
-- Six faces: classic analogue, handwritten, flip clock, handwritten text
+- Seven faces: classic analogue, handwritten, flip clock, handwritten text
   (`HH:mm` in the script font, sized to fill the window), an iOS clock
   face replicating the Apple Clock app icon from iOS 11 through 18 (black
   rounded-square tile, white dial with 12 SF-style numerals and no tick
   marks, black hands with blurred shadows, orange second hand; the dark
   variant is the iOS 18 dark icon with a dark gray dial, white numerals
-  and hands, and the gold second hand), and an iOS 26 clock face in the
+  and hands, and the gold second hand), an iOS 26 clock face in the
   Liquid Glass redesign (the tile itself is the face: 60 minute ticks with
   longer hour marks, 12/3/6/9 numerals, black hands, orange second hand,
-  dark tile in dark mode). Both iOS faces have smooth-sweeping hands and
-  stay on a 12-hour dial. Every other face supports light and dark themes
-  and 12-hour or 24-hour time. Small analogue dials
+  dark tile in dark mode), and Riso Christmas, a risograph poster on cream
+  or charcoal paper with oversized Bricolage Grotesque time, a breathing
+  red misregistration layer that stamps on each new minute, offset pills, a
+  cut-paper tree with a spinning star, a 25 starburst sticker, halftone dots
+  and paper grain, and a seamless cobalt marquee band. The Riso face runs a
+  30 fps loop (marquee, sticker bob, misregistration, tree star, falling
+  confetti) that stops for fixed-time shots and hidden windows, and drops
+  microcopy, texture and most confetti at tiny sizes. Both iOS faces have
+  smooth-sweeping hands and stay on a 12-hour dial. Every other face supports
+  light and dark themes and 12-hour or 24-hour time. Small analogue dials
   simplify their ticks and numerals as they shrink; handwritten text keeps its
   visible ink horizontally centered at small sizes. Switching faces crossfades
   with blur and scale instead of sliding vertically.
@@ -146,10 +153,11 @@ Render a fixed time:
 ./global-clock --shot=10:08:42 --face=script --lang=zh-Hans --out=script.png
 ```
 
-`--face` takes `classic`, `handwritten`, `flip` or `script`; add `--dark` or
-`--hour12`. `--zone` takes a place id (`tokyo`, `belgrade`), a city or country
-name in English or Chinese, or the legacy aliases `Shenzhen` / `Huizhou`. Set
-`GLOBAL_CLOCK_DATA_DIR` to give an instance its own settings.json.
+`--face` takes `classic`, `handwritten`, `flip`, `script`, `ios`, `ios26` or
+`riso`; add `--dark` or `--hour12`. `--zone` takes a place id (`tokyo`,
+`belgrade`), a city or country name in English or Chinese, or the legacy
+aliases `Shenzhen` / `Huizhou`. Set `GLOBAL_CLOCK_DATA_DIR` to give an
+instance its own settings.json.
 
 Signed builds, the Windows installer and the macOS package come from
 `go tool mygo build`; `.github/workflows/release.yml` builds the macOS assets
@@ -173,7 +181,9 @@ trials are in [docs/LINT.md](docs/LINT.md).
 
 [MIT](LICENSE). Release notes in [CHANGELOG.md](CHANGELOG.md); deferred faces
 in [ROADMAP.md](ROADMAP.md). The bundled fonts under `resources/fonts` use the
-SIL Open Font License; their licenses are in `resources/fonts/licenses`. The
-bundled background photos are from Unsplash under the Unsplash License; their
-sources are listed in `resources/backgrounds/CREDITS.md`. Further dynamic
-background ideas are noted in `ROADMAP.md`.
+SIL Open Font License, including the Riso poster families (Bricolage
+Grotesque, Space Mono and Unbounded); their licenses are in
+`resources/fonts/licenses`. The bundled background photos are from Unsplash
+under the Unsplash License; their sources are listed in
+`resources/backgrounds/CREDITS.md`. Further dynamic background ideas are
+noted in `ROADMAP.md`.
