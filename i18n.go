@@ -59,6 +59,7 @@ var translations = map[Lang]map[string]string{
 		"face_script":                               "Handwritten text",
 		"face_ios":                                  "iOS clock",
 		"face_ios26":                                "iOS 26 clock",
+		"face_riso":                                 "Riso Christmas",
 		"pinned":                                    "Pinned",
 		"all_places":                                "All places",
 		"pin_place_fmt":                             "Pin %s",
@@ -288,6 +289,7 @@ var translations = map[Lang]map[string]string{
 		"face_script":                               "手写文字",
 		"face_ios":                                  "iOS 时钟",
 		"face_ios26":                                "iOS 26 时钟",
+		"face_riso":                                 "孔版圣诞",
 		"pinned":                                    "置顶",
 		"all_places":                                "全部地区",
 		"pin_place_fmt":                             "置顶 %s",
@@ -660,6 +662,8 @@ func (l Lang) faceLabel(face int) string {
 		return l.tr("face_ios")
 	case faceIOS26:
 		return l.tr("face_ios26")
+	case faceRiso:
+		return l.tr("face_riso")
 	}
 	return l.tr("face_classic")
 }

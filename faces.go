@@ -18,10 +18,11 @@ const (
 	faceScript
 	faceIOS
 	faceIOS26
+	faceRiso
 	faceCount
 )
 
-var faceNames = [faceCount]string{"classic", "handwritten", "flip", "script", "ios", "ios26"}
+var faceNames = [faceCount]string{"classic", "handwritten", "flip", "script", "ios", "ios26", "riso"}
 
 type faceAnim struct {
 	Active   bool
@@ -193,6 +194,8 @@ func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Ti
 		drawIOSFace(p, r, now, dark)
 	case faceIOS26:
 		drawIOS26Face(p, r, now, dark)
+	case faceRiso:
+		drawRisoFace(p, r, now, dark, hour12)
 	default:
 		drawClassicFace(p, r, hands, dark, hour12)
 	}

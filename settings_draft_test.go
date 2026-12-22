@@ -60,8 +60,7 @@ func TestSettingsFaceDraftSaveAndDesktopIsolation(t *testing.T) {
 	if _, ok := st.tt.Find("Unsaved face changes"); !ok {
 		t.Error("unsaved hint not shown after face draft change")
 	}
-	st.tt.Scroll(float32(settingsPad+settingsSidebarW+settingsBodyGap+settingsContentW/2), 500, 0, 400)
-	st.frame()
+	bringFaceLabelIntoView(st, "Caveat")
 	st.click("Caveat")
 	st.frame()
 	if st.s.w.handFont != "caveat" || w.handFont != "" {
@@ -80,8 +79,7 @@ func TestSettingsFaceDraftSaveAndDesktopIsolation(t *testing.T) {
 	if _, ok := st.tt.Find("Unsaved face changes"); ok {
 		t.Error("unsaved hint still shown after Save")
 	}
-	st.tt.Scroll(float32(settingsPad+settingsSidebarW+settingsBodyGap+settingsContentW/2), 500, 0, -800)
-	st.frame()
+	scrollFaceTop(st)
 	st.click("Classic face")
 	st.frame()
 	if st.s.w.face != faceClassic || w.face != faceScript {

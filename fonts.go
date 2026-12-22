@@ -26,6 +26,18 @@ var dancingFontData []byte
 //go:embed resources/fonts/pacifico.ttf
 var pacificoFontData []byte
 
+//go:embed resources/fonts/bricolage.ttf
+var bricolageFontData []byte
+
+//go:embed resources/fonts/spacemono.ttf
+var spaceMonoFontData []byte
+
+//go:embed resources/fonts/spacemonobold.ttf
+var spaceMonoBoldFontData []byte
+
+//go:embed resources/fonts/unbounded.ttf
+var unboundedFontData []byte
+
 //go:embed resources/fonts/licenses
 var handFontLicenses embed.FS
 
@@ -59,6 +71,25 @@ func init() {
 		if err := ui.RegisterFont(opt.Data, opt.Family); err != nil {
 			handFontRegisterErrors = append(handFontRegisterErrors, err)
 			log.Printf("global-clock: registering %s font: %v", opt.Name, err)
+		}
+	}
+}
+
+func init() {
+	for _, font := range []struct {
+		family string
+		data   []byte
+	}{
+		{risoBricolage, bricolageFontData},
+		{risoSpaceMono, spaceMonoFontData},
+		{risoSpaceMono, spaceMonoBoldFontData},
+		{risoUnbounded, unboundedFontData},
+	} {
+		if font.data == nil {
+			continue
+		}
+		if err := ui.RegisterFont(font.data, font.family); err != nil {
+			log.Printf("global-clock: registering %s font: %v", font.family, err)
 		}
 	}
 }

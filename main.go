@@ -896,7 +896,7 @@ func (w *widget) view(c *ui.Context) {
 	if activeMotion {
 		c.AnimationFrame()
 	}
-	if (w.face == faceIOS || w.face == faceIOS26) && !activeMotion && w.now == nil && !c.WindowHidden() {
+	if (w.face == faceIOS || w.face == faceIOS26 || w.face == faceRiso) && !activeMotion && w.now == nil && !c.WindowHidden() {
 		c.AnimationFrame()
 	}
 	next := now.Truncate(time.Second).Add(time.Second)
@@ -1312,6 +1312,10 @@ func drawFaceIcon(p *ui.Painter, face int, cx, cy, size float32, color ui.Color,
 		var dot ui.Path
 		dot.Circle(cx, cy, 1.3)
 		p.FillPath(&dot, color)
+	case faceRiso:
+		r := size * 0.27
+		p.FillPath(risoStar4Path(cx+r*0.2, cy+r*0.2, r, r*0.3, 0), risoRed)
+		p.FillPath(risoStar4Path(cx, cy, r, r*0.3, 0), color)
 	default:
 		rad := size * 0.27
 		var dial ui.Path
@@ -1372,7 +1376,7 @@ func main() {
 	utc := flag.String("utc", "", "render RFC3339 instant in the chosen place, write a PNG, and exit")
 	zone := flag.String("zone", "", "place to show: Shanghai, Belgrade, or a place id/name")
 	out := flag.String("out", "clock.png", "PNG path written by --shot or --utc")
-	faceFlag := flag.String("face", "", "face drawn by --shot or --utc: classic, handwritten, flip, or script")
+	faceFlag := flag.String("face", "", "face drawn by --shot or --utc: classic, handwritten, flip, script, ios, ios26, or riso")
 	darkFlag := flag.Bool("dark", false, "draw the dark face with --shot or --utc")
 	hour12Flag := flag.Bool("hour12", false, "use 12-hour time with --shot or --utc, or start live in 12-hour mode")
 	langFlag := flag.String("lang", "", "UI language: en or zh-Hans (default follows the system)")
