@@ -669,8 +669,12 @@ func TestPreviousFaceControlOpensFromOtherTab(t *testing.T) {
 		saveLook:     func(prefs) {},
 	}
 	st := newSettingsTester(t, w, now)
+	if st.s.w.settingsTab != settingsTabFace {
+		t.Fatalf("initial tab = %d, want face", st.s.w.settingsTab)
+	}
+	st.switchTab("General")
 	if st.s.w.settingsTab != settingsTabGeneral {
-		t.Fatalf("initial tab = %d, want general", st.s.w.settingsTab)
+		t.Fatalf("tab after General click = %d, want general", st.s.w.settingsTab)
 	}
 	st.click("Previous face")
 	st.settle()
