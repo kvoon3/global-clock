@@ -542,10 +542,7 @@ func TestUpdaterInstallCancelAndErrorResetInstalling(t *testing.T) {
 			}
 			close(release)
 			deadline := time.Now().Add(2 * time.Second)
-			for {
-				if u.snapshot().state == tc.state {
-					break
-				}
+			for u.snapshot().state != tc.state {
 				if time.Now().After(deadline) {
 					t.Fatalf("state after install %s = %v, want %v", tc.name, u.snapshot().state, tc.state)
 				}

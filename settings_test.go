@@ -379,7 +379,7 @@ func TestSettingsChineseTabs(t *testing.T) {
 	st.switchTab("关于")
 	assertSettingsLabelsInside(t, st.tt, []string{
 		"更新", "版本 " + currentAppVersion(), "有可用更新：v0.3.0",
-		"启动后自动检查，之后每天检查一次。", "检查更新", "打开发布页",
+		"启动后自动检查，之后每天检查一次。", "安装更新", "打开发布页",
 	}, st.width, st.height)
 	zw := &widget{
 		pinned:       defaultPinned,
