@@ -438,7 +438,8 @@ func TestSettingsFaceTabSwitchesDraftFace(t *testing.T) {
 		t.Errorf("preview y = %.1f, want fixed top %.1f", preview.Y, faceContentTop())
 	}
 	innerW := float32(settingsContentW - 2*settingsSectionPadH)
-	cellW := (innerW - settingsFaceCardGap) / 2
+	cols := responsiveGridCols(innerW, settingsFaceCardGap, settingsFaceCardMinW)
+	cellW, cellH := responsiveGridTile(innerW, settingsFaceCardGap, cols, settingsFaceCardAspect)
 	var cards [faceCount]ui.Rect
 	for i := 0; i < faceCount; i++ {
 		label := w.lang.faceLabel(i)
@@ -446,8 +447,8 @@ func TestSettingsFaceTabSwitchesDraftFace(t *testing.T) {
 		if !ok {
 			t.Fatalf("face card %q not found", label)
 		}
-		if r.H < settingsFaceCardH-0.5 {
-			scrollFaceContent(st, settingsFaceCardH-r.H+4)
+		if r.H < cellH-0.5 {
+			scrollFaceContent(st, cellH-r.H+4)
 			r, ok = st.tt.Find(label)
 			if !ok {
 				t.Fatalf("face card %q not found after scrolling", label)
@@ -455,18 +456,25 @@ func TestSettingsFaceTabSwitchesDraftFace(t *testing.T) {
 			scrollFaceTop(st)
 		}
 		cards[i] = r
-		if math.Abs(float64(r.W-cellW)) > 0.5 || math.Abs(float64(r.H-settingsFaceCardH)) > 0.5 {
-			t.Errorf("face card %q size = %.1fx%.1f, want %.1fx%d", label, r.W, r.H, cellW, settingsFaceCardH)
+		if math.Abs(float64(r.W-cellW)) > 0.5 || math.Abs(float64(r.H-cellH)) > 0.5 {
+			t.Errorf("face card %q size = %.1fx%.1f, want %.1fx%.1f", label, r.W, r.H, cellW, cellH)
 		}
 	}
-	if math.Abs(float64(cards[0].Y-cards[1].Y)) > 0.5 || math.Abs(float64(cards[2].Y-cards[3].Y)) > 0.5 {
-		t.Errorf("face cards not in two rows: %+v", cards)
+	for i := 0; i < cols && i < faceCount; i++ {
+		if math.Abs(float64(cards[i].Y-cards[0].Y)) > 0.5 {
+			t.Errorf("face cards in row 0 not aligned: %+v", cards)
+		}
 	}
-	if cards[2].Y <= cards[0].Y+cards[0].H {
-		t.Errorf("second face card row overlaps first: %+v", cards)
-	}
-	if gap := cards[2].Y - (cards[0].Y + cards[0].H); math.Abs(float64(gap-settingsFaceCardGap)) > 0.5 {
-		t.Errorf("face card row gap = %.1f, want %d", gap, settingsFaceCardGap)
+	if cols < faceCount {
+		if cards[cols].Y <= cards[0].Y+cards[0].H {
+			t.Errorf("second face card row overlaps first: %+v", cards)
+		}
+		if gap := cards[cols].Y - (cards[0].Y + cards[0].H); math.Abs(float64(gap-settingsFaceCardGap)) > 0.5 {
+			t.Errorf("face card row gap = %.1f, want %d", gap, settingsFaceCardGap)
+		}
+		if cols+1 < faceCount && math.Abs(float64(cards[cols+1].Y-cards[cols].Y)) > 0.5 {
+			t.Errorf("second face card row not aligned: %+v", cards)
+		}
 	}
 	if cardBorderBrightPixels(classicImg, cards[0]) < 200 {
 		t.Error("selected Classic face card has no visible highlight border")
@@ -720,8 +728,11 @@ func TestSettingsFaceFontSwitchUpdatesPreview(t *testing.T) {
 		}
 	}
 	caveatRect := bringFaceLabelIntoView(st, "Caveat")
-	if math.Abs(float64(caveatRect.W-((float32(settingsContentW-2*settingsSectionPadH)-settingsFontGap)/2))) > 0.5 || math.Abs(float64(caveatRect.H-settingsFontCellH)) > 0.5 {
-		t.Errorf("Caveat cell = %+v, want half-width %.1f x %d cell", caveatRect, (float32(settingsContentW-2*settingsSectionPadH)-settingsFontGap)/2, settingsFontCellH)
+	innerW := float32(settingsContentW - 2*settingsSectionPadH)
+	cols := responsiveGridCols(innerW, settingsFontGap, settingsFontMinW)
+	fontW, fontH := responsiveGridTile(innerW, settingsFontGap, cols, settingsFontAspect)
+	if math.Abs(float64(caveatRect.W-fontW)) > 0.5 || math.Abs(float64(caveatRect.H-fontH)) > 0.5 {
+		t.Errorf("Caveat cell = %+v, want %.1fx%.1f cell", caveatRect, fontW, fontH)
 	}
 	st.click("Caveat")
 	st.settle()
@@ -776,25 +787,41 @@ func TestSettingsFaceInkPreviewUpdates(t *testing.T) {
 	}
 	innerW := float32(settingsContentW - 2*settingsSectionPadH)
 	gradientTiles := scriptInkPresetsFor(scriptInkKindGradient)
+	gradientCols := responsiveGridCols(innerW, settingsInkGap, settingsGradientMinW)
+	gradientW, gradientH := responsiveGridTile(innerW, settingsInkGap, gradientCols, settingsGradientAspect)
 	rows := map[int]int{}
 	for _, p := range gradientTiles {
 		label := w.lang.tr(p.LabelKey)
 		r := bringFaceLabelIntoView(st, label)
-		if math.Abs(float64(r.H-settingsGradientTileH)) > 0.5 {
-			t.Errorf("gradient tile %q height = %.1f, want %d", label, r.H, settingsGradientTileH)
+		if math.Abs(float64(r.H-gradientH)) > 0.5 || math.Abs(float64(r.W-gradientW)) > 0.5 {
+			t.Errorf("gradient tile %q size = %.1fx%.1f, want %.1fx%.1f", label, r.W, r.H, gradientW, gradientH)
 		}
 		rows[int(math.Round(float64(r.Y)))]++
 	}
-	if len(rows) != 2 {
-		t.Errorf("gradient tile rows = %v, want 2 rows", rows)
+	wantRows := (len(gradientTiles) + gradientCols - 1) / gradientCols
+	if len(rows) != wantRows {
+		t.Errorf("gradient tile rows = %v, want %d rows", rows, wantRows)
 	}
-	for y, n := range rows {
-		if n != 4 {
-			t.Errorf("gradient row at y=%d has %d tiles, want 4", y, n)
+	wantCounts := map[int]int{}
+	for i := 0; i < wantRows; i++ {
+		n := gradientCols
+		if i == wantRows-1 {
+			n = len(gradientTiles) - i*gradientCols
+		}
+		wantCounts[n]++
+	}
+	gotCounts := map[int]int{}
+	for _, n := range rows {
+		gotCounts[n]++
+	}
+	for n, want := range wantCounts {
+		if gotCounts[n] != want {
+			t.Errorf("gradient tile rows = %v, want row sizes %v", rows, wantCounts)
+			break
 		}
 	}
-	if r := bringFaceLabelIntoView(st, "Ocean"); r.W < (innerW-3*settingsInkGap)/4-1 {
-		t.Errorf("Ocean tile width = %.1f, want loose 4-column tile", r.W)
+	if r := bringFaceLabelIntoView(st, "Ocean"); r.W < gradientW-1 {
+		t.Errorf("Ocean tile width = %.1f, want responsive %.1f tile", r.W, gradientW)
 	}
 	st.click("Ocean")
 	st.settle()
@@ -826,11 +853,37 @@ func TestSettingsFaceInkPreviewUpdates(t *testing.T) {
 	if saturated < 10000 {
 		t.Errorf("glass preview colorful backdrop pixels = %d, want visible colorful backdrop", saturated)
 	}
+	glassCols := responsiveGridCols(innerW, settingsInkGap, settingsGlassMinW)
+	glassW, glassH := responsiveGridTile(innerW, settingsInkGap, glassCols, settingsGlassAspect)
+	glassRows := map[int]int{}
 	for _, p := range scriptInkPresetsFor(scriptInkKindGlass) {
 		label := w.lang.tr(p.LabelKey)
 		r := bringFaceLabelIntoView(st, label)
-		if math.Abs(float64(r.H-settingsGlassTileH)) > 0.5 || r.H < 70 {
-			t.Errorf("glass tile %q height = %.1f, want loose %d", label, r.H, settingsGlassTileH)
+		if math.Abs(float64(r.H-glassH)) > 0.5 || math.Abs(float64(r.W-glassW)) > 0.5 || r.H < 70 {
+			t.Errorf("glass tile %q size = %.1fx%.1f, want %.1fx%.1f", label, r.W, r.H, glassW, glassH)
+		}
+		glassRows[int(math.Round(float64(r.Y)))]++
+	}
+	wantGlassRows := (len(scriptInkPresetsFor(scriptInkKindGlass)) + glassCols - 1) / glassCols
+	if len(glassRows) != wantGlassRows {
+		t.Errorf("glass tile rows = %v, want %d rows", glassRows, wantGlassRows)
+	}
+	wantGlassCounts := map[int]int{}
+	for i := 0; i < wantGlassRows; i++ {
+		n := glassCols
+		if i == wantGlassRows-1 {
+			n = len(scriptInkPresetsFor(scriptInkKindGlass)) - i*glassCols
+		}
+		wantGlassCounts[n]++
+	}
+	gotGlassCounts := map[int]int{}
+	for _, n := range glassRows {
+		gotGlassCounts[n]++
+	}
+	for n, want := range wantGlassCounts {
+		if gotGlassCounts[n] != want {
+			t.Errorf("glass tile rows = %v, want row sizes %v", glassRows, wantGlassCounts)
+			break
 		}
 	}
 	bringFaceLabelIntoView(st, "Prism")
