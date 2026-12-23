@@ -303,6 +303,7 @@ func TestRisoFaceThemeToggleFromSettings(t *testing.T) {
 	tt.Frame()
 	light := append([]byte(nil), tt.Image().Pix...)
 	panel := newSettingsTester(t, w, now)
+	panel.switchTab("General")
 	if err := panel.tt.Click("Dark"); err != nil {
 		t.Fatalf("clicking Dark: %v", err)
 	}
