@@ -80,6 +80,7 @@ type widget struct {
 	flipStart             time.Time
 	flipAnimating         bool
 	scriptColor           string
+	risoColor             string
 	pickerOpen            bool
 	zonePickerOpen        bool
 	previousPreviewOpen   bool
@@ -109,6 +110,12 @@ type widget struct {
 	backgroundPicker      func(title string, parent *mygo.Window) (string, error)
 	backgroundParent      func() *mygo.Window
 	gallery               *onlineGallery
+	cursor                func() mygo.Point
+	windowBounds          func() mygo.Rectangle
+	risoPtrX              float32
+	risoPtrY              float32
+	risoPtrAt             time.Time
+	risoPtrReady          bool
 }
 
 var (
@@ -391,7 +398,7 @@ func (w *widget) togglePinned(id string) {
 }
 
 func (w *widget) faceLook() faceLook {
-	return faceLookFromPrefs(prefs{Face: w.face, Font: w.handFont, ScriptColor: w.scriptColor, Wallpapers: w.snapshotWallpapers()})
+	return faceLookFromPrefs(prefs{Face: w.face, Font: w.handFont, ScriptColor: w.scriptColor, RisoColor: w.risoColor, Wallpapers: w.snapshotWallpapers()})
 }
 
 func (w *widget) applyFaceLook(fl faceLook) {
@@ -399,6 +406,7 @@ func (w *widget) applyFaceLook(fl faceLook) {
 	w.face = fl.Face
 	w.handFont = fl.Font
 	w.scriptColor = fl.ScriptColor
+	w.risoColor = fl.RisoColor
 	w.wallpapers = cloneFaceWallpapers(fl.Wallpapers)
 	cfg := defaultWallpaperConfig()
 	if key := faceBackgroundKey(w.face); key != "" {
@@ -413,11 +421,12 @@ func (w *widget) lookPrefs() prefs {
 	pins := make([]string, len(w.pinnedPlaces))
 	copy(pins, w.pinnedPlaces)
 	ap := w.pinned
-	return prefs{Face: w.face, Theme: w.theme, Hour12: w.hour12, Zone: w.place().ID, AlwaysOnTop: &ap, Pinned: pins, Language: w.langPref, Font: w.handFont, ScriptColor: w.scriptColor, Wallpapers: w.snapshotWallpapers()}
+	return prefs{Face: w.face, Theme: w.theme, Hour12: w.hour12, Zone: w.place().ID, AlwaysOnTop: &ap, Pinned: pins, Language: w.langPref, Font: w.handFont, ScriptColor: w.scriptColor, RisoColor: w.risoColor, Wallpapers: w.snapshotWallpapers()}
 }
 
 func (w *widget) currentPrefs() prefs {
 	p := normalizePrefs(w.lookPrefs())
+	p.Edition = christmasReleaseEdition
 	p.Previous = cloneLookPtr(w.previousLook)
 	return p
 }
@@ -620,6 +629,36 @@ func centeredResizeLeft(oldX, oldW, newW int) int {
 func (w *widget) inResizeZone(x, y float32) bool {
 	cut := float32(w.windowSize) - resizeZoneFor(w.windowSize)
 	return x >= cut && y >= cut
+}
+
+func (w *widget) risoPointer(fr ui.Rect, now time.Time) risoPointer {
+	var tx, ty float32
+	if w.now == nil && w.cursor != nil && w.windowBounds != nil {
+		b := w.windowBounds()
+		c := w.cursor()
+		cx := float64(b.X) + float64(b.Width)/2
+		cy := float64(b.Y) + float64(b.Height)/2
+		span := math.Max(float64(b.Width)*0.9, 220)
+		tx = float32(math.Max(-1, math.Min(1, (float64(c.X)-cx)/span)))
+		ty = float32(math.Max(-1, math.Min(1, (float64(c.Y)-cy)/span)))
+	}
+	if !w.risoPtrReady {
+		w.risoPtrX, w.risoPtrY, w.risoPtrReady = tx, ty, true
+		w.risoPtrAt = now
+	} else {
+		dt := now.Sub(w.risoPtrAt).Seconds()
+		if dt < 0 {
+			dt = 0
+		}
+		if dt > 0.12 {
+			dt = 0.12
+		}
+		k := 1 - math.Exp(-dt/0.12)
+		w.risoPtrX += (tx - w.risoPtrX) * float32(k)
+		w.risoPtrY += (ty - w.risoPtrY) * float32(k)
+		w.risoPtrAt = now
+	}
+	return risoPointer{x: w.risoPtrX, y: w.risoPtrY}
 }
 
 func (w *widget) handlePointer(ev ui.InputEvent) bool {
@@ -846,7 +885,20 @@ func (w *widget) view(c *ui.Context) {
 		faceDraw := func(face int, faceAnim faceAnim) func(p *ui.Painter, r ui.Rect) {
 			return func(p *ui.Painter, r ui.Rect) {
 				fr := ui.Rect{X: r.X, Y: r.Y + inset, W: r.W, H: r.H - inset - band}
-				drawFace(p, fr, face, dark, w.hour12, now, hands, faceAnim, w.lang, trans, handFamily, w.scriptColor, inset, fillNow)
+				drawNow := now
+				var pointer risoPointer
+				animateRiso := face == faceRiso && w.now == nil && !faceSwitching && !c.WindowHidden()
+				if face == faceRiso && w.now == nil {
+					raw := p.Now()
+					drawNow = raw.In(w.place().Zone)
+					if !faceSwitching {
+						pointer = w.risoPointer(fr, raw)
+					}
+				}
+				drawFace(p, fr, face, dark, w.hour12, drawNow, hands, faceAnim, w.lang, trans, handFamily, w.scriptColor, w.risoColor, inset, fillNow, pointer)
+				if animateRiso {
+					p.AnimationFrame()
+				}
 			}
 		}
 		layer := func(face int, faceAnim faceAnim) ui.Element {
@@ -896,8 +948,11 @@ func (w *widget) view(c *ui.Context) {
 	if activeMotion {
 		c.AnimationFrame()
 	}
-	if (w.face == faceIOS || w.face == faceIOS26 || w.face == faceRiso) && !activeMotion && w.now == nil && !c.WindowHidden() {
+	if (w.face == faceIOS || w.face == faceIOS26) && !activeMotion && w.now == nil && !c.WindowHidden() {
 		c.AnimationFrame()
+	}
+	if w.face == faceRiso && !activeMotion && w.now == nil && !c.WindowHidden() {
+		return
 	}
 	next := now.Truncate(time.Second).Add(time.Second)
 	delay := next.Sub(now)
@@ -1448,6 +1503,12 @@ func main() {
 			path = filepath.Join(dir, settingsFile)
 			p = loadPrefs(path)
 		}
+		if migrated, changed := applyChristmasRelease(p); changed {
+			p = migrated
+			if path != "" {
+				_ = savePrefs(path, p)
+			}
+		}
 		w.langPref = normalizeLanguage(p.Language)
 		w.lang = languageForPref(w.langPref, w.systemLang)
 		if *langFlag != "" {
@@ -1473,6 +1534,7 @@ func main() {
 		}
 		w.face, w.hour12, w.handFont = p.Face, p.Hour12, p.Font
 		w.scriptColor = p.ScriptColor
+		w.risoColor = p.RisoColor
 		w.previousLook = cloneLookPtr(p.Previous)
 		w.theme = normalizeTheme(p.Theme)
 		w.wallpapers = cloneFaceWallpapers(p.Wallpapers)
@@ -1668,6 +1730,8 @@ func wireWindow(w *widget, win *mygo.Window) {
 		return resizeLimit(b.X, b.Y, d.WorkArea)
 	}
 	w.closeWin = win.Close
+	w.cursor = mygo.Screen.CursorScreenPoint
+	w.windowBounds = win.Bounds
 	w.pin = coalesce(win.SetAlwaysOnTop)
 	w.refresh = win.Invalidate
 	w.present = func() {

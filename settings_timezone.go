@@ -68,6 +68,9 @@ func (w *widget) settingsTimezonePanel(c *ui.Context, contentW float32) {
 			zoneScroll = zoneScroll.HandleInput(s.smoothScrollInput(zoneKey, zoneState))
 		}
 		zoneScroll.Children(func() {
+			w.settingsCountdownRow(c)
+			w.devRisoPreviewRow(c)
+			ui.Box(c).Height(1).Margin(6, 0, 6, 0).Background(pillBorder)
 			if len(pinned) > 0 {
 				ui.Text(c, w.lang.tr("pinned")).FontSize(10).FontWeight(700).TextColor(idleLabelColor.Alpha(0.62)).Padding(6, 4)
 				for _, row := range pinned {
@@ -83,6 +86,49 @@ func (w *widget) settingsTimezonePanel(c *ui.Context, contentW float32) {
 					w.settingsZoneRow(c, row, now)
 				}
 			}
+		})
+	})
+}
+
+func (w *widget) settingsCountdownRow(c *ui.Context) {
+	label := w.lang.tr("christmas_countdown")
+	anim := ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut}
+	ui.Row(c).Key("settings-zone-row-christmas-countdown").FillWidth().AlignItems(ui.Center).Gap(4).Children(func() {
+		b := ui.ButtonBase(c.Key("settings-zone-place-christmas-countdown")).Grow(1).Height(44).Radius(radiusButton).Label(label).Justify(ui.Start)
+		selected := w.face == faceRiso
+		targetBg := ui.Transparent
+		targetBorder := ui.RGBA(255, 255, 255, 0.08)
+		if selected {
+			targetBg = controlHoverBg
+			targetBorder = uiTextColor.Alpha(0.55)
+		} else if b.Hovered() {
+			targetBg = controlHoverBg
+			if b.Pressed() {
+				targetBg = controlPressBg
+			}
+		}
+		targetFg := idleLabelColor
+		if selected || b.Hovered() {
+			targetFg = uiTextColor
+		}
+		bg := b.AnimateColor("bg", targetBg, anim)
+		border := b.AnimateColor("border", targetBorder, anim)
+		fg := b.AnimateColor("fg", targetFg, anim)
+		b.Background(bg).Border(1, border)
+		b.Children(func() {
+			ui.Row(c).Fill().AlignItems(ui.Center).Padding(0, 12).Children(func() {
+				centeredUI(c, label, 12.5, 600, fg)
+				ui.Box(c).Grow(1)
+				ui.Text(c, w.lang.placeCity("shanghai")+" · DEC 25").FontSize(11).FontWeight(600).TextColor(idleLabelColor.Alpha(0.8)).SingleLine()
+			})
+		})
+		b.OnClick(func() {
+			if idx, ok := clock.FindPlace("shanghai"); ok {
+				w.setZonePreference(idx)
+			}
+			w.setFaceDraft(faceRiso)
+			w.zonePickerOpen = false
+			w.refreshSettings()
 		})
 	})
 }

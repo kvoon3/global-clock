@@ -55,6 +55,7 @@ type facePreviewState struct {
 	lang             Lang
 	handFamily       string
 	scriptColor      string
+	risoColor        string
 	bg               facePreviewBackground
 	fill             scriptInkFill
 	placement        string
@@ -227,6 +228,7 @@ func (w *widget) facePreviewStateAt(now time.Time, animate bool) facePreviewStat
 		lang:        w.lang,
 		handFamily:  w.handFontFamily(),
 		scriptColor: w.scriptColor,
+		risoColor:   w.risoColor,
 		bg:          bg,
 		placement:   w.wallpaper.Placement,
 		ensureFillCanvas: func(wPx, hPx int, key canvasFillKey) (*ui.Canvas, bool) {
@@ -255,7 +257,7 @@ func (st facePreviewState) paintFace(p *ui.Painter, r ui.Rect, face int, inset f
 		fill.origin = [2]float32{r.X, r.Y}
 		fill.full = [2]float32{r.W, r.H}
 	}
-	drawFace(p, r, face, st.dark, st.hour12, st.now, st.hands, faceAnim{}, st.lang, faceTransition{}, st.handFamily, st.scriptColor, inset, fill)
+	drawFace(p, r, face, st.dark, st.hour12, st.now, st.hands, faceAnim{}, st.lang, faceTransition{}, st.handFamily, st.scriptColor, st.risoColor, inset, fill, risoPointer{})
 }
 
 func (w *widget) setFaceDraft(face int) {
@@ -336,6 +338,9 @@ func (w *widget) settingsFacePage(c *ui.Context, cardW float32) {
 		if !faceSupportsBackground(st.face) {
 			w.settingsFaceScroll(c, "face-style", settingsPageGap, st, func() {
 				w.settingsFaceSelector(c, cardW, st)
+				if st.face == faceRiso {
+					w.settingsRisoColorSection(c, cardW)
+				}
 				if faceUsesHandFont(st.face) {
 					w.settingsHandwritingSection(c, cardW)
 				}
@@ -518,6 +523,55 @@ func (w *widget) settingsFaceCard(c *ui.Context, idx int, cellW float32, st face
 		p.Stroke(r, border, radius, width)
 	})
 	b.OnClick(func() { w.setFaceDraft(idx) })
+}
+
+func risoColorChoice(c *ui.Context, key, label string, selected bool, width float32, onClick func()) {
+	b := ui.ButtonBase(c.Key(key)).Width(width).Height(settingsChoiceH).Radius(radiusPill)
+	hovered := b.Hovered()
+	targetBg := ui.Transparent
+	targetFg := idleLabelColor
+	if selected {
+		targetBg = uiTextColor
+		targetFg = ui.Hex("#0a0a0a")
+	} else if hovered {
+		targetBg = controlHoverBg
+		if b.Pressed() {
+			targetBg = controlPressBg
+		}
+	}
+	anim := ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut}
+	bg := b.AnimateColor("bg", targetBg, anim)
+	fg := b.AnimateColor("fg", targetFg, anim)
+	b.Background(bg)
+	b.Children(func() {
+		centeredUI(c, label, 12, 600, fg)
+	})
+	b.OnClick(onClick)
+}
+
+func (w *widget) settingsRisoColorSection(c *ui.Context, cardW float32) {
+	settingsSection(c, w.lang.tr("settings_riso_colorway"), cardW, func(innerW float32) {
+		cellW := (innerW - 6) / 2
+		ui.Column(c).Width(innerW).Gap(6).Children(func() {
+			ui.Row(c).Width(innerW).Gap(6).Children(func() {
+				risoColorChoice(c, "settings-riso-color-classic", w.lang.tr("settings_riso_color_classic"), normalizeRisoColor(w.risoColor) == risoColorwayClassic, cellW, func() {
+					w.setRisoColor(risoColorwayClassic)
+				})
+				risoColorChoice(c, "settings-riso-color-christmas", w.lang.tr("settings_riso_color_christmas"), normalizeRisoColor(w.risoColor) == risoColorwayChristmas, cellW, func() {
+					w.setRisoColor(risoColorwayChristmas)
+				})
+			})
+			ui.Row(c).Width(innerW).Gap(6).Children(func() {
+				risoColorChoice(c, "settings-riso-color-cobalt", w.lang.tr("settings_riso_color_cobalt"), normalizeRisoColor(w.risoColor) == risoColorwayCobalt, cellW, func() {
+					w.setRisoColor(risoColorwayCobalt)
+				})
+				risoColorChoice(c, "settings-riso-color-tomato", w.lang.tr("settings_riso_color_tomato"), normalizeRisoColor(w.risoColor) == risoColorwayTomato, cellW, func() {
+					w.setRisoColor(risoColorwayTomato)
+				})
+			})
+		})
+		ui.Text(c, w.lang.tr("settings_riso_colorway_hint")).FontSize(11).TextColor(idleLabelColor.Alpha(0.72)).SingleLine()
+	})
 }
 
 func (w *widget) settingsHandwritingSection(c *ui.Context, cardW float32) {

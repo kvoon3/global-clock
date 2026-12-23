@@ -19,15 +19,40 @@ A small desktop clock widget for macOS and Windows, written in pure Go with
   Liquid Glass redesign (the tile itself is the face: 60 minute ticks with
   longer hour marks, 12/3/6/9 numerals, black hands, orange second hand,
   dark tile in dark mode), and Riso Christmas, a risograph poster on cream
-  or charcoal paper with oversized Bricolage Grotesque time, a breathing
-  red misregistration layer that stamps on each new minute, offset pills, a
-  cut-paper tree with a spinning star, a 25 starburst sticker, halftone dots
-  and paper grain, and a seamless cobalt marquee band. The Riso face runs a
-  30 fps loop (marquee, sticker bob, misregistration, tree star, falling
-  confetti) that stops for fixed-time shots and hidden windows, and drops
-  microcopy, texture and most confetti at tiny sizes. Both iOS faces have
-  smooth-sweeping hands and stay on a 12-hour dial. Every other face supports
-  light and dark themes and 12-hour or 24-hour time. Small analogue dials
+  or charcoal paper with fixed MERRY CHRISTMAS copy, an oversized Bricolage
+  Grotesque countdown to Christmas Day at midnight in the selected time zone,
+  a breathing red misregistration layer that stamps on each new minute,
+  offset pills, a cut-paper tree with a spinning star, a 25 starburst sticker,
+  halftone dots and paper grain, and a seamless cobalt marquee band. The
+  Face tab offers four Riso colorways: Classic Christmas (the default; warm
+  ivory or charcoal paper with holly red, pine green and deep evergreen inks),
+  Original (follows the light or dark theme), Cobalt Pop (cobalt paper with a
+  charcoal band) and Tomato Pop (red paper with a charcoal disc and cobalt
+  band), each with its own midnight overprint edition. Upgrading to this
+  release switches existing profiles to the Riso Christmas face and Classic
+  Christmas colorway once; another face or colorway can be chosen at any time
+  afterward. Outside the last half day the countdown shows the number
+  of days remaining; for the final 12 hours it switches to a larger
+  hours:minutes:seconds countdown. At midnight on Christmas Day the poster
+  becomes a midnight overprint edition that works in both light and dark
+  themes, with a stacked MERRY CHRISTMAS headline, star rays, heavier snow
+  and extra confetti; December 26 shows a SEE YOU IN N DAYS afterglow card
+  before the next year's countdown resumes. The time zone menu offers a Christmas countdown shortcut that
+  switches to this face and sets Shanghai as the countdown target. The Riso
+  face runs a smooth display-rate paint loop (marquee, sticker bob, tree
+  sway, misregistration, tree star, falling confetti and drifting snow) that
+  stops for fixed-time shots and hidden windows, and its poster follows the
+  pointer with layered parallax. It scales continuously between 130 and
+  800 px inside rounded corners: at small windows pills, squiggle, tree,
+  sticker and extra microcopy fade away, leaving a larger centered countdown
+  over the paper, backdrop shapes, marquee, snow and confetti; as the window
+  grows those details fade in, pills unstack into place, and paper grain and
+  halftone stay on at every size. Dev builds with the `devbadge` tag add a
+  preview row in the face and time zone menus that cycles auto, midnight
+  overprint and afterglow states; production builds omit the row and follow
+  the calendar only. Both iOS faces have smooth-sweeping hands and stay on a
+  12-hour dial. Every other face supports light and dark themes and a
+  12-hour or 24-hour clock. Small analogue dials
   simplify their ticks and numerals as they shrink; handwritten text keeps its
   visible ink horizontally centered at small sizes. Switching faces crossfades
   with blur and scale instead of sliding vertically.

@@ -189,3 +189,62 @@ func drawCopyGlyph(p *ui.Painter, r ui.Rect, copied, pressed bool) {
 	p.Fill(front, devBadgeBg, 2)
 	p.Stroke(front, fg, 2, 1.3)
 }
+
+var devRisoState int
+
+func devFaceMenuExtraHeight() float32 { return 28 }
+
+func devRisoPhaseOverride() (risoPhase, bool) {
+	switch devRisoState {
+	case 1:
+		return risoPhaseChristmasDay, true
+	case 2:
+		return risoPhaseAfterglow, true
+	}
+	return 0, false
+}
+
+func devRisoPreviewText(lang Lang) string {
+	zh := lang.code() == langZH
+	switch devRisoState {
+	case 1:
+		if zh {
+			return "预览：午夜套印"
+		}
+		return "Preview: Midnight overprint"
+	case 2:
+		if zh {
+			return "预览：余温卡片"
+		}
+		return "Preview: Afterglow"
+	}
+	if zh {
+		return "预览：自动"
+	}
+	return "Preview: Auto"
+}
+
+func (w *widget) devRisoPreviewRow(c *ui.Context) {
+	label := devRisoPreviewText(w.lang)
+	anim := ui.Animation{Duration: dropdownRowColorAnim, Ease: ui.EaseOut}
+	ui.Row(c).Key("dev-riso-preview-row").FillWidth().AlignItems(ui.Center).Gap(2).Children(func() {
+		b := ui.ButtonBase(c.Key("dev-riso-preview-item")).Grow(1).Height(24).Padding(0, 8).Radius(radiusButton).Label(label).Justify(ui.Start)
+		hovered := b.Hovered()
+		targetBg := ui.RGBA(255, 255, 255, 0.04)
+		if hovered {
+			targetBg = controlHoverBg
+			if b.Pressed() {
+				targetBg = controlPressBg
+			}
+		}
+		b.Background(b.AnimateColor("bg", targetBg, anim))
+		fg := b.AnimateColor("fg", idleLabelColor.Alpha(0.72), anim)
+		b.Children(func() {
+			centeredUI(c, label, 10, 600, fg)
+		})
+		b.OnClick(func() {
+			devRisoState = (devRisoState + 1) % 3
+			w.notifyChanged()
+		})
+	})
+}

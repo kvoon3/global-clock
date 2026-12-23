@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"global-clock/clock"
 	"testing"
 	"time"
 
@@ -107,6 +108,85 @@ func TestToolbarTriggersOpenDropdownWithAnchor(t *testing.T) {
 				t.Errorf("host open anchor = %+v, want trigger anchor %+v", opened.anchor, tc.anchor(w))
 			}
 		})
+	}
+}
+
+func TestPlaceMenuOffersChristmasCountdown(t *testing.T) {
+	now := time.Date(2026, 12, 22, 16, 42, 10, 0, time.UTC)
+	var saved []prefs
+	w := &widget{
+		face:          faceClassic,
+		zone:          0,
+		pinned:        defaultPinned,
+		lang:          langEN,
+		pinnedPlaces:  defaultPinnedPlaces(),
+		menu:          dropdownPlace,
+		menuHost:      &fakeDropdownHost{},
+		saveLook:      func(p prefs) { saved = append(saved, p) },
+		settingsTab:   0,
+		windowSize:    testSize,
+		zoneReady:     true,
+		prevZone:      0,
+		faceReady:     true,
+		prevFace:      faceClassic,
+		switchFrom:    faceClassic,
+		placeFromZone: 0,
+	}
+	tt := dropdownPanelTester(t, w, dropdownPlace, now)
+	if !tt.HasText("Christmas countdown") {
+		t.Fatal("place menu is missing the Christmas countdown option")
+	}
+	if err := tt.Click("Christmas countdown"); err != nil {
+		t.Fatalf("clicking Christmas countdown: %v", err)
+	}
+	tt.Frame()
+	if w.face != faceRiso {
+		t.Errorf("face after choosing countdown = %d, want %d", w.face, faceRiso)
+	}
+	shanghaiIdx, ok := clock.FindPlace("shanghai")
+	if !ok {
+		t.Fatal("shanghai missing from clock places")
+	}
+	if w.zone != shanghaiIdx {
+		t.Errorf("zone after choosing countdown = %d, want shanghai %d", w.zone, shanghaiIdx)
+	}
+	if w.menu != dropdownNone {
+		t.Errorf("menu after choosing countdown = %d, want none", w.menu)
+	}
+	if len(saved) == 0 || saved[len(saved)-1].Face != faceRiso || saved[len(saved)-1].Zone != "shanghai" {
+		t.Errorf("saved prefs after countdown choice = %+v, want face riso and zone shanghai", saved)
+	}
+}
+
+func TestFaceMenuShowsRisoOption(t *testing.T) {
+	now := time.Date(2026, 12, 22, 16, 42, 10, 0, time.UTC)
+	var saved []prefs
+	w := &widget{
+		face:     faceClassic,
+		pinned:   defaultPinned,
+		lang:     langEN,
+		menuHost: &fakeDropdownHost{},
+		saveLook: func(p prefs) { saved = append(saved, p) },
+	}
+	w.openDropdown(dropdownFace, ui.Rect{X: 10, Y: 10, W: 22, H: 22})
+	_, height := w.dropdownPanelSize(dropdownFace)
+	panel := dropdownPanelTester(t, w, dropdownFace, now)
+	row, ok := panel.Find("Riso Christmas")
+	if !ok {
+		t.Fatal("face menu is missing Riso Christmas")
+	}
+	if row.Y < 0 || row.Y+row.H > float32(height) {
+		t.Errorf("Riso Christmas row %+v is clipped in face menu of height %d", row, height)
+	}
+	if err := panel.Click("Riso Christmas"); err != nil {
+		t.Fatalf("clicking Riso Christmas: %v", err)
+	}
+	panel.Frame()
+	if w.face != faceRiso {
+		t.Errorf("face after clicking Riso Christmas = %d, want %d", w.face, faceRiso)
+	}
+	if len(saved) == 0 || saved[len(saved)-1].Face != faceRiso {
+		t.Errorf("saved prefs after clicking Riso Christmas = %+v", saved)
 	}
 }
 

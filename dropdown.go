@@ -39,7 +39,7 @@ func (w *widget) dropdownPanelSize(kind dropdownKind) (int, int) {
 	case dropdownPlace:
 		return 248, 340
 	case dropdownFace:
-		return 176, 174
+		return 176, 208 + int(devFaceMenuExtraHeight())
 	default:
 		return 0, 0
 	}
@@ -203,6 +203,41 @@ func (w *widget) placeMenuView(c *ui.Context) ui.Element {
 			})
 		}
 		ui.Scroll(c).Grow(1).Padding(0, 12, 0, 0).Children(func() {
+			countdownLabel := w.lang.tr("christmas_countdown")
+			countdownAnim := ui.Animation{Duration: dropdownRowColorAnim, Ease: ui.EaseOut}
+			ui.Row(c).Key("place-row-christmas-countdown").Transition(ui.ElementTransition{Duration: dropdownPanelDuration, Position: true}).AlignItems(ui.Center).Gap(2).Children(func() {
+				b := ui.ButtonBase(c.Key("place-item-christmas-countdown")).Grow(1).Height(24).Padding(0, 8).Radius(radiusButton).Label(countdownLabel).Justify(ui.Start)
+				hovered := b.Hovered()
+				targetBg := ui.Transparent
+				if hovered {
+					targetBg = controlHoverBg
+					if b.Pressed() {
+						targetBg = controlPressBg
+					}
+				}
+				b.Background(b.AnimateColor("bg", targetBg, countdownAnim))
+				textColor := idleLabelColor
+				if w.face == faceRiso {
+					textColor = uiTextColor
+				}
+				fg := b.AnimateColor("fg", textColor, countdownAnim)
+				b.Children(func() {
+					ui.Row(c).Fill().AlignItems(ui.Center).Padding(0, 2).Children(func() {
+						centeredUI(c, countdownLabel, 11, 0, fg)
+						ui.Box(c).Grow(1)
+						ui.Text(c, w.lang.placeCity("shanghai")).FontSize(9).FontWeight(600).TextColor(idleLabelColor.Alpha(0.62)).SingleLine()
+					})
+				})
+				b.OnClick(func() {
+					if idx, ok := clock.FindPlace("shanghai"); ok {
+						w.quickSelectZone(idx)
+					}
+					w.quickSwitchFace(faceRiso)
+					w.closeDropdown()
+				})
+			})
+			w.devRisoPreviewRow(c)
+			ui.Box(c).Height(1).Margin(4, 4, 4, 4).Background(pillBorder)
 			if len(pinned) > 0 {
 				ui.Text(c, w.lang.tr("pinned")).FontSize(9).FontWeight(700).TextColor(idleLabelColor.Alpha(0.55)).Padding(4, 8)
 				for _, idx := range pinned {
@@ -258,6 +293,7 @@ func (w *widget) faceMenuView(c *ui.Context) ui.Element {
 				w.closeDropdown()
 			})
 		}
+		w.devRisoPreviewRow(c)
 	})
 	return root
 }

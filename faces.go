@@ -182,7 +182,7 @@ func handsFor(t time.Time, hour12 bool) clock.Hands {
 	return clock.HandsOf24(t)
 }
 
-func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Time, hands clock.Hands, anim faceAnim, lang Lang, trans faceTransition, handFamily string, scriptColor string, topInset float32, fill scriptInkFill) {
+func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Time, hands clock.Hands, anim faceAnim, lang Lang, trans faceTransition, handFamily string, scriptColor string, risoColor string, topInset float32, fill scriptInkFill, pointer risoPointer) {
 	switch face {
 	case faceHandwritten:
 		drawHandwrittenFace(p, r, hands, dark, hour12, handFamily)
@@ -195,7 +195,7 @@ func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Ti
 	case faceIOS26:
 		drawIOS26Face(p, r, now, dark)
 	case faceRiso:
-		drawRisoFace(p, r, now, dark, hour12)
+		drawRisoFace(p, r, now, dark, risoColor, pointer)
 	default:
 		drawClassicFace(p, r, hands, dark, hour12)
 	}

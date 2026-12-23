@@ -10,8 +10,9 @@ import (
 )
 
 const (
-	settingsFile       = "settings.json"
-	prefsSchemaVersion = 5
+	settingsFile            = "settings.json"
+	prefsSchemaVersion      = 5
+	christmasReleaseEdition = "christmas-2026"
 )
 
 type prefs struct {
@@ -24,6 +25,8 @@ type prefs struct {
 	Language    string         `json:"language,omitempty"`
 	Font        string         `json:"font,omitempty"`
 	ScriptColor string         `json:"scriptColor,omitempty"`
+	RisoColor   string         `json:"risoColor,omitempty"`
+	Edition     string         `json:"edition,omitempty"`
 	Wallpapers  faceWallpapers `json:"wallpapers"`
 	Previous    *prefs         `json:"-"`
 }
@@ -37,6 +40,7 @@ type storedLook struct {
 	Language    string           `json:"language,omitempty"`
 	Font        string           `json:"font,omitempty"`
 	ScriptColor string           `json:"scriptColor,omitempty"`
+	RisoColor   string           `json:"risoColor,omitempty"`
 	Wallpapers  faceWallpapers   `json:"wallpapers,omitempty"`
 	Wallpaper   *wallpaperConfig `json:"wallpaper,omitempty"`
 }
@@ -53,6 +57,8 @@ type storedPrefs struct {
 	Language    string           `json:"language,omitempty"`
 	Font        string           `json:"font,omitempty"`
 	ScriptColor string           `json:"scriptColor,omitempty"`
+	RisoColor   string           `json:"risoColor,omitempty"`
+	Edition     string           `json:"edition,omitempty"`
 	Background  string           `json:"background,omitempty"`
 	Wallpaper   *wallpaperConfig `json:"wallpaper,omitempty"`
 	Wallpapers  faceWallpapers   `json:"wallpapers,omitempty"`
@@ -60,7 +66,17 @@ type storedPrefs struct {
 }
 
 func defaultPrefs() prefs {
-	return prefs{Pinned: defaultPinnedPlaces(), Wallpapers: defaultFaceWallpapers()}
+	return prefs{Face: faceRiso, RisoColor: risoColorwayChristmas, Edition: christmasReleaseEdition, Pinned: defaultPinnedPlaces(), Wallpapers: defaultFaceWallpapers()}
+}
+
+func applyChristmasRelease(p prefs) (prefs, bool) {
+	if p.Edition == christmasReleaseEdition {
+		return p, false
+	}
+	p.Face = faceRiso
+	p.RisoColor = risoColorwayChristmas
+	p.Edition = christmasReleaseEdition
+	return p, true
 }
 
 func (p prefs) alwaysOnTopOrDefault() bool {
@@ -150,6 +166,7 @@ func lookToStored(p prefs) storedLook {
 		Language:    p.Language,
 		Font:        p.Font,
 		ScriptColor: p.ScriptColor,
+		RisoColor:   p.RisoColor,
 		Wallpapers:  cloneFaceWallpapers(p.Wallpapers),
 	}
 }
@@ -172,6 +189,7 @@ func storedLookToPrefs(sl storedLook) prefs {
 		Language:    sl.Language,
 		Font:        sl.Font,
 		ScriptColor: sl.ScriptColor,
+		RisoColor:   sl.RisoColor,
 		Wallpapers:  wps,
 	})
 }
@@ -205,6 +223,8 @@ func loadPrefs(path string) prefs {
 		Language:    normalizeLanguage(st.Language),
 		Font:        normalizeHandFont(st.Font),
 		ScriptColor: normalizeScriptColor(st.ScriptColor),
+		RisoColor:   normalizeStoredRisoColor(st.RisoColor),
+		Edition:     st.Edition,
 		Wallpapers:  wps,
 	}
 	if p.Face < 0 || p.Face >= faceCount {
@@ -243,6 +263,7 @@ func normalizePrefs(p prefs) prefs {
 	p.Language = normalizeLanguage(p.Language)
 	p.Font = normalizeHandFont(p.Font)
 	p.ScriptColor = normalizeScriptColor(p.ScriptColor)
+	p.RisoColor = normalizeStoredRisoColor(p.RisoColor)
 	p.Wallpapers = normalizeFaceWallpapers(p.Wallpapers)
 	if prevPtr != nil {
 		prev := normalizePrefs(*prevPtr)
@@ -263,6 +284,7 @@ type faceLook struct {
 	Face        int
 	Font        string
 	ScriptColor string
+	RisoColor   string
 	Wallpapers  faceWallpapers
 }
 
@@ -272,6 +294,7 @@ func normalizeFaceLook(fl faceLook) faceLook {
 	}
 	fl.Font = normalizeHandFont(fl.Font)
 	fl.ScriptColor = normalizeScriptColor(fl.ScriptColor)
+	fl.RisoColor = normalizeRisoColor(fl.RisoColor)
 	fl.Wallpapers = normalizeFaceWallpapers(cloneFaceWallpapers(fl.Wallpapers))
 	return fl
 }
@@ -282,7 +305,7 @@ func cloneFaceLook(fl faceLook) faceLook {
 }
 
 func faceLookFromPrefs(p prefs) faceLook {
-	return normalizeFaceLook(faceLook{Face: p.Face, Font: p.Font, ScriptColor: p.ScriptColor, Wallpapers: p.Wallpapers})
+	return normalizeFaceLook(faceLook{Face: p.Face, Font: p.Font, ScriptColor: p.ScriptColor, RisoColor: p.RisoColor, Wallpapers: p.Wallpapers})
 }
 
 func (p prefs) withFaceLook(fl faceLook) prefs {
@@ -290,6 +313,7 @@ func (p prefs) withFaceLook(fl faceLook) prefs {
 	p.Face = fl.Face
 	p.Font = fl.Font
 	p.ScriptColor = fl.ScriptColor
+	p.RisoColor = fl.RisoColor
 	p.Wallpapers = cloneFaceWallpapers(fl.Wallpapers)
 	return p
 }
@@ -300,6 +324,7 @@ func faceLookEqual(a, b faceLook) bool {
 	return a.Face == b.Face &&
 		a.Font == b.Font &&
 		a.ScriptColor == b.ScriptColor &&
+		a.RisoColor == b.RisoColor &&
 		wallpaperConfigEqual(a.Wallpapers[faceBackgroundFlip], b.Wallpapers[faceBackgroundFlip]) &&
 		wallpaperConfigEqual(a.Wallpapers[faceBackgroundScript], b.Wallpapers[faceBackgroundScript])
 }
@@ -316,6 +341,7 @@ func lookEqual(a, b prefs) bool {
 		a.Language == b.Language &&
 		a.Font == b.Font &&
 		a.ScriptColor == b.ScriptColor &&
+		a.RisoColor == b.RisoColor &&
 		wallpaperConfigEqual(a.Wallpapers[faceBackgroundFlip], b.Wallpapers[faceBackgroundFlip]) &&
 		wallpaperConfigEqual(a.Wallpapers[faceBackgroundScript], b.Wallpapers[faceBackgroundScript])
 }
@@ -364,6 +390,8 @@ func savePrefs(path string, p prefs) error {
 		Language:    p.Language,
 		Font:        p.Font,
 		ScriptColor: p.ScriptColor,
+		RisoColor:   p.RisoColor,
+		Edition:     p.Edition,
 		Wallpapers:  cloneFaceWallpapers(p.Wallpapers),
 	}
 	if p.Previous != nil {

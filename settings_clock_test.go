@@ -79,6 +79,38 @@ func TestSettingsClockTabShowsTimeZoneSection(t *testing.T) {
 	}
 }
 
+func TestSettingsZonePickerChristmasCountdownSwitchesDraftFace(t *testing.T) {
+	st, w := newClockSettingsTester(t, func(w *widget) {
+		w.face = faceFlip
+		w.wallpapers = defaultFaceWallpapers()
+		w.saveLook = func(prefs) {}
+	})
+	d := st.s.w
+	st.switchTab("Clock")
+	st.click("Change Time Zone…")
+	if _, ok := st.tt.Find("Christmas countdown"); !ok {
+		t.Fatal("zone picker is missing the Christmas countdown option")
+	}
+	st.click("Christmas countdown")
+	st.frame()
+	if d.face != faceRiso {
+		t.Errorf("draft face after countdown = %d, want riso %d", d.face, faceRiso)
+	}
+	shanghaiIdx, ok := clock.FindPlace("shanghai")
+	if !ok {
+		t.Fatal("shanghai missing from clock places")
+	}
+	if d.zone != shanghaiIdx || w.zone != shanghaiIdx {
+		t.Errorf("zone after countdown = draft %d desktop %d, want shanghai %d", d.zone, w.zone, shanghaiIdx)
+	}
+	if w.face != faceFlip {
+		t.Errorf("desktop face after countdown = %d, want unchanged draft target %d", w.face, faceFlip)
+	}
+	if d.zonePickerOpen {
+		t.Error("choosing Christmas countdown left the zone picker open")
+	}
+}
+
 func TestSettingsClockChangeZoneImmediateAndKeepsFaceDraft(t *testing.T) {
 	var saved []prefs
 	refreshCalls := 0
