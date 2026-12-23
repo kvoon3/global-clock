@@ -131,6 +131,7 @@ func TestDarkModeChineseSettingsLabels(t *testing.T) {
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	w := &widget{pinned: defaultPinned, lang: langZH, systemDark: false}
 	panel := newSettingsTester(t, w, now)
+	panel.switchTab("通用")
 	for _, label := range []string{"跟随系统", "浅色", "深色"} {
 		if _, ok := panel.tt.Find(label); !ok {
 			t.Errorf("Chinese settings panel missing theme choice %q", label)

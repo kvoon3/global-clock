@@ -184,6 +184,7 @@ func TestSettingsGeneralTab(t *testing.T) {
 		},
 	}
 	st := newSettingsTester(t, w, now)
+	st.switchTab("General")
 	tt := st.tt
 	d := st.s.w
 	assertSettingsLabelsInside(t, tt, []string{
@@ -331,6 +332,7 @@ func TestSettingsChineseTabs(t *testing.T) {
 	}
 	st := newSettingsTester(t, w, now)
 	d := st.s.w
+	st.switchTab("通用")
 	assertSettingsLabelsInside(t, st.tt, []string{
 		"设置", "通用", "时钟", "表盘", "关于", "最小化", "全屏", "关闭",
 		"外观", "主题", "跟随系统", "浅色", "深色",
@@ -377,7 +379,7 @@ func TestSettingsChineseTabs(t *testing.T) {
 	st.switchTab("关于")
 	assertSettingsLabelsInside(t, st.tt, []string{
 		"更新", "版本 " + currentAppVersion(), "有可用更新：v0.3.0",
-		"启动后自动检查，之后每天检查一次。", "检查更新", "打开发布页",
+		"启动后自动检查，之后每天检查一次。", "安装更新", "打开发布页",
 	}, st.width, st.height)
 	zw := &widget{
 		pinned:       defaultPinned,
@@ -519,6 +521,7 @@ func TestSettingsTabsHideHandwritingOnOtherFaces(t *testing.T) {
 	for _, face := range []int{faceClassic, faceFlip} {
 		w := &widget{pinned: defaultPinned, pinnedPlaces: defaultPinnedPlaces(), face: face, lang: langEN, now: fixed, wallpapers: defaultFaceWallpapers()}
 		st := newSettingsTester(t, w, now)
+		st.switchTab("General")
 		for _, label := range []string{"Handwriting", "System script", "Caveat", "Text color", "Black / White", "Custom…", "Preview", "Face style"} {
 			if hasLabel(st.tt, label) {
 				t.Errorf("face %d General tab shows %q", face, label)
@@ -1622,6 +1625,11 @@ func TestSettingsWindowFullscreenLayout(t *testing.T) {
 	tt := ui.NewTesterWith(s.view, 1000, 700, ui.TesterOptions{Now: now})
 	tt.Frame()
 	settleSettings(t, tt)
+	if err := tt.Click("General"); err != nil {
+		t.Fatalf("clicking General tab in fullscreen: %v", err)
+	}
+	tt.Frame()
+	settleSettings(t, tt)
 	assertSettingsLabelsInside(t, tt, []string{"Settings", "General", "Clock", "Face", "About", "Appearance", "Theme", "System", "Light", "Dark"}, 1000, 700)
 	origin := float32(settingsPad)
 	general, ok := tt.Find("General")
@@ -1799,6 +1807,11 @@ func TestSettingsTabTransition(t *testing.T) {
 	now := defaultSettingsNow()
 	w := &widget{pinned: defaultPinned, face: faceHandwritten, lang: langEN}
 	st := newSettingsTesterAt(t, w, settingsWindowW, settingsWindowH, now)
+	if err := st.tt.Click("General"); err != nil {
+		t.Fatalf("clicking General tab: %v", err)
+	}
+	st.tt.Frame()
+	settleSettings(t, st.tt)
 	start := snapshotRGBA(st.tt.Image())
 	if err := st.tt.Click("Face"); err != nil {
 		t.Fatalf("clicking Face tab: %v", err)
@@ -2060,7 +2073,7 @@ func TestSettingsRenderAllTabsAtFixedHeight(t *testing.T) {
 		mutate func(*widget)
 		labels []string
 	}{
-		{"general", nil, append(sidebar, "Appearance", "Theme", "System", "Language", "简体中文")},
+		{"general", func(w *widget) { w.settingsTab = settingsTabGeneral }, append(sidebar, "Appearance", "Theme", "System", "Language", "简体中文")},
 		{"clock", func(w *widget) { w.settingsTab = settingsTabClock }, append(sidebar, "Time zone", "Serbia · Belgrade", "Local time 14:00", "Change Time Zone…", "Time format", "24-hour", "12-hour", "Always on top", "Start with Windows")},
 		{"face-classic", func(w *widget) { w.face = faceClassic; w.settingsTab = settingsTabFace }, append(sidebar, faceTop...)},
 		{"face-handwritten", func(w *widget) { w.face = faceHandwritten; w.settingsTab = settingsTabFace }, append(sidebar, faceTop...)},
@@ -2188,14 +2201,14 @@ func TestSettingsSidebarCapsuleSlides(t *testing.T) {
 	clockC := clockR.Y + clockR.H/2
 	faceC := faceR.Y + faceR.H/2
 	aboutC := aboutR.Y + aboutR.H/2
-	if !(genC < clockC && clockC < faceC && faceC < aboutC) {
-		t.Fatalf("sidebar rows out of order or About not at the bottom: %.1f %.1f %.1f %.1f", genC, clockC, faceC, aboutC)
+	if !(faceC < genC && genC < clockC && clockC < aboutC) {
+		t.Fatalf("sidebar rows out of order or About not at the bottom: face %.1f general %.1f clock %.1f about %.1f", faceC, genC, clockC, aboutC)
 	}
-	if aboutC-faceC <= float32(settingsTabItemH+settingsSidebarGap)+6 {
-		t.Errorf("gap above bottom About row = %.1f, want a flexible spacer between the top tabs and About", aboutC-faceC)
+	if aboutC-clockC <= float32(settingsTabItemH+settingsSidebarGap)+6 {
+		t.Errorf("gap above bottom About row = %.1f, want a flexible spacer between the top tabs and About", aboutC-clockC)
 	}
 	img := tt.Image()
-	idle := checkCapsuleAt(t, img, st.height, genC, "settled General")
+	idle := checkCapsuleAt(t, img, st.height, faceC, "settled Face")
 	for _, sample := range []struct{ x float32 }{{settingsPad + 14}, {settingsPad + settingsSidebarW - settingsSidebarPad - 6}} {
 		c := pixelAt(img, int(sample.x), int(clockC))
 		if c.R > 20 || c.G > 20 || c.B > 20 {
@@ -2233,30 +2246,36 @@ func TestSettingsSidebarCapsuleSlides(t *testing.T) {
 		}
 		return midC
 	}
+	clickTab("General")
+	slideMid(faceC, genC, "General")
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	st.settle()
+	checkCapsuleAt(t, tt.Image(), st.height, genC, "settled General")
 	clickTab("Clock")
 	slideMid(genC, clockC, "Clock")
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
 	st.settle()
 	checkCapsuleAt(t, tt.Image(), st.height, clockC, "settled Clock")
-	clickTab("Face")
-	slideMid(clockC, faceC, "Face")
-	tt.Advance(300 * time.Millisecond)
-	tt.Frame()
-	st.settle()
-	checkCapsuleAt(t, tt.Image(), st.height, faceC, "settled Face")
 	clickTab("About")
-	slideMid(faceC, aboutC, "About")
+	slideMid(clockC, aboutC, "About")
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
 	st.settle()
 	checkCapsuleAt(t, tt.Image(), st.height, aboutC, "settled About")
-	clickTab("Clock")
-	slideMid(clockC, aboutC, "Clock from About")
+	clickTab("General")
+	slideMid(genC, aboutC, "General from About")
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
 	st.settle()
-	checkCapsuleAt(t, tt.Image(), st.height, clockC, "settled Clock again")
+	checkCapsuleAt(t, tt.Image(), st.height, genC, "settled General from About")
+	clickTab("Face")
+	slideMid(faceC, genC, "Face from General")
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	st.settle()
+	checkCapsuleAt(t, tt.Image(), st.height, faceC, "settled Face again")
 }
 
 func TestSettingsAboutPinnedToSidebarBottom(t *testing.T) {
@@ -2267,8 +2286,8 @@ func TestSettingsAboutPinnedToSidebarBottom(t *testing.T) {
 		topTabs []string
 		hidden  []string
 	}{
-		{"classic", faceClassic, []string{"General", "Clock", "Face"}, nil},
-		{"script", faceScript, []string{"General", "Clock", "Face"}, nil},
+		{"classic", faceClassic, []string{"Face", "General", "Clock"}, nil},
+		{"script", faceScript, []string{"Face", "General", "Clock"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := &widget{pinned: defaultPinned, face: tc.face, lang: langEN, settingsTab: settingsTabFace}
@@ -2345,13 +2364,17 @@ func TestSettingsTabNormalizesOnFaceChange(t *testing.T) {
 	draft.settingsTab = 99
 	draft.refreshSettings()
 	st.frame()
-	if draft.settingsTab != settingsTabGeneral {
-		t.Fatalf("draft settingsTab = %d after invalid tab, want normalized to %d", draft.settingsTab, settingsTabGeneral)
+	if draft.settingsTab != settingsTabFace {
+		t.Fatalf("draft settingsTab = %d after invalid tab, want normalized to %d", draft.settingsTab, settingsTabFace)
 	}
 	st.frame()
-	if _, ok := st.tt.Find("Appearance"); !ok {
-		t.Error("normalized General page not shown after invalid tab")
+	if _, ok := st.tt.Find("Appearance"); ok {
+		t.Error("General page shown after invalid tab normalized to Face")
 	}
+	scrollFaceTop(st)
+	assertSettingsLabelsInside(t, st.tt, []string{
+		"Preview", "Face style", "Classic face", "Handwritten face", "Flip clock", "Handwritten text",
+	}, st.width, st.height)
 }
 
 func TestSettingsSmallWindowScrollsSubtabAndKeepsPreviewFixed(t *testing.T) {
@@ -2640,7 +2663,7 @@ func TestSettingsSidebarTabsLeftAligned(t *testing.T) {
 			for x := int(r.X) + 6; x < int(r.X+r.W)-6; x++ {
 				c := pixelAt(img, x, y)
 				ink := c.A > 200 && c.R < 120
-				if label != "General" {
+				if label != "Face" {
 					ink = c.A > 200 && c.R > 100
 				}
 				if ink && x < minX {
@@ -2654,6 +2677,101 @@ func TestSettingsSidebarTabsLeftAligned(t *testing.T) {
 		if float64(minX) < float64(padLeft)-1 || float64(minX) > float64(padLeft)+3 {
 			t.Errorf("tab %q text starts at x=%d, want left aligned near %d", label, minX, padLeft)
 		}
+	}
+}
+
+func TestSettingsFaceFirstDefaultAndOrder(t *testing.T) {
+	now := defaultSettingsNow()
+	w := &widget{pinned: defaultPinned, face: faceClassic, lang: langEN}
+	st := newSettingsTester(t, w, now)
+	tt := st.tt
+	tt.Move(settingsWindowW/2, float32(st.height)-settingsPad/2)
+	tt.Frame()
+	st.settle()
+	if settingsTabFace != 0 {
+		t.Fatalf("settingsTabFace = %d, want zero value", settingsTabFace)
+	}
+	if got, want := settingsVisibleTabs(w), []int{settingsTabFace, settingsTabGeneral, settingsTabClock, settingsTabAbout}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("settingsVisibleTabs = %v, want %v", got, want)
+	}
+	if st.s.w.settingsTab != settingsTabFace {
+		t.Fatalf("fresh settings tab = %d, want Face (%d)", st.s.w.settingsTab, settingsTabFace)
+	}
+	faceContent := []string{"Preview", "Face style", "Classic face", "Handwritten face", "Flip clock", "Handwritten text"}
+	assertSettingsLabelsInside(t, tt, faceContent, st.width, st.height)
+	for _, label := range []string{"Appearance", "Time format", "Updates"} {
+		if _, ok := tt.Find(label); ok {
+			t.Errorf("fresh Face tab shows other tab content %q", label)
+		}
+	}
+	faceR, ok := tt.Find("Face")
+	if !ok {
+		t.Fatal("Face tab label not found")
+	}
+	genR, ok := tt.Find("General")
+	if !ok {
+		t.Fatal("General tab label not found")
+	}
+	clockR, ok := tt.Find("Clock")
+	if !ok {
+		t.Fatal("Clock tab label not found")
+	}
+	aboutR, ok := tt.Find("About")
+	if !ok {
+		t.Fatal("About tab label not found")
+	}
+	faceC := faceR.Y + faceR.H/2
+	genC := genR.Y + genR.H/2
+	clockC := clockR.Y + clockR.H/2
+	aboutC := aboutR.Y + aboutR.H/2
+	if !(faceC < genC && genC < clockC && clockC < aboutC) {
+		t.Fatalf("sidebar row order = face %.1f, general %.1f, clock %.1f, about %.1f; want Face < General < Clock < About", faceC, genC, clockC, aboutC)
+	}
+	wantAbout := float32(st.height) - settingsPad - settingsSidebarPad - settingsTabItemH/2
+	if math.Abs(float64(aboutC-wantAbout)) > 3 {
+		t.Errorf("About center = %.1f, want pinned bottom row center %.1f", aboutC, wantAbout)
+	}
+	if aboutC-clockC <= float32(settingsTabItemH+settingsSidebarGap)+6 {
+		t.Errorf("gap above About = %.1f, want flexible spacer under Clock", aboutC-clockC)
+	}
+	checkCapsuleAt(t, tt.Image(), st.height, faceC, "fresh Face default")
+	for _, label := range []string{"General", "Clock"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatalf("clicking %s tab: %v", label, err)
+		}
+		tt.Frame()
+		settleSettings(t, tt)
+	}
+	if st.s.w.settingsTab != settingsTabClock {
+		t.Fatalf("tab after clicking Clock = %d, want Clock", st.s.w.settingsTab)
+	}
+	checkCapsuleAt(t, tt.Image(), st.height, clockC, "Clock selected")
+	if err := tt.Click("Face"); err != nil {
+		t.Fatalf("clicking Face tab: %v", err)
+	}
+	tt.Frame()
+	settleSettings(t, tt)
+	if st.s.w.settingsTab != settingsTabFace {
+		t.Fatalf("tab after clicking Face = %d, want Face", st.s.w.settingsTab)
+	}
+	checkCapsuleAt(t, tt.Image(), st.height, faceC, "Face selected again")
+	assertSettingsLabelsInside(t, tt, faceContent, st.width, st.height)
+	for _, invalid := range []int{-1, 99} {
+		draft := &widget{settingsTab: invalid}
+		settingsNormalizeTab(draft)
+		if draft.settingsTab != settingsTabFace {
+			t.Errorf("settingsNormalizeTab(%d) = %d, want Face %d", invalid, draft.settingsTab, settingsTabFace)
+		}
+	}
+	kept := &widget{settingsTab: settingsTabFace}
+	settingsNormalizeTab(kept)
+	if kept.settingsTab != settingsTabFace {
+		t.Errorf("settingsNormalizeTab changed Face to %d", kept.settingsTab)
+	}
+	general := &widget{settingsTab: settingsTabGeneral}
+	settingsNormalizeTab(general)
+	if general.settingsTab != settingsTabGeneral {
+		t.Errorf("settingsNormalizeTab changed General to %d", general.settingsTab)
 	}
 }
 

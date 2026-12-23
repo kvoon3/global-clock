@@ -58,7 +58,8 @@ func (w *whatsNewWindow) view(c *ui.Context) {
 	lines := w.lines
 	w.mu.Unlock()
 
-	root := ui.Column(c).Fill().Background(updBg).Padding(updPadY, updPadX).Gap(16)
+	c.Root().Background(ui.Transparent)
+	root := ui.Column(c).Fill().Background(updBg).Radius(radiusWindow).Padding(updPadY, updPadX).Gap(16)
 	root.Children(func() {
 		updateWindowHeader(c, lang.trf("update_eyebrow_fmt", version), lang.tr("whatsnew_title"))
 		updateNotesPanel(c, func() {

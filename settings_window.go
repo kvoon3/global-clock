@@ -8,9 +8,9 @@ import (
 )
 
 const (
-	settingsTabGeneral = iota
+	settingsTabFace = iota
+	settingsTabGeneral
 	settingsTabClock
-	settingsTabFace
 	settingsTabAbout
 )
 
@@ -99,7 +99,7 @@ func settingsWindowHeight(work mygo.Rectangle) int {
 }
 
 func settingsVisibleTabs(w *widget) []int {
-	return []int{settingsTabGeneral, settingsTabClock, settingsTabFace, settingsTabAbout}
+	return []int{settingsTabFace, settingsTabGeneral, settingsTabClock, settingsTabAbout}
 }
 
 func settingsNormalizeTab(w *widget) {
@@ -108,7 +108,7 @@ func settingsNormalizeTab(w *widget) {
 			return
 		}
 	}
-	w.settingsTab = settingsTabGeneral
+	w.settingsTab = settingsTabFace
 }
 
 func settingsTabLabel(w *widget, id int) string {

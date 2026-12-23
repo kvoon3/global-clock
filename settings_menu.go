@@ -335,7 +335,14 @@ func (w *widget) settingsUpdatesSection(c *ui.Context, cardW float32) {
 			ui.Text(c, w.lang.trf("settings_version_fmt", currentAppVersion())).FontSize(12.5).FontWeight(600).TextColor(uiTextColor).SingleLine()
 			status := w.lang.tr("settings_update_uptodate")
 			statusColor := idleLabelColor
-			if w.updateAvailable != "" {
+			switch {
+			case w.updateInstalled:
+				status = w.lang.trf("settings_update_installed_fmt", w.updateAvailable)
+				statusColor = pinActiveColor
+			case w.updateInstalling:
+				status = w.lang.trf("settings_update_downloading_fmt", w.updateAvailable)
+				statusColor = pinActiveColor
+			case w.updateAvailable != "":
 				status = w.lang.trf("settings_update_available_fmt", w.updateAvailable)
 				statusColor = pinActiveColor
 			}
@@ -343,11 +350,30 @@ func (w *widget) settingsUpdatesSection(c *ui.Context, cardW float32) {
 		})
 		ui.Text(c, w.lang.tr("settings_update_auto")).FontSize(11).TextColor(idleLabelColor.Alpha(0.7)).SingleLine()
 		ui.Row(c).Width(innerW).Gap(10).Children(func() {
-			settingsButton(c, "settings-check-updates", w.lang.tr("btn_check_updates"), false, func() {
-				if w.checkUpdate != nil {
-					w.checkUpdate()
-				}
-			})
+			switch {
+			case w.updateInstalled:
+				settingsButton(c, "settings-restart-update", w.lang.tr("btn_restart"), true, func() {
+					if w.restartUpdate != nil {
+						w.restartUpdate()
+					}
+				})
+			case w.updateInstalling:
+				settingsFooterButton(c, "settings-installing-update", w.lang.tr("update_downloading_heading"), true, false, nil)
+			case w.updateAvailable != "":
+				settingsButton(c, "settings-install-update", w.lang.tr("btn_install"), true, func() {
+					if w.installUpdate != nil {
+						w.installUpdate()
+					} else if w.checkUpdate != nil {
+						w.checkUpdate()
+					}
+				})
+			default:
+				settingsButton(c, "settings-check-updates", w.lang.tr("btn_check_updates"), false, func() {
+					if w.checkUpdate != nil {
+						w.checkUpdate()
+					}
+				})
+			}
 			settingsButton(c, "settings-open-releases", w.lang.tr("btn_releases"), false, func() {
 				go mygo.Shell.OpenExternal(releasesURL)
 			})

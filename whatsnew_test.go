@@ -6,6 +6,33 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func TestWhatsNewWindowDarkTheme(t *testing.T) {
+	entry, ok := changelogFor(changelogEntries, "0.5.0")
+	if !ok {
+		t.Fatal("CHANGELOG.md has no 0.5.0 entry")
+	}
+	w := &whatsNewWindow{lang: langEN, version: entry.Version, lines: formatNotes(entry.Body)}
+	tt := ui.NewTesterWith(w.view, updWindowW, updWindowH, ui.TesterOptions{})
+	tt.Frame()
+	cream, dark, light := scanDialogPalette(t, tt)
+	if cream != 0 {
+		t.Errorf("warm cream pixels = %d, want the black chrome palette", cream)
+	}
+	if dark < updWindowW*updWindowH/2 {
+		t.Errorf("dark pixels = %d, want a mostly dark window", dark)
+	}
+	if light < 50 {
+		t.Errorf("light ink pixels = %d, want visible white text", light)
+	}
+	img := tt.Image()
+	for _, pt := range [][2]int{{updPadX / 2, updWindowH / 2}, {updWindowW - updPadX/2, updWindowH / 2}} {
+		c := pixelAt(img, pt[0], pt[1])
+		if c.A != 255 || c.R > 20 || c.G > 20 || c.B > 20 {
+			t.Errorf("background pixel at %v = %+v, want opaque near-black", pt, c)
+		}
+	}
+}
+
 func TestWhatsNewWindowView(t *testing.T) {
 	entry, ok := changelogFor(changelogEntries, "0.5.0")
 	if !ok {
