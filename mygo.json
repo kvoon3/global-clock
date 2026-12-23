@@ -2,7 +2,7 @@
   "name": "Global Clock",
   "slug": "global-clock",
   "identifier": "com.globalclock.desktop",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "publisher": "kvoon3",
   "copyright": "© 2026 kvoon3",
   "out": "build",

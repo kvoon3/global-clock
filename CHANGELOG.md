@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0
+
+- New Riso Christmas face: a risograph poster with fixed MERRY CHRISTMAS copy, a countdown to Christmas Day at midnight in Shanghai, a breathing red misregistration layer, offset pills, a cut-paper tree, snow, confetti, paper grain, halftone dots and a cobalt marquee band. Outside the last 12 hours the countdown shows the number of days remaining; during the final 12 hours it switches to a larger hh:mm:ss countdown. Christmas Day becomes a Midnight Overprint edition with a stacked MERRY CHRISTMAS headline, star rays, heavier snow and extra confetti; December 26 shows a SEE YOU IN N DAYS afterglow card before the next year's countdown resumes.
+- Riso Christmas runs a paint-only display-rate loop (marquee, sticker bob, tree sway, misregistration, star, confetti and snow), follows the pointer with layered parallax, and clips to rounded corners. Small windows fade away pills, squiggle, tree, sticker and microcopy so a larger centered countdown stays readable while snow and confetti keep falling.
+- Four Riso colorways in the Face tab: Classic Christmas (default: warm ivory or charcoal paper with holly red, pine green and evergreen inks), Original (follows light/dark), Cobalt Pop and Tomato Pop. Every colorway has light and dark variants, including its Midnight Overprint edition.
+- The time zone menu offers a Christmas countdown shortcut that switches to Riso Christmas with Shanghai as the target; dev builds with the devbadge tag add a preview row cycling auto, Midnight Overprint and Afterglow, while production builds follow the calendar only.
+- Upgrading to this release switches existing profiles once to the Riso Christmas face and Classic Christmas colorway; settings persist an edition marker so users can switch back to another face or colorway without being overridden again.
+- Settings opens on the Face tab, face style grids adapt to window width, and the update and changelog dialogs adopt the black-chrome dark theme with direct update actions and a compact update notice.
+
 ## 0.6.2
 
 - The handwritten-text face keeps one text-to-background ratio at every window size: the fit used to freeze the text at its probe size on windows past about 343 px and multiply both caps on small ones, so the text sank to 40% of the background at the 130 px minimum and 38% at 800 px. It now scales by the single binding cap, holding near 89% width from 130 px to 800 px.

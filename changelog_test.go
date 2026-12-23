@@ -9,7 +9,7 @@ import (
 
 func TestParseChangelog(t *testing.T) {
 	entries := parseChangelog(changelogMarkdown)
-	want := []string{"0.6.2", "0.6.1", "0.6.0", "0.5.0", "0.4.0", "0.3.0", "0.2.0", "0.1.0"}
+	want := []string{"0.7.0", "0.6.2", "0.6.1", "0.6.0", "0.5.0", "0.4.0", "0.3.0", "0.2.0", "0.1.0"}
 	if len(entries) != len(want) {
 		t.Fatalf("parseChangelog(CHANGELOG.md) = %d entries (%v), want %d", len(entries), versions(entries), len(want))
 	}
