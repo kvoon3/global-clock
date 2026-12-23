@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"sync/atomic"
@@ -337,5 +338,233 @@ func TestAvailableModelChangelogFallback(t *testing.T) {
 	tt.Frame()
 	if _, ok := tt.Find("No release notes were provided."); !ok {
 		t.Error("unknown version did not render the no-notes message")
+	}
+}
+
+func scanDialogPalette(t *testing.T, tt *ui.Tester) (cream, dark, light int) {
+	t.Helper()
+	img := tt.Image()
+	b := img.Bounds()
+	warm := func(x, y int) bool {
+		c := pixelAt(img, x, y)
+		return c.A > 0 && c.R > 200 && c.G > 190 && c.B > 165 && int(c.R)-int(c.B) >= 8
+	}
+	for y := b.Min.Y + 1; y < b.Max.Y-1; y++ {
+		for x := b.Min.X + 1; x < b.Max.X-1; x++ {
+			c := pixelAt(img, x, y)
+			if c.A > 200 && c.R < 40 && c.G < 40 && c.B < 40 {
+				dark++
+			}
+			if c.A > 200 && c.R > 200 && c.G > 200 && c.B > 200 {
+				light++
+			}
+			if x >= updPadX && x < updPadX+58 && y >= updPadY && y < updPadY+58 {
+				continue
+			}
+			if !warm(x, y) {
+				continue
+			}
+			flat := true
+			for dy := -1; dy <= 1 && flat; dy++ {
+				for dx := -1; dx <= 1; dx++ {
+					if !warm(x+dx, y+dy) {
+						flat = false
+						break
+					}
+				}
+			}
+			if flat {
+				cream++
+			}
+		}
+	}
+	return cream, dark, light
+}
+
+func TestFixedDialogOptionsFramelessBlackWindow(t *testing.T) {
+	opts := fixedDialogOptions("Software Update", func(*ui.Context) {})
+	if !opts.Frameless || !opts.Transparent || !opts.DisableShadow {
+		t.Errorf("frameless=%v transparent=%v disableShadow=%v, want all true", opts.Frameless, opts.Transparent, opts.DisableShadow)
+	}
+	if opts.Width != updWindowW || opts.Height != updWindowH || !opts.UseContentSize || !opts.DisableResize || !opts.DisableMaximize || !opts.DisableFullScreen || !opts.AlwaysOnTop {
+		t.Errorf("dialog options = %+v, want fixed %dx%d content-sized window", opts, updWindowW, updWindowH)
+	}
+	if opts.Title != "Software Update" || opts.Content == nil {
+		t.Errorf("dialog title=%q content=%v, want title and content set", opts.Title, opts.Content != nil)
+	}
+}
+
+func TestUpdateWindowDarkTheme(t *testing.T) {
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	up := &mygo.Update{
+		Version: "0.3.0",
+		Notes:   "- Added a new face.\n- Fixed an update bug.",
+		Date:    time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC),
+	}
+	cases := []struct {
+		name  string
+		model updateModel
+	}{
+		{"available", availableModel(langEN, "0.2.0", up, "")},
+		{"downloading", updateModel{state: updDownloading, current: "0.2.0", heading: "Downloading update", latestVersion: "0.3.0", message: "Version 0.3.0 is downloading. Keep Global Clock open while it finishes.", progress: 0.5, downloaded: 2 << 20, total: 4 << 20}},
+		{"installed", updateModel{state: updInstalled, current: "0.2.0", heading: "Restart to update", latestVersion: "0.3.0", message: "Global Clock 0.3.0 is installed and ready.", detail: "Restart the app to use the new version."}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			u := &appUpdater{model: tc.model, lang: langEN}
+			tt := ui.NewTesterWith(u.view, updWindowW, updWindowH, ui.TesterOptions{Now: now})
+			tt.Frame()
+			cream, dark, light := scanDialogPalette(t, tt)
+			if cream != 0 {
+				t.Errorf("warm cream pixels = %d, want the black chrome palette", cream)
+			}
+			if dark < updWindowW*updWindowH/2 {
+				t.Errorf("dark pixels = %d, want a mostly dark window", dark)
+			}
+			if light < 50 {
+				t.Errorf("light ink pixels = %d, want visible white text", light)
+			}
+			img := tt.Image()
+			for _, pt := range [][2]int{{updPadX / 2, updWindowH / 2}, {updWindowW - updPadX/2, updWindowH / 2}} {
+				c := pixelAt(img, pt[0], pt[1])
+				if c.A != 255 || c.R > 20 || c.G > 20 || c.B > 20 {
+					t.Errorf("background pixel at %v = %+v, want opaque near-black", pt, c)
+				}
+			}
+		})
+	}
+}
+
+func TestUpdateNotesBodyPrefersManifestThenChangelog(t *testing.T) {
+	if got := updateNotesBody(&mygo.Update{Version: "0.3.0", Notes: "- Manifest note wins.\n- Second."}); !strings.Contains(got, "Manifest note wins.") {
+		t.Errorf("manifest body = %q, want manifest notes", got)
+	}
+	if got := updateNotesBody(&mygo.Update{Version: "0.4.0"}); !strings.Contains(got, "Single instance") {
+		t.Errorf("fallback body = %q, want embedded changelog", got)
+	}
+	if got := updateNotesBody(&mygo.Update{Version: "9.9.9"}); got != "" {
+		t.Errorf("unknown version body = %q, want empty", got)
+	}
+	if got := updateNotesBody(&mygo.Update{Version: "0.4.0", Notes: "## Only heading\n"}); !strings.Contains(got, "Single instance") {
+		t.Errorf("heading-only notes body = %q, want embedded changelog fallback", got)
+	}
+}
+
+func TestUpdaterInstallWithMock(t *testing.T) {
+	up := &mygo.Update{Version: "0.3.0", Notes: "- Added a new face."}
+	installed := make(chan *mygo.Update, 1)
+	u := &appUpdater{
+		main:        &widget{},
+		lang:        langEN,
+		latest:      up,
+		model:       availableModel(langEN, "0.2.0", up, ""),
+		onInstalled: func(got *mygo.Update) { installed <- got },
+	}
+	var progressCalls int32
+	u.installFn = func(ctx context.Context, got *mygo.Update, progress func(downloaded, total int64)) error {
+		if got != up {
+			t.Errorf("installFn update = %v, want latest update", got)
+		}
+		progress(50, 100)
+		atomic.AddInt32(&progressCalls, 1)
+		return nil
+	}
+	u.install()
+	select {
+	case got := <-installed:
+		if got != up {
+			t.Errorf("onInstalled update = %v, want %v", got, up)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("onInstalled was not called after a successful install")
+	}
+	u.mu.Lock()
+	state := u.model.state
+	modelVersion := u.model.latestVersion
+	installing := u.installing
+	u.mu.Unlock()
+	if state != updInstalled {
+		t.Errorf("model state = %v, want updInstalled", state)
+	}
+	if modelVersion != "0.3.0" {
+		t.Errorf("model version = %q, want 0.3.0", modelVersion)
+	}
+	if installing {
+		t.Error("installing flag stayed true after success")
+	}
+	if u.main.updateInstalling || !u.main.updateInstalled {
+		t.Errorf("widget installing=%v installed=%v, want false/true", u.main.updateInstalling, u.main.updateInstalled)
+	}
+	if atomic.LoadInt32(&progressCalls) != 1 {
+		t.Error("installFn was not invoked through the progress callback contract")
+	}
+}
+
+func TestUpdaterInstallCancelAndErrorResetInstalling(t *testing.T) {
+	cases := []struct {
+		name  string
+		err   error
+		state updateState
+	}{
+		{"cancel", context.Canceled, updAvailable},
+		{"error", errors.New("download failed"), updError},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			up := &mygo.Update{Version: "0.3.0", Notes: "- Note"}
+			started := make(chan struct{})
+			release := make(chan struct{})
+			called := make(chan *mygo.Update, 1)
+			w := &widget{}
+			u := &appUpdater{
+				main:        w,
+				lang:        langEN,
+				latest:      up,
+				model:       availableModel(langEN, "0.2.0", up, ""),
+				onInstalled: func(got *mygo.Update) { called <- got },
+				installFn: func(ctx context.Context, _ *mygo.Update, _ func(int64, int64)) error {
+					close(started)
+					<-release
+					return tc.err
+				},
+			}
+			u.install()
+			select {
+			case <-started:
+			case <-time.After(2 * time.Second):
+				t.Fatal("installFn did not start")
+			}
+			if !w.updateInstalling || w.updateInstalled {
+				t.Errorf("during install installing=%v installed=%v, want true/false", w.updateInstalling, w.updateInstalled)
+			}
+			if got := u.snapshot().state; got != updDownloading {
+				t.Errorf("during install state = %v, want updDownloading", got)
+			}
+			close(release)
+			deadline := time.Now().Add(2 * time.Second)
+			for {
+				if u.snapshot().state == tc.state {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("state after install %s = %v, want %v", tc.name, u.snapshot().state, tc.state)
+				}
+				time.Sleep(time.Millisecond)
+			}
+			if w.updateInstalling || w.updateInstalled {
+				t.Errorf("after %s installing=%v installed=%v, want both false", tc.name, w.updateInstalling, w.updateInstalled)
+			}
+			select {
+			case <-called:
+				t.Errorf("%s unexpectedly called onInstalled", tc.name)
+			default:
+			}
+			u.mu.Lock()
+			installing := u.installing
+			u.mu.Unlock()
+			if installing {
+				t.Error("installing flag stayed true")
+			}
+		})
 	}
 }

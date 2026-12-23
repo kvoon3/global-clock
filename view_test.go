@@ -1793,22 +1793,66 @@ func TestCompactResizeHandle(t *testing.T) {
 }
 
 func TestCompactUpdateBadge(t *testing.T) {
-	const size = 130
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
-	w := &widget{pinned: defaultPinned, updateAvailable: "0.3.0"}
-	tt := ui.NewTesterWith(w.view, size, size, ui.TesterOptions{Now: now})
-	tt.Frame()
-	tt.Move(65, 65)
-	tt.Frame()
-	if _, ok := tt.Find("Update available: 0.3.0"); ok {
-		t.Error("compact toolbar shows the wide update notice pill")
+	cases := []struct {
+		name  string
+		size  int
+		lang  Lang
+		label string
+	}{
+		{name: "compact-english", size: 130, lang: langEN, label: "Update available: 0.3.0"},
+		{name: "compact-chinese", size: 130, lang: langZH, label: "有可用更新：0.3.0"},
+		{name: "full-english", size: 320, lang: langEN, label: "Update available: 0.3.0"},
 	}
-	settings, ok := tt.Find("Settings")
-	if !ok {
-		t.Fatal("Settings control not found in compact toolbar")
-	}
-	if red := countRedInRect(tt.Image(), settings); red == 0 {
-		t.Error("compact settings control has no red update badge")
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			w := &widget{pinned: defaultPinned, lang: tc.lang, updateAvailable: "0.3.0", checkUpdate: func() { calls++ }}
+			tt := ui.NewTesterWith(w.view, tc.size, tc.size, ui.TesterOptions{Now: now})
+			tt.Frame()
+			tt.Move(float32(tc.size)/2, float32(tc.size)*0.7)
+			tt.Frame()
+			btn, ok := tt.Find(tc.label)
+			if !ok {
+				t.Fatalf("update notice pill %q not found at size %d", tc.label, tc.size)
+			}
+			if btn.X < 0 || btn.Y < 0 || btn.X+btn.W > float32(tc.size) || btn.Y+btn.H > float32(tc.size) {
+				t.Errorf("notice pill spans %.1f..%.1f x %.1f..%.1f, outside %dx%d window", btn.X, btn.X+btn.W, btn.Y, btn.Y+btn.H, tc.size, tc.size)
+			}
+			if btn.H > 30 || btn.W > float32(tc.size) {
+				t.Errorf("notice pill size %.1fx%.1f, want inside the window and compact height", btn.W, btn.H)
+			}
+			if red := countRedInRect(tt.Image(), btn); red == 0 {
+				t.Error("update notice pill has no visible red dot")
+			}
+			img := tt.Image()
+			light := 0
+			for y := int(btn.Y) + 4; y < int(btn.Y+btn.H)-4; y++ {
+				for x := int(btn.X) + 20; x < int(btn.X+btn.W)-4; x++ {
+					c := pixelAt(img, x, y)
+					if c.A > 200 && c.R > 170 && c.G > 170 && c.B > 170 {
+						light++
+					}
+				}
+			}
+			if light < 10 {
+				t.Errorf("notice pill label ink pixels = %d, want visible label text", light)
+			}
+			settings, ok := tt.Find(tc.lang.tr("settings_title"))
+			if !ok {
+				t.Fatal("Settings control not found in toolbar")
+			}
+			if red := countRedInRect(tt.Image(), settings); red != 0 {
+				t.Errorf("settings control has %d red pixels, want no red update badge", red)
+			}
+			if err := tt.Click(tc.label); err != nil {
+				t.Fatalf("clicking update notice pill: %v", err)
+			}
+			tt.Frame()
+			if calls != 1 {
+				t.Errorf("update notice click calls = %d, want 1", calls)
+			}
+		})
 	}
 }
 
