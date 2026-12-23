@@ -101,6 +101,8 @@ func (s *settingsWindow) syncGlobalsFromBase() {
 	d.startAtLogin = b.startAtLogin
 	d.loginErr = b.loginErr
 	d.updateAvailable = b.updateAvailable
+	d.updateInstalling = b.updateInstalling
+	d.updateInstalled = b.updateInstalled
 }
 
 func (s *settingsWindow) hasUnsavedChanges() bool {

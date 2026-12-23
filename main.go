@@ -49,6 +49,10 @@ type widget struct {
 	openWhatsNew          func()
 	openSettings          func()
 	updateAvailable       string
+	updateInstalling      bool
+	updateInstalled       bool
+	installUpdate         func()
+	restartUpdate         func()
 	refresh               func()
 	pinChanged            func(bool)
 	settingsWin           *settingsWindow
@@ -268,6 +272,9 @@ func (w *widget) setStartAtLogin(on bool) {
 func (w *widget) refreshSettings() {
 	settingsNormalizeTab(w)
 	if w.settingsWin != nil {
+		if !w.draft && w.settingsWin.drafting {
+			w.settingsWin.syncGlobalsFromBase()
+		}
 		w.settingsWin.invalidate()
 	}
 }
@@ -550,7 +557,6 @@ type toolbarControl struct {
 	label      string
 	disabled   bool
 	filled     bool
-	badge      bool
 	color      ui.Color
 	hoverColor ui.Color
 	hoverBg    ui.Color
@@ -1047,7 +1053,7 @@ func (w *widget) toolbar(c *ui.Context, shown bool, trans faceTransition) {
 }
 
 func (w *widget) toolbarControls(size float32) []toolbarControl {
-	settings := toolbarControl{icon: iconSettings, label: w.lang.tr("settings_title"), badge: w.updateAvailable != "" && compactToolbar(size), color: iconColor, hoverColor: iconHoverColor, hoverBg: controlHoverBg, onClick: func() {
+	settings := toolbarControl{icon: iconSettings, label: w.lang.tr("settings_title"), color: iconColor, hoverColor: iconHoverColor, hoverBg: controlHoverBg, onClick: func() {
 		if w.openSettings != nil {
 			w.openSettings()
 		}
@@ -1205,11 +1211,6 @@ func toolbarIconButton(c *ui.Context, spec toolbarControl, size float32) ui.Elem
 	fg = b.AnimateColor("fg", fg, toolbarColorAnim)
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
 		drawToolbarIcon(p, spec.icon, r.X+r.W/2, r.Y+r.H/2, size, fg, spec.filled)
-		if spec.badge {
-			var dot ui.Path
-			dot.Circle(r.X+r.W/2+size*0.31, r.Y+r.H/2-size*0.31, size*0.11)
-			p.FillPath(&dot, pinActiveColor)
-		}
 	})
 	if spec.onClick != nil {
 		b.OnClick(spec.onClick)
@@ -1218,16 +1219,34 @@ func toolbarIconButton(c *ui.Context, spec toolbarControl, size float32) ui.Elem
 }
 
 func (w *widget) updateNotice(c *ui.Context) {
-	if w.updateAvailable == "" || w.now != nil || compactToolbar(float32(w.windowSize)) {
+	if w.updateAvailable == "" || w.now != nil {
 		return
 	}
+	winW, _ := c.Size()
+	if winW <= 0 {
+		winW = float32(w.windowSize)
+	}
+	compact := compactToolbar(winW)
 	accessible := w.lang.trf("update_available_fmt", w.updateAvailable)
 	text := w.lang.trf("update_notice_fmt", w.updateAvailable)
-	span := ui.Span{Text: text, Font: "Segoe UI, SF Pro Text, Helvetica Neue, Arial", Size: 11, Weight: 600, Color: uiTextColor}
+	fontSize := float32(11)
+	height := float32(28)
+	padX, dotSize, gap := float32(10), float32(8), float32(6)
+	inset := float32(12)
+	if compact {
+		text = w.lang.trf("update_notice_compact_fmt", w.updateAvailable)
+		fontSize = 10
+		height = 26
+		padX, dotSize, gap = 8, 7, 5
+		inset = 8
+	}
+	span := ui.Span{Text: text, Font: "Segoe UI, SF Pro Text, Helvetica Neue, Arial", Size: fontSize, Weight: 600, Color: uiTextColor}
 	tw, _ := centeredSpanSize(span)
-	const padX, dotSize, gap = float32(10), float32(8), float32(6)
 	width := padX + dotSize + gap + tw + padX
-	b := ui.ButtonBase(c.Key("update-notice")).Label(accessible).Absolute().Right(12).Top(toolbarHeight + 8).Width(width).Height(28).Radius(radiusPill)
+	if maxW := winW - 2*inset; maxW > 0 && width > maxW {
+		width = maxW
+	}
+	b := ui.ButtonBase(c.Key("update-notice")).Label(accessible).Absolute().Right(inset).Top(toolbarHeight + 8).Width(width).Height(height).Radius(radiusPill)
 	hovered := b.Hovered()
 	bg := pillColor
 	if hovered {
@@ -1242,7 +1261,13 @@ func (w *widget) updateNotice(c *ui.Context) {
 		var dot ui.Path
 		dot.Circle(r.X+padX+dotSize/2, cy, dotSize/2)
 		p.FillPath(&dot, pinActiveColor)
-		textCenter := r.X + padX + dotSize + gap + tw/2
+		avail := r.W - 2*padX - dotSize - gap
+		if avail < 0 {
+			avail = 0
+		}
+		span.Text = fitSpanText(p, text, span, avail)
+		spanW, _ := centeredSpanSize(span)
+		textCenter := r.X + padX + dotSize + gap + spanW/2
 		drawCenteredSpan(p, textCenter, cy, span)
 	})
 	if w.checkUpdate != nil {
@@ -1593,6 +1618,8 @@ func main() {
 		})
 		update := newAppUpdater(w, win, w.lang)
 		w.checkUpdate = update.open
+		w.installUpdate = update.install
+		w.restartUpdate = func() { go mygo.App.Relaunch() }
 		update.startBackground()
 		w.tray = newTrayController(w, trayActions{
 			showHide: func() {
@@ -1613,8 +1640,31 @@ func main() {
 				whatsNewWin.open(w.lang, entry)
 			}
 		}
+		statePath := ""
 		if path != "" {
-			statePath := filepath.Join(filepath.Dir(path), appStateFile)
+			statePath = filepath.Join(filepath.Dir(path), appStateFile)
+		}
+		update.onInstalled = func(up *mygo.Update) {
+			if up == nil {
+				return
+			}
+			win.Update(func() {
+				version := normalizeVersionTag(up.Version)
+				body := updateNotesBody(up)
+				if body == "" {
+					body = "- " + w.lang.tr("update_no_notes")
+				}
+				whatsNewWin.open(w.lang, changelogEntry{Version: version, Body: body})
+				if statePath != "" {
+					st := loadAppState(statePath)
+					st.LastSeenVersion = version
+					if err := saveAppState(statePath, st); err != nil {
+						log.Printf("global-clock: saving %s: %v", appStateFile, err)
+					}
+				}
+			})
+		}
+		if statePath != "" {
 			st := loadAppState(statePath)
 			cur := currentAppVersion()
 			if entry, show := whatsNewDecision(st.LastSeenVersion, cur, changelogEntries); show {

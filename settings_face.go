@@ -17,14 +17,15 @@ const (
 	settingsFaceSubtabPad     = 4
 	settingsFaceSubtabGap     = 4
 	settingsFaceBodyGap       = 12
-	settingsFaceCardH         = 136
+	settingsFaceCardMinW      = 140
 	settingsFaceCardGap       = 12
+	settingsFaceCardAspect    = 1.47
 	settingsFaceMiniInset     = 8
-	settingsFaceMiniH         = 88
 	settingsFaceNameOffset    = 20
-	settingsFontCellH         = 68
+	settingsFaceLabelH        = 40
+	settingsFontMinW          = 150
 	settingsFontGap           = 10
-	settingsFontSampleY       = 26
+	settingsFontAspect        = 2.95
 	settingsFontNameOffset    = 16
 	settingsFontSampleSize    = 21
 	settingsCardBorderWidth   = 1.6
@@ -454,25 +455,36 @@ func facePreviewView(c *ui.Context, key, label string, cardW, h, radius float32,
 	})
 }
 
+func settingsStyleGrid(c *ui.Context, innerW, gap float32, cols int, tileW, tileH float32, count int, draw func(i int)) {
+	ui.Column(c).Width(innerW).Gap(gap).Children(func() {
+		for i := 0; i < count; i += cols {
+			ui.Row(c).Width(innerW).Gap(gap).Children(func() {
+				for j := i; j < i+cols; j++ {
+					if j >= count {
+						ui.Box(c).Width(tileW).Height(tileH)
+						continue
+					}
+					draw(j)
+				}
+			})
+		}
+	})
+}
+
 func (w *widget) settingsFaceSelector(c *ui.Context, cardW float32, st facePreviewState) {
 	settingsSection(c, st.lang.tr("settings_face_style"), cardW, func(innerW float32) {
-		cellW := (innerW - float32(settingsFaceCardGap)) / 2
-		ui.Column(c).Width(innerW).Gap(settingsFaceCardGap).Children(func() {
-			for i := 0; i < faceCount; i += 2 {
-				ui.Row(c).Width(innerW).Gap(settingsFaceCardGap).Children(func() {
-					for j := i; j < i+2 && j < faceCount; j++ {
-						w.settingsFaceCard(c, j, cellW, st)
-					}
-				})
-			}
+		cols := responsiveGridCols(innerW, settingsFaceCardGap, settingsFaceCardMinW)
+		cellW, cellH := responsiveGridTile(innerW, settingsFaceCardGap, cols, settingsFaceCardAspect)
+		settingsStyleGrid(c, innerW, settingsFaceCardGap, cols, cellW, cellH, faceCount, func(i int) {
+			w.settingsFaceCard(c, i, cellW, cellH, st)
 		})
 	})
 }
 
-func (w *widget) settingsFaceCard(c *ui.Context, idx int, cellW float32, st facePreviewState) {
+func (w *widget) settingsFaceCard(c *ui.Context, idx int, cellW, cellH float32, st facePreviewState) {
 	label := st.lang.faceLabel(idx)
 	selected := st.face == idx
-	b := ui.ButtonBase(c.Key("settings-face-" + faceNames[idx])).Label(label).Width(cellW).Height(settingsFaceCardH).Radius(radiusTile)
+	b := ui.ButtonBase(c.Key("settings-face-" + faceNames[idx])).Label(label).Width(cellW).Height(cellH).Radius(radiusTile)
 	hovered := b.Hovered()
 	pressed := b.Pressed()
 	targetBg := ui.RGBA(255, 255, 255, 0.05)
@@ -501,7 +513,7 @@ func (w *widget) settingsFaceCard(c *ui.Context, idx int, cellW float32, st face
 			X: r.X + settingsFaceMiniInset,
 			Y: r.Y + settingsFaceMiniInset,
 			W: r.W - 2*settingsFaceMiniInset,
-			H: settingsFaceMiniH,
+			H: r.H - settingsFaceMiniInset - settingsFaceLabelH,
 		}
 		drawFacePreviewBackdrop(p, mini, st.dark, idx, st.scriptColor, radiusTile)
 		fr := mini
@@ -577,24 +589,15 @@ func (w *widget) settingsRisoColorSection(c *ui.Context, cardW float32) {
 func (w *widget) settingsHandwritingSection(c *ui.Context, cardW float32) {
 	settingsSection(c, w.lang.tr("settings_handwriting"), cardW, func(innerW float32) {
 		ui.Text(c, w.lang.tr("settings_font_hint")).FontSize(11).TextColor(idleLabelColor.Alpha(0.72)).SingleLine()
-		cellW := (innerW - float32(settingsFontGap)) / 2
-		ui.Column(c).Width(innerW).Gap(settingsFontGap).Children(func() {
-			for i := 0; i < len(handFontOptions); i += 2 {
-				ui.Row(c).Width(innerW).Gap(settingsFontGap).Children(func() {
-					for j := i; j < i+2; j++ {
-						if j >= len(handFontOptions) {
-							ui.Box(c).Width(cellW).Height(settingsFontCellH)
-							continue
-						}
-						w.settingsFontCell(c, handFontOptions[j], cellW)
-					}
-				})
-			}
+		cols := responsiveGridCols(innerW, settingsFontGap, settingsFontMinW)
+		cellW, cellH := responsiveGridTile(innerW, settingsFontGap, cols, settingsFontAspect)
+		settingsStyleGrid(c, innerW, settingsFontGap, cols, cellW, cellH, len(handFontOptions), func(i int) {
+			w.settingsFontCell(c, handFontOptions[i], cellW, cellH)
 		})
 	})
 }
 
-func (w *widget) settingsFontCell(c *ui.Context, opt handFontOption, cellW float32) {
+func (w *widget) settingsFontCell(c *ui.Context, opt handFontOption, cellW, cellH float32) {
 	key := opt.ID
 	displayName := opt.Name
 	if opt.ID == "" {
@@ -602,7 +605,7 @@ func (w *widget) settingsFontCell(c *ui.Context, opt handFontOption, cellW float
 		displayName = w.lang.tr("font_system")
 	}
 	selected := w.handFont == opt.ID
-	b := ui.ButtonBase(c.Key("settings-font-" + key)).Label(displayName).Width(cellW).Height(settingsFontCellH).Radius(radiusTile)
+	b := ui.ButtonBase(c.Key("settings-font-" + key)).Label(displayName).Width(cellW).Height(cellH).Radius(radiusTile)
 	hovered := b.Hovered()
 	pressed := b.Pressed()
 	targetBg := ui.RGBA(255, 255, 255, 0.05)
@@ -627,7 +630,7 @@ func (w *widget) settingsFontCell(c *ui.Context, opt handFontOption, cellW float
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
 		radius := float32(radiusTile)
 		p.Fill(r, bg, radius)
-		drawCenteredSpan(p, r.X+r.W/2, r.Y+settingsFontSampleY, ui.Span{Text: "12:34", Font: opt.Family, Size: settingsFontSampleSize, Weight: 600, Color: uiTextColor})
+		drawCenteredSpan(p, r.X+r.W/2, r.Y+r.H*0.38, ui.Span{Text: "12:34", Font: opt.Family, Size: settingsFontSampleSize, Weight: 600, Color: uiTextColor})
 		drawCenteredSpan(p, r.X+r.W/2, r.Y+r.H-settingsFontNameOffset, ui.Span{Text: displayName, Size: 11, Weight: 600, Color: nameColor})
 		width := float32(1)
 		if selected {

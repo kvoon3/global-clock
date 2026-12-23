@@ -28,16 +28,14 @@ const (
 )
 
 var (
-	updBg      = ui.Hex("#f7f2e8")
-	updPanel   = ui.Hex("#efe8d9")
-	updInk     = ui.Hex("#26241f")
-	updMuted   = ui.Hex("#766e60")
-	updTrack   = ui.Hex("#e0d7c4")
-	updCream   = ui.Hex("#f7f2e8")
-	updBorder  = ui.Hex("#d6cdbc")
-	updHover   = ui.Hex("#ebe3d3")
-	updPressed = ui.Hex("#e0d6c2")
-	updPrimary = ui.Hex("#3a362e")
+	updBg      = ui.RGB(0, 0, 0)
+	updPanel   = ui.RGBA(255, 255, 255, 0.055)
+	updInk     = ui.Hex("#ffffff")
+	updMuted   = ui.RGBA(255, 255, 255, 0.66)
+	updTrack   = ui.RGBA(255, 255, 255, 0.14)
+	updBorder  = ui.RGBA(255, 255, 255, 0.12)
+	updHover   = ui.RGBA(255, 255, 255, 0.10)
+	updPressed = ui.RGBA(255, 255, 255, 0.18)
 )
 
 //go:embed resources/icon.png
@@ -85,7 +83,9 @@ type appUpdater struct {
 	downloadCancel context.CancelFunc
 
 	checkFn       func() (*mygo.Update, error)
+	installFn     func(ctx context.Context, up *mygo.Update, progress func(downloaded, total int64)) error
 	onAvailable   func(version string)
+	onInstalled   func(up *mygo.Update)
 	stopCheck     chan struct{}
 	firstDelay    time.Duration
 	checkInterval time.Duration
@@ -291,6 +291,7 @@ func (u *appUpdater) install() {
 	ctx, cancel := context.WithCancel(context.Background())
 	u.downloadCancel = cancel
 	current := u.model.current
+	installFn := u.installFn
 	u.model = updateModel{
 		state:         updDownloading,
 		current:       current,
@@ -300,13 +301,14 @@ func (u *appUpdater) install() {
 	}
 	win := u.win
 	u.mu.Unlock()
+	u.setInstallState(true, false)
 	if win != nil {
 		win.Invalidate()
 	}
 
 	go func() {
 		last := time.Time{}
-		err := up.Install(ctx, func(done, total int64) {
+		progress := func(done, total int64) {
 			now := time.Now()
 			if total > 0 && done < total && now.Sub(last) < 80*time.Millisecond {
 				return
@@ -330,7 +332,18 @@ func (u *appUpdater) install() {
 			if w != nil {
 				w.Invalidate()
 			}
-		})
+		}
+		var err error
+		if installFn != nil {
+			err = installFn(ctx, up, progress)
+		} else {
+			err = up.Install(ctx, progress)
+		}
+		if err == nil {
+			u.setInstallState(false, true)
+		} else {
+			u.setInstallState(false, false)
+		}
 		u.mu.Lock()
 		u.installing = false
 		u.downloadCancel = nil
@@ -364,7 +377,26 @@ func (u *appUpdater) install() {
 		if w != nil {
 			w.Invalidate()
 		}
+		if err == nil && u.onInstalled != nil {
+			u.onInstalled(up)
+		}
 	}()
+}
+
+func (u *appUpdater) setInstallState(installing, installed bool) {
+	apply := func() {
+		if u.main == nil {
+			return
+		}
+		u.main.updateInstalling = installing
+		u.main.updateInstalled = installed
+		u.main.refreshSettings()
+	}
+	if u.mainWin != nil {
+		u.mainWin.Update(apply)
+		return
+	}
+	apply()
 }
 
 func (u *appUpdater) cancelDownload() {
@@ -428,12 +460,7 @@ func availableModel(lang Lang, current string, up *mygo.Update, note string) upd
 	if !up.Date.IsZero() {
 		date = lang.trf("update_released_fmt", formatReleaseDate(lang, up.Date))
 	}
-	notes := formatNotes(up.Notes)
-	if len(notes) == 0 {
-		if entry, ok := changelogFor(changelogEntries, up.Version); ok {
-			notes = formatNotes(entry.Body)
-		}
-	}
+	notes := formatNotes(updateNotesBody(up))
 	return updateModel{
 		state:         updAvailable,
 		current:       current,
@@ -503,6 +530,19 @@ func formatNotes(notes string) []string {
 	return out
 }
 
+func updateNotesBody(up *mygo.Update) string {
+	if up == nil {
+		return ""
+	}
+	if len(formatNotes(up.Notes)) > 0 {
+		return up.Notes
+	}
+	if entry, ok := changelogFor(changelogEntries, up.Version); ok {
+		return entry.Body
+	}
+	return ""
+}
+
 func formatBytes(n int64) string {
 	if n < 1024 {
 		return fmt.Sprintf("%d B", n)
@@ -523,7 +563,8 @@ func formatBytes(n int64) string {
 
 func (u *appUpdater) view(c *ui.Context) {
 	m := u.snapshot()
-	root := ui.Column(c).Fill().Background(updBg).Padding(updPadY, updPadX).Gap(16)
+	c.Root().Background(ui.Transparent)
+	root := ui.Column(c).Fill().Background(updBg).Radius(radiusWindow).Padding(updPadY, updPadX).Gap(16)
 	root.Children(func() {
 		eyebrow := "GLOBAL CLOCK"
 		if m.current != "" {
@@ -639,16 +680,19 @@ func fixedDialogOptions(title string, content func(*ui.Context)) mygo.WindowOpti
 		Width:             updWindowW,
 		Height:            updWindowH,
 		UseContentSize:    true,
+		Frameless:         true,
+		Transparent:       true,
 		DisableResize:     true,
 		DisableMaximize:   true,
 		DisableFullScreen: true,
+		DisableShadow:     true,
 		AlwaysOnTop:       true,
 		Content:           ui.View(content),
 	}
 }
 
 func updateWindowHeader(c *ui.Context, eyebrow, title string) {
-	ui.Row(c).AlignItems(ui.Center).Gap(14).Children(func() {
+	ui.Row(c).AlignItems(ui.Center).Gap(14).DragWindow().Children(func() {
 		if updateIconBitmap != nil {
 			ui.Image(c, updateIconBitmap).Size(58, 58).Fit(ui.Contain)
 		}
@@ -667,21 +711,25 @@ func updateNotesPanel(c *ui.Context, body func()) {
 func updateWindowButton(c *ui.Context, key, label string, primary bool, onClick func()) {
 	b := ui.ButtonBase(c.Key(key)).Label(label).Height(34).Padding(0, 16).Radius(radiusButton)
 	hovered := b.Hovered()
+	pressed := b.Pressed()
 	bg := ui.Transparent
 	fg := updInk
 	border := updBorder
 	switch {
 	case primary:
-		bg, fg, border = updInk, updCream, updInk
+		bg, fg, border = uiTextColor, ui.Hex("#0a0a0a"), uiTextColor
 		if hovered {
-			bg = updPrimary
+			bg = ui.Hex("#ebebeb")
+		}
+		if pressed {
+			bg = ui.Hex("#d6d6d6")
 		}
 	case hovered:
 		bg = updHover
-		if b.Pressed() {
+		if pressed {
 			bg = updPressed
 		}
-	case b.Pressed():
+	case pressed:
 		bg = updPressed
 	}
 	b.Background(bg).Border(1, border)

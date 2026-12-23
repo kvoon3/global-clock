@@ -33,6 +33,7 @@ func TestSettingsFaceDraftSaveAndDesktopIsolation(t *testing.T) {
 	if _, ok := st.tt.Find("Unsaved face changes"); ok {
 		t.Error("unsaved hint shown on clean settings")
 	}
+	st.switchTab("General")
 	st.click("Dark")
 	st.frame()
 	if w.theme != "dark" || st.s.w.theme != "dark" {
@@ -374,6 +375,7 @@ func TestQuickToolbarLookChangeCommitsOpenDraft(t *testing.T) {
 		saveLook:     func(p prefs) { saved = append(saved, p) },
 	}
 	st := newSettingsTester(t, w, now)
+	st.switchTab("General")
 	st.click("Dark")
 	if w.theme != "dark" || st.s.w.theme != "dark" || len(saved) != 1 {
 		t.Fatalf("after Dark: desktop=%q draft=%q saved=%+v, want immediate dark", w.theme, st.s.w.theme, saved)

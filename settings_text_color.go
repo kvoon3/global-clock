@@ -7,18 +7,22 @@ import (
 )
 
 const (
-	settingsGradientTileH = 64
-	settingsGradientSwH   = 28
-	settingsGlassTileH    = 76
-	settingsGlassSwH      = 38
-	settingsInkGap        = 10
-	settingsColorDotCols  = 7
-	settingsColorDotGap   = 8
-	settingsColorDotH     = 54
-	settingsColorDotR     = 13
-	settingsPickerGap     = 14
-	settingsPickerBtnH    = 38
-	settingsPickerPreH    = 112
+	settingsGradientTileH  = 64
+	settingsGradientMinW   = 92
+	settingsGradientAspect = 1.5
+	settingsGradientSwH    = 28
+	settingsGlassTileH     = 76
+	settingsGlassMinW      = 120
+	settingsGlassAspect    = 1.72
+	settingsGlassSwH       = 38
+	settingsInkGap         = 10
+	settingsColorDotGap    = 8
+	settingsColorDotMinW   = 48
+	settingsColorDotAspect = 1.0
+	settingsColorDotR      = 13
+	settingsPickerGap      = 14
+	settingsPickerBtnH     = 38
+	settingsPickerPreH     = 112
 )
 
 func (w *widget) settingsTextColorSection(c *ui.Context, cardW float32) {
@@ -54,26 +58,17 @@ func (w *widget) setInkKind(kind string) {
 
 func (w *widget) settingsGradientGrid(c *ui.Context, innerW float32) {
 	presets := scriptInkPresetsFor(scriptInkKindGradient)
-	const cols = 4
-	gap := float32(settingsInkGap)
-	tileW := (innerW - float32(cols-1)*gap) / cols
-	for i := 0; i < len(presets); i += cols {
-		ui.Row(c).Width(innerW).Gap(gap).Children(func() {
-			for j := i; j < i+cols; j++ {
-				if j >= len(presets) {
-					ui.Box(c).Width(tileW).Height(settingsGradientTileH)
-					continue
-				}
-				w.settingsGradientTile(c, presets[j], tileW)
-			}
-		})
-	}
+	cols := responsiveGridCols(innerW, settingsInkGap, settingsGradientMinW)
+	tileW, tileH := responsiveGridTile(innerW, settingsInkGap, cols, settingsGradientAspect)
+	settingsStyleGrid(c, innerW, settingsInkGap, cols, tileW, tileH, len(presets), func(i int) {
+		w.settingsGradientTile(c, presets[i], tileW, tileH)
+	})
 }
 
-func (w *widget) settingsGradientTile(c *ui.Context, preset scriptInkPreset, tileW float32) {
+func (w *widget) settingsGradientTile(c *ui.Context, preset scriptInkPreset, tileW, tileH float32) {
 	label := w.lang.tr(preset.LabelKey)
 	selected := w.scriptColor == preset.Kind+":"+preset.ID
-	b := ui.ButtonBase(c.Key("settings-ink-gradient-" + preset.ID)).Label(label).Width(tileW).Height(settingsGradientTileH).Radius(radiusTile)
+	b := ui.ButtonBase(c.Key("settings-ink-gradient-" + preset.ID)).Label(label).Width(tileW).Height(tileH).Radius(radiusTile)
 	hovered := b.Hovered()
 	pressed := b.Pressed()
 	anim, targetBg, targetBorder := settingsInkTileColors(selected, hovered, pressed)
@@ -85,7 +80,7 @@ func (w *widget) settingsGradientTile(c *ui.Context, preset scriptInkPreset, til
 		p.Fill(r, bg, radius)
 		sw := ui.Rect{X: r.X + 8, Y: r.Y + 8, W: r.W - 16, H: settingsGradientSwH}
 		p.FillGradient(sw, ui.LinearGradient{Angle: preset.Angle, Stops: preset.Stops}, 7)
-		drawCenteredSpan(p, r.X+r.W/2, r.Y+float32(50), ui.Span{Text: label, Size: 11, Weight: 600, Color: uiTextColor})
+		drawCenteredSpan(p, r.X+r.W/2, r.Y+r.H-14, ui.Span{Text: label, Size: 11, Weight: 600, Color: uiTextColor})
 		if selected {
 			p.Stroke(r, border, radius, settingsCardBorderWidth)
 		}
@@ -111,19 +106,17 @@ func settingsInkTileColors(selected, hovered, pressed bool) (ui.Animation, ui.Co
 
 func (w *widget) settingsGlassRow(c *ui.Context, innerW float32) {
 	presets := scriptInkPresetsFor(scriptInkKindGlass)
-	gap := float32(settingsInkGap)
-	tileW := (innerW - float32(len(presets)-1)*gap) / float32(len(presets))
-	ui.Row(c).Width(innerW).Gap(gap).Children(func() {
-		for _, preset := range presets {
-			w.settingsGlassTile(c, preset, tileW)
-		}
+	cols := responsiveGridCols(innerW, settingsInkGap, settingsGlassMinW)
+	tileW, tileH := responsiveGridTile(innerW, settingsInkGap, cols, settingsGlassAspect)
+	settingsStyleGrid(c, innerW, settingsInkGap, cols, tileW, tileH, len(presets), func(i int) {
+		w.settingsGlassTile(c, presets[i], tileW, tileH)
 	})
 }
 
-func (w *widget) settingsGlassTile(c *ui.Context, preset scriptInkPreset, tileW float32) {
+func (w *widget) settingsGlassTile(c *ui.Context, preset scriptInkPreset, tileW, tileH float32) {
 	label := w.lang.tr(preset.LabelKey)
 	selected := w.scriptColor == preset.Kind+":"+preset.ID
-	b := ui.ButtonBase(c.Key("settings-ink-glass-" + preset.ID)).Label(label).Width(tileW).Height(settingsGlassTileH).Radius(radiusTile)
+	b := ui.ButtonBase(c.Key("settings-ink-glass-" + preset.ID)).Label(label).Width(tileW).Height(tileH).Radius(radiusTile)
 	hovered := b.Hovered()
 	pressed := b.Pressed()
 	anim, targetBg, targetBorder := settingsInkTileColors(selected, hovered, pressed)
@@ -135,7 +128,7 @@ func (w *widget) settingsGlassTile(c *ui.Context, preset scriptInkPreset, tileW 
 		p.Fill(r, bg, radius)
 		pv := ui.Rect{X: r.X + 8, Y: r.Y + 8, W: r.W - 16, H: settingsGlassSwH}
 		drawGlassSwatch(p, pv, preset)
-		drawCenteredSpan(p, r.X+r.W/2, r.Y+float32(60), ui.Span{Text: label, Size: 11, Weight: 600, Color: uiTextColor})
+		drawCenteredSpan(p, r.X+r.W/2, r.Y+r.H-16, ui.Span{Text: label, Size: 11, Weight: 600, Color: uiTextColor})
 		if selected {
 			p.Stroke(r, border, radius, settingsCardBorderWidth)
 		}
@@ -177,25 +170,17 @@ func drawGlassSwatch(p *ui.Painter, r ui.Rect, preset scriptInkPreset) {
 
 func (w *widget) settingsSolidPalette(c *ui.Context, innerW float32) {
 	selected := scriptColorOptionKey(w.scriptColor)
-	gap := float32(settingsColorDotGap)
-	cellW := (innerW - float32(settingsColorDotCols-1)*gap) / settingsColorDotCols
-	for i := 0; i < len(scriptColorOptions); i += settingsColorDotCols {
-		ui.Row(c).Width(innerW).Gap(gap).Children(func() {
-			for j := i; j < i+settingsColorDotCols; j++ {
-				if j >= len(scriptColorOptions) {
-					ui.Box(c).Width(cellW).Height(settingsColorDotH)
-					continue
-				}
-				opt := scriptColorOptions[j]
-				w.settingsColorDot(c, opt, selected == opt.Key, cellW)
-			}
-		})
-	}
+	cols := responsiveGridCols(innerW, settingsColorDotGap, settingsColorDotMinW)
+	cellW, cellH := responsiveGridTile(innerW, settingsColorDotGap, cols, settingsColorDotAspect)
+	settingsStyleGrid(c, innerW, settingsColorDotGap, cols, cellW, cellH, len(scriptColorOptions), func(i int) {
+		opt := scriptColorOptions[i]
+		w.settingsColorDot(c, opt, selected == opt.Key, cellW, cellH)
+	})
 }
 
-func (w *widget) settingsColorDot(c *ui.Context, opt scriptColorOption, selected bool, cellW float32) {
+func (w *widget) settingsColorDot(c *ui.Context, opt scriptColorOption, selected bool, cellW, cellH float32) {
 	label := w.lang.tr(opt.LabelKey)
-	b := ui.ButtonBase(c.Key("script-color-" + opt.Key)).Label(label).Width(cellW).Height(settingsColorDotH).Radius(radiusTile)
+	b := ui.ButtonBase(c.Key("script-color-" + opt.Key)).Label(label).Width(cellW).Height(cellH).Radius(radiusTile)
 	hovered := b.Hovered()
 	pressed := b.Pressed()
 	targetBg := ui.Transparent
