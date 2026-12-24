@@ -862,13 +862,12 @@ func (st *pixelFaceState) drawGround(p *ui.Painter, r, card ui.Rect, P pixelPale
 		return uint32(math.Round(c[0])) | uint32(math.Round(c[1]))<<8 | uint32(math.Round(c[2]))<<16 | 255<<24
 	}
 	packSet := func(set []pixelRGB) (uint32, uint32) {
-		g := pack(set[4])
-		s := pack(set[5])
+		ink := 0
 		if st.invert {
-			g = pack(set[0])
-			s = pack(set[1])
+			ink = 3
 		}
-		return g, s
+		s := (pack(set[ink]) & 0x00ffffff) | (70 << 24)
+		return 0, s
 	}
 	aG, aS := packSet(P.a)
 	bG, bS := packSet(P.b)
@@ -883,8 +882,12 @@ func (st *pixelFaceState) drawGround(p *ui.Painter, r, card ui.Rect, P pixelPale
 		strconv.FormatUint(uint64(aG), 10), strconv.FormatUint(uint64(aS), 10),
 		strconv.FormatUint(uint64(bG), 10), strconv.FormatUint(uint64(bS), 10),
 	}, "|")
-	if sign != st.gSign || st.gImg == nil || st.gImg.Bounds().Dx() != gw || st.gImg.Bounds().Dy() != gh {
-		st.gImg = image.NewRGBA(image.Rect(0, 0, gw, gh))
+	sizeChanged := st.gImg == nil || st.gImg.Bounds().Dx() != gw || st.gImg.Bounds().Dy() != gh
+	if sign != st.gSign || sizeChanged {
+		if sizeChanged {
+			st.gImg = image.NewRGBA(image.Rect(0, 0, gw, gh))
+			st.gBmp = nil
+		}
 		pix := st.gImg.Pix
 		for gy := 0; gy < gh; gy++ {
 			for gx := 0; gx < gw; gx++ {

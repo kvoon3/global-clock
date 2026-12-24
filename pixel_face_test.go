@@ -287,6 +287,25 @@ func TestPixelGroundFollowsPalette(t *testing.T) {
 	}
 }
 
+func TestPixelGroundHasNoSolidSpill(t *testing.T) {
+	noon := time.Date(2026, 6, 15, 12, 0, 0, 0, clock.Belgrade)
+	night := time.Date(2026, 6, 15, 0, 0, 0, 0, clock.Belgrade)
+	dayImg := renderFace(t, facePixel, false, 320, noon).Image()
+	nightImg := renderFace(t, facePixel, false, 320, night).Image()
+	for _, pt := range [][2]int{{2, 42}, {4, 60}, {316, 60}} {
+		dr, dg, db, _ := dayImg.At(pt[0], pt[1]).RGBA()
+		nr, ng, nb, _ := nightImg.At(pt[0], pt[1]).RGBA()
+		if dr != nr || dg != ng || db != nb {
+			t.Errorf("margin pixel %v changes with palette (%d,%d,%d vs %d,%d,%d), want transparent spill-free ground", pt, dr>>8, dg>>8, db>>8, nr>>8, ng>>8, nb>>8)
+		}
+	}
+	dr, dg, db, _ := dayImg.At(160, 44).RGBA()
+	nr, ng, nb, _ := nightImg.At(160, 44).RGBA()
+	if dr == nr && dg == ng && db == nb {
+		t.Error("card interior identical between day and night, want painted card")
+	}
+}
+
 func TestPixelFaceRendersDayAndNight(t *testing.T) {
 	noon := time.Date(2026, 6, 15, 12, 0, 0, 0, clock.Belgrade)
 	night := time.Date(2026, 6, 15, 0, 0, 0, 0, clock.Belgrade)
