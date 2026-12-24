@@ -120,6 +120,7 @@ type widget struct {
 	risoPtrY              float32
 	risoPtrAt             time.Time
 	risoPtrReady          bool
+	pixel                 *pixelFaceState
 }
 
 var (
@@ -893,7 +894,9 @@ func (w *widget) view(c *ui.Context) {
 				fr := ui.Rect{X: r.X, Y: r.Y + inset, W: r.W, H: r.H - inset - band}
 				drawNow := now
 				var pointer risoPointer
+				var pixel *pixelFaceState
 				animateRiso := face == faceRiso && w.now == nil && !faceSwitching && !c.WindowHidden()
+				animatePixel := face == facePixel && w.now == nil && !faceSwitching && !c.WindowHidden()
 				if face == faceRiso && w.now == nil {
 					raw := p.Now()
 					drawNow = raw.In(w.place().Zone)
@@ -901,8 +904,14 @@ func (w *widget) view(c *ui.Context) {
 						pointer = w.risoPointer(fr, raw)
 					}
 				}
-				drawFace(p, fr, face, dark, w.hour12, drawNow, hands, faceAnim, w.lang, trans, handFamily, w.scriptColor, w.risoColor, inset, fillNow, pointer)
-				if animateRiso {
+				if face == facePixel {
+					pixel = w.wirePixelFetch()
+					pixel.zoneIdx = w.zone
+					pixel.winW = wSize
+					pixel.winH = wSize
+				}
+				drawFace(p, fr, face, dark, w.hour12, drawNow, hands, faceAnim, w.lang, trans, handFamily, w.scriptColor, w.risoColor, inset, fillNow, pointer, pixel)
+				if animateRiso || animatePixel {
 					p.AnimationFrame()
 				}
 			}
@@ -916,6 +925,34 @@ func (w *widget) view(c *ui.Context) {
 					})
 					return outer
 				}
+			}
+			if face == facePixel && face == w.face && !faceSwitching {
+				st := w.wirePixelFetch()
+				st.zoneIdx = w.zone
+				st.winW = wSize
+				st.winH = wSize
+				fr := ui.Rect{X: 0, Y: inset, W: wSize, H: wSize - inset - band}
+				card := pixelCardRect(fr)
+				strip := ui.Rect{X: card.X, Y: card.Y + card.H*0.76, W: card.W, H: card.H * 0.24}
+				st.cardRect = card
+				st.stripRect = strip
+				return outer.Children(func() {
+					ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Draw(faceDraw(face, faceAnim))
+					ui.Box(c).Key("pixel-strip").Label(w.lang.tr("weather_scrub")).Absolute().Left(strip.X).Top(strip.Y).Width(strip.W).Height(strip.H).Cursor(ui.CursorGrab).HandleInput(w.pixelStripInput)
+					if st.mode == pxModeError {
+						bw, bh := float32(96), float32(28)
+						b := ui.ButtonBase(c.Key("pixel-retry")).Label(w.lang.tr("weather_retry")).Absolute().Left(card.X + card.W/2 - bw/2).Top(strip.Y + strip.H/2 - bh/2).Width(bw).Height(bh).Radius(radiusPill).Background(pillColor)
+						b.Children(func() {
+							centeredUI(c, w.lang.tr("weather_retry"), 11.5, 600, uiTextColor)
+						})
+						b.OnClick(func() {
+							st.retry()
+							if w.refresh != nil {
+								w.refresh()
+							}
+						})
+					}
+				})
 			}
 			return outer.Draw(faceDraw(face, faceAnim))
 		}
@@ -957,7 +994,7 @@ func (w *widget) view(c *ui.Context) {
 	if (w.face == faceIOS || w.face == faceIOS26) && !activeMotion && w.now == nil && !c.WindowHidden() {
 		c.AnimationFrame()
 	}
-	if w.face == faceRiso && !activeMotion && w.now == nil && !c.WindowHidden() {
+	if (w.face == faceRiso || w.face == facePixel) && !activeMotion && w.now == nil && !c.WindowHidden() {
 		return
 	}
 	next := now.Truncate(time.Second).Add(time.Second)
@@ -1396,6 +1433,17 @@ func drawFaceIcon(p *ui.Painter, face int, cx, cy, size float32, color ui.Color,
 		r := size * 0.27
 		p.FillPath(risoStar4Path(cx+r*0.2, cy+r*0.2, r, r*0.3, 0), risoRed)
 		p.FillPath(risoStar4Path(cx, cy, r, r*0.3, 0), color)
+	case facePixel:
+		r := size * 0.27
+		rr := ui.Rect{X: cx - r, Y: cy - r, W: 2 * r, H: 2 * r}
+		p.Stroke(rr, color, r*0.55, 1.4)
+		var sunPath ui.Path
+		sunPath.Circle(cx+r*0.38, cy-r*0.38, r*0.24)
+		p.FillPath(&sunPath, color)
+		for i, bh := range []float32{0.42, 0.62, 0.5} {
+			bx := cx - r*0.55 + float32(i)*r*0.55
+			p.StrokePolyline([][2]float32{{bx, cy + r*0.78}, {bx, cy + r*0.78 - bh*r}}, 1.6, color)
+		}
 	default:
 		rad := size * 0.27
 		var dial ui.Path
@@ -1456,7 +1504,7 @@ func main() {
 	utc := flag.String("utc", "", "render RFC3339 instant in the chosen place, write a PNG, and exit")
 	zone := flag.String("zone", "", "place to show: Shanghai, Belgrade, or a place id/name")
 	out := flag.String("out", "clock.png", "PNG path written by --shot or --utc")
-	faceFlag := flag.String("face", "", "face drawn by --shot or --utc: classic, handwritten, flip, script, ios, ios26, or riso")
+	faceFlag := flag.String("face", "", "face drawn by --shot or --utc: classic, handwritten, flip, script, ios, ios26, riso, or pixel")
 	darkFlag := flag.Bool("dark", false, "draw the dark face with --shot or --utc")
 	hour12Flag := flag.Bool("hour12", false, "use 12-hour time with --shot or --utc, or start live in 12-hour mode")
 	langFlag := flag.String("lang", "", "UI language: en or zh-Hans (default follows the system)")

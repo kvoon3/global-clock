@@ -1,0 +1,292 @@
+package main
+
+import (
+	"bytes"
+	"global-clock/clock"
+	"math"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func pixelTestHours() []pixelHour {
+	hours := make([]pixelHour, 24)
+	for i := range hours {
+		hours[i] = pixelHour{Temp: float64(i), Condition: pixelClear, Intensity: 1, IntensitySet: true}
+	}
+	hours[14] = pixelHour{Temp: 20, Condition: pixelRain, Intensity: 0.5, IntensitySet: true}
+	hours[15] = pixelHour{Temp: 21, Condition: pixelRain, Intensity: 0.9, IntensitySet: true}
+	hours[3] = pixelHour{Temp: 2, Condition: pixelSnow, Intensity: 0.8, IntensitySet: true}
+	hours[4] = pixelHour{Temp: 3, Condition: pixelSnow, Intensity: 0.8, IntensitySet: true}
+	return hours
+}
+
+func TestPixelFaceRegistration(t *testing.T) {
+	idx, ok := faceByName("pixel")
+	if !ok || idx != facePixel {
+		t.Fatalf("faceByName(pixel) = %d, %v; want %d, true", idx, ok, facePixel)
+	}
+	if facePixel != faceCount-1 {
+		t.Errorf("facePixel = %d, want last face index %d", facePixel, faceCount-1)
+	}
+	if faceSupportsBackground(facePixel) {
+		t.Error("pixel face should not support wallpaper backgrounds")
+	}
+	if faceUsesHandFont(facePixel) {
+		t.Error("pixel face should not use the handwriting font")
+	}
+	if got := langEN.faceLabel(facePixel); got != "Pixel Weather" {
+		t.Errorf("EN pixel label = %q", got)
+	}
+	if got := langZH.faceLabel(facePixel); got != "像素天气" {
+		t.Errorf("ZH pixel label = %q", got)
+	}
+}
+
+func TestPixelFromWeatherCode(t *testing.T) {
+	cases := []struct {
+		code int
+		cond pixelCondition
+	}{
+		{0, pixelClear}, {1, pixelClear}, {2, pixelPartlyCloud}, {3, pixelCloudy},
+		{45, pixelFog}, {48, pixelFog},
+		{51, pixelRain}, {63, pixelRain}, {65, pixelRain}, {80, pixelRain}, {82, pixelRain},
+		{71, pixelSnow}, {73, pixelSnow}, {85, pixelSnow}, {86, pixelSnow},
+		{95, pixelStorm}, {96, pixelStorm}, {99, pixelStorm},
+	}
+	for _, c := range cases {
+		cond, _ := pixelFromWeatherCode(c.code)
+		if cond != c.cond {
+			t.Errorf("code %d = %q, want %q", c.code, cond, c.cond)
+		}
+	}
+	if _, inten := pixelFromWeatherCode(51); inten != 0.2 {
+		t.Errorf("drizzle intensity = %v, want 0.2", inten)
+	}
+	if _, inten := pixelFromWeatherCode(95); inten != 0.8 {
+		t.Errorf("thunderstorm intensity = %v, want 0.8", inten)
+	}
+}
+
+func TestPixelDayWarpAndLevels(t *testing.T) {
+	day := createPixelDay(pixelTestHours(), "6:12", "19:48", false)
+	if day.last != 23 || day.bars != 24 {
+		t.Fatalf("last/bars = %d/%d, want 23/24", day.last, day.bars)
+	}
+	if got := day.solar(day.sunrise); math.Abs(got-6) > 0.01 {
+		t.Errorf("solar(sunrise) = %v, want 6", got)
+	}
+	if got := day.solar(day.sunset); math.Abs(got-pixelSunsetCanon) > 0.01 {
+		t.Errorf("solar(sunset) = %v, want %v", got, pixelSunsetCanon)
+	}
+	if got := day.tempAt(14.5); math.Abs(got-20.5) > 0.01 {
+		t.Errorf("tempAt(14.5) = %v, want 20.5", got)
+	}
+	lv := day.levelsAt(14)
+	if lv.Rain != 0.5 || lv.Bolt != 0 {
+		t.Errorf("levelsAt(14) = %+v, want rain 0.5 bolt 0", lv)
+	}
+	if got := day.settledAt(4); got <= 0 {
+		t.Errorf("settledAt(4) after snow = %v, want > 0", got)
+	}
+	if got := day.settledAt(1); got != 0 {
+		t.Errorf("settledAt(1) = %v, want 0", got)
+	}
+	if pixelParseTime("2026-12-24T06:58", 0) != 6+58.0/60 {
+		t.Errorf("ISO parse = %v", pixelParseTime("2026-12-24T06:58", 0))
+	}
+	if pixelParseTime("bad", 7) != 7 {
+		t.Errorf("fallback parse = %v, want 7", pixelParseTime("bad", 7))
+	}
+	P := pixelPaletteAt(day, 0)
+	if P.wave != 0 {
+		t.Errorf("palette wave at 0 = %v, want 0", P.wave)
+	}
+	if len(P.mix) != 5 || len(P.a) != 6 {
+		t.Errorf("palette sizes mix=%d a=%d, want 5/6", len(P.mix), len(P.a))
+	}
+}
+
+func TestPixelSceneDeterministic(t *testing.T) {
+	day := createPixelDay(pixelTestHours(), "6:12", "19:48", false)
+	render := func() []uint8 {
+		sc := newPixelScene()
+		P := pixelPaletteAt(day, 14.25)
+		sc.render(day, P, pixelSceneState{Hour: 14.25, T: 3.5, RainT: 3.5})
+		out := make([]uint8, len(sc.idx))
+		copy(out, sc.idx)
+		return out
+	}
+	a := render()
+	b := render()
+	if !bytes.Equal(a, b) {
+		t.Error("scene render is not deterministic")
+	}
+	seen := map[uint8]bool{}
+	for _, v := range a {
+		seen[v] = true
+		if v > 3 {
+			t.Fatalf("ink value %d out of range", v)
+		}
+	}
+	if len(seen) < 4 {
+		t.Errorf("scene uses %d inks, want all 4: %v", len(seen), seen)
+	}
+}
+
+func TestPixelTemperatureDrawing(t *testing.T) {
+	for _, v := range []float64{-12.5, 0, 7.4, 105} {
+		idx := make([]uint8, pxCW*pxCH)
+		drawPixelTemperature(idx, v)
+		n := 0
+		for _, p := range idx {
+			if p != 0 {
+				n++
+			}
+		}
+		if n == 0 {
+			t.Errorf("temperature %v drew nothing", v)
+		}
+	}
+}
+
+func TestPixelParseWeather(t *testing.T) {
+	data := []byte(`{"hourly":{"temperature_2m":[1,2,3],"weather_code":[0,61,95]},"daily":{"sunrise":["2026-12-24T07:58"],"sunset":["2026-12-24T15:41"]}}`)
+	day, err := parsePixelWeather(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if day.last != 2 {
+		t.Fatalf("last = %d, want 2", day.last)
+	}
+	if day.hours[1].Condition != pixelRain || day.hours[2].Condition != pixelStorm {
+		t.Errorf("conditions = %q/%q", day.hours[1].Condition, day.hours[2].Condition)
+	}
+	if math.Abs(day.sunrise-(7+58.0/60)) > 0.001 {
+		t.Errorf("sunrise = %v", day.sunrise)
+	}
+}
+
+func TestPixelStateOpensAtCurrentHour(t *testing.T) {
+	st := newPixelFaceState()
+	st.fixed = true
+	now := time.Date(2026, 12, 24, 14, 30, 0, 0, clock.Shanghai)
+	st.ensureDay(1, now)
+	if st.mode != pxModeReady {
+		t.Fatalf("mode = %d, want ready sample", st.mode)
+	}
+	if math.Abs(st.h-14.5) > 0.001 || math.Abs(st.target-14.5) > 0.001 {
+		t.Errorf("h/target = %v/%v, want 14.5 (current hour)", st.h, st.target)
+	}
+	st.travel(99, pxAnimFling)
+	if st.target != 23 {
+		t.Errorf("fling target clamped = %v, want 23", st.target)
+	}
+	for i := 0; i < 240*3; i++ {
+		st.stepSpring(1.0 / 240)
+	}
+	if st.anim != pxAnimRest || math.Abs(st.h-23) > 0.01 {
+		t.Errorf("after spring anim=%d h=%v, want rest at 23", st.anim, st.h)
+	}
+}
+
+func TestPixelPlacesHaveCoordinates(t *testing.T) {
+	for _, p := range clock.Places {
+		if p.Lat < -90 || p.Lat > 90 || p.Lon < -180 || p.Lon > 180 {
+			t.Errorf("place %s lat/lon out of range: %v/%v", p.ID, p.Lat, p.Lon)
+		}
+		if p.Lat == 0 && p.Lon == 0 {
+			t.Errorf("place %s missing coordinates", p.ID)
+		}
+	}
+}
+
+func TestPixelStripScrubInput(t *testing.T) {
+	w := &widget{face: facePixel, pinned: defaultPinned, zone: 1}
+	now := time.Date(2026, 6, 15, 4, 0, 0, 0, time.UTC)
+	tt := ui.NewTesterWith(w.view, 320, 320, ui.TesterOptions{Now: now})
+	tt.Frame()
+	st := w.pixelState()
+	if st.mode != pxModeReady {
+		t.Fatalf("mode = %d, want ready sample in tester", st.mode)
+	}
+	if math.Abs(st.h-12) > 0.01 {
+		t.Fatalf("open hour = %v, want current Shanghai hour 12", st.h)
+	}
+	card := st.cardRect
+	if card.W <= 0 {
+		t.Fatal("card rect not set by layer")
+	}
+	cell := card.W / float32(pxCW)
+	atHour := func(h float64) (float32, float32) {
+		return card.X + float32(pixelHourToCell(h))*cell, card.Y + card.H*0.88
+	}
+	x18, yStrip := atHour(18)
+	tt.Press(x18, yStrip)
+	tt.Frame()
+	if st.anim != pxAnimDrag {
+		t.Fatalf("anim after press = %d, want drag", st.anim)
+	}
+	if math.Abs(st.target-18) > 0.6 {
+		t.Fatalf("drag target = %v, want near 18", st.target)
+	}
+	x6, _ := atHour(6)
+	tt.Move(x6, yStrip)
+	tt.Frame()
+	if math.Abs(st.target-6) > 0.6 {
+		t.Fatalf("drag target after move = %v, want near 6", st.target)
+	}
+	tt.Release(x6, yStrip)
+	tt.Frame()
+	if st.anim != pxAnimFling {
+		t.Fatalf("anim after release = %d, want fling", st.anim)
+	}
+	if st.target != 6 {
+		t.Fatalf("fling target = %v, want 6", st.target)
+	}
+	tt.Press(290, 300)
+	tt.Frame()
+	if !w.dragging {
+		t.Error("press inside strip and resize zone should delegate to resize")
+	}
+	if st.anim == pxAnimDrag {
+		t.Error("resize-zone press must not start a scrub drag")
+	}
+	tt.Release(290, 300)
+	tt.Frame()
+	st.anim = pxAnimRest
+	tt.Press(card.X+card.W/2, card.Y+card.H*0.3)
+	tt.Frame()
+	if st.anim == pxAnimDrag || st.holding {
+		t.Error("press on card body must not scrub (window drag region)")
+	}
+	tt.Release(card.X+card.W/2, card.Y+card.H*0.3)
+	tt.Frame()
+}
+
+func TestPixelFaceRendersDayAndNight(t *testing.T) {
+	noon := time.Date(2026, 6, 15, 12, 0, 0, 0, clock.Belgrade)
+	night := time.Date(2026, 6, 15, 0, 0, 0, 0, clock.Belgrade)
+	dayImg := renderFace(t, facePixel, false, 320, noon).Image()
+	nightImg := renderFace(t, facePixel, false, 320, night).Image()
+	dayCenter := dayImg.At(160, 140)
+	nightCenter := nightImg.At(160, 140)
+	dr, dg, db, _ := dayCenter.RGBA()
+	nr, ng, nb, _ := nightCenter.RGBA()
+	if dr == nr && dg == ng && db == nb {
+		t.Errorf("day and night centers identical (%v,%v,%v)", dr>>8, dg>>8, db>>8)
+	}
+	nonTransparent := 0
+	for y := 0; y < 320; y += 8 {
+		for x := 0; x < 320; x += 8 {
+			_, _, _, a := dayImg.At(x, y).RGBA()
+			if a > 0 {
+				nonTransparent++
+			}
+		}
+	}
+	if nonTransparent < 100 {
+		t.Errorf("pixel face drew too little: %d sample points opaque", nonTransparent)
+	}
+}

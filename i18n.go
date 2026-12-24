@@ -60,6 +60,11 @@ var translations = map[Lang]map[string]string{
 		"face_ios":                                  "iOS clock",
 		"face_ios26":                                "iOS 26 clock",
 		"face_riso":                                 "Riso Christmas",
+		"face_pixel":                                "Pixel Weather",
+		"weather_retry":                             "Try again",
+		"weather_loading":                           "Loading the forecast…",
+		"weather_no_forecast":                       "No forecast for this place.",
+		"weather_scrub":                             "Hour of the day",
 		"christmas_countdown":                       "Christmas countdown",
 		"settings_riso_colorway":                    "Colorway",
 		"settings_riso_color_classic":               "Original",
@@ -300,6 +305,11 @@ var translations = map[Lang]map[string]string{
 		"face_ios":                                  "iOS 时钟",
 		"face_ios26":                                "iOS 26 时钟",
 		"face_riso":                                 "新波普 RISO",
+		"face_pixel":                                "像素天气",
+		"weather_retry":                             "重试",
+		"weather_loading":                           "正在加载天气…",
+		"weather_no_forecast":                       "该地暂无预报。",
+		"weather_scrub":                             "时刻滑杆",
 		"christmas_countdown":                       "圣诞倒计时",
 		"settings_riso_colorway":                    "配色",
 		"settings_riso_color_classic":               "原版",
@@ -684,6 +694,8 @@ func (l Lang) faceLabel(face int) string {
 		return l.tr("face_ios26")
 	case faceRiso:
 		return l.tr("face_riso")
+	case facePixel:
+		return l.tr("face_pixel")
 	}
 	return l.tr("face_classic")
 }

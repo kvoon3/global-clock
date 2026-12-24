@@ -19,10 +19,11 @@ const (
 	faceIOS
 	faceIOS26
 	faceRiso
+	facePixel
 	faceCount
 )
 
-var faceNames = [faceCount]string{"classic", "handwritten", "flip", "script", "ios", "ios26", "riso"}
+var faceNames = [faceCount]string{"classic", "handwritten", "flip", "script", "ios", "ios26", "riso", "pixel"}
 
 type faceAnim struct {
 	Active   bool
@@ -182,7 +183,7 @@ func handsFor(t time.Time, hour12 bool) clock.Hands {
 	return clock.HandsOf24(t)
 }
 
-func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Time, hands clock.Hands, anim faceAnim, lang Lang, trans faceTransition, handFamily string, scriptColor string, risoColor string, topInset float32, fill scriptInkFill, pointer risoPointer) {
+func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Time, hands clock.Hands, anim faceAnim, lang Lang, trans faceTransition, handFamily string, scriptColor string, risoColor string, topInset float32, fill scriptInkFill, pointer risoPointer, pixel *pixelFaceState) {
 	switch face {
 	case faceHandwritten:
 		drawHandwrittenFace(p, r, hands, dark, hour12, handFamily)
@@ -196,6 +197,8 @@ func drawFace(p *ui.Painter, r ui.Rect, face int, dark, hour12 bool, now time.Ti
 		drawIOS26Face(p, r, now, dark)
 	case faceRiso:
 		drawRisoFace(p, r, now, dark, risoColor, pointer)
+	case facePixel:
+		drawPixelFace(p, r, now, hour12, lang, pixel)
 	default:
 		drawClassicFace(p, r, hands, dark, hour12)
 	}
