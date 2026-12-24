@@ -265,6 +265,28 @@ func TestPixelStripScrubInput(t *testing.T) {
 	tt.Frame()
 }
 
+func TestPixelGroundFollowsPalette(t *testing.T) {
+	noon := time.Date(2026, 6, 15, 12, 0, 0, 0, clock.Belgrade)
+	night := time.Date(2026, 6, 15, 0, 0, 0, 0, clock.Belgrade)
+	dayImg := renderFace(t, facePixel, false, 320, noon).Image()
+	nightImg := renderFace(t, facePixel, false, 320, night).Image()
+	points := [][2]int{{4, 60}, {2, 42}, {4, 300}, {316, 60}, {160, 44}}
+	diff := 0
+	for _, pt := range points {
+		dr, dg, db, da := dayImg.At(pt[0], pt[1]).RGBA()
+		nr, ng, nb, na := nightImg.At(pt[0], pt[1]).RGBA()
+		if da == 0 && na == 0 {
+			continue
+		}
+		if dr != nr || dg != ng || db != nb {
+			diff++
+		}
+	}
+	if diff == 0 {
+		t.Error("ground margin pixels identical between day and night renders, want palette shift")
+	}
+}
+
 func TestPixelFaceRendersDayAndNight(t *testing.T) {
 	noon := time.Date(2026, 6, 15, 12, 0, 0, 0, clock.Belgrade)
 	night := time.Date(2026, 6, 15, 0, 0, 0, 0, clock.Belgrade)
