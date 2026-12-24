@@ -101,6 +101,9 @@ type pixelFaceState struct {
 	struckAt    float64
 	invert      bool
 	sign        string
+	paintedHere bool
+	moving      bool
+	rainNow     float64
 	cardRect    ui.Rect
 	stripRect   ui.Rect
 	winW        float32
@@ -288,8 +291,8 @@ func (st *pixelFaceState) advance(nowRaw time.Time) {
 	if dt < 0 {
 		dt = 0
 	}
-	if dt > 0.06 {
-		dt = 0.06
+	if dt > 0.25 {
+		dt = 0.25
 	}
 	st.elapsed += dt
 	st.owed += dt
@@ -355,9 +358,13 @@ func (st *pixelFaceState) tick(nowRaw time.Time) {
 	if empty {
 		sign += "|e"
 	}
+	st.rainNow = lv.Rain
+	st.paintedHere = false
+	st.moving = st.anim == pxAnimDrag || st.anim == pxAnimFling || math.Abs(st.tempV) > 0.01 || st.press > 0.001 || since < 0.4
 	if sign == st.sign {
 		return
 	}
+	st.paintedHere = true
 	st.sign = sign
 	P := pixelPaletteAt(st.day, h)
 	st.scene.render(st.day, P, pixelSceneState{Hour: h, T: t, RainT: rainT, Flash: flash, Bolt: bolt})
@@ -369,6 +376,23 @@ func (st *pixelFaceState) tick(nowRaw time.Time) {
 		drawPixelStrip(idx, st.day, h, st.press, shake, waiting)
 	}
 	st.rasterize(P, h)
+}
+
+func (st *pixelFaceState) nextWakeDelay(now time.Time) time.Duration {
+	step := 1.0 / 12
+	if st.rainNow > 0.02 && !st.reduced {
+		step = 1.0 / 24
+	}
+	rem := (math.Floor(st.elapsed/step)+1)*step - st.elapsed
+	d := time.Duration(rem * float64(time.Second))
+	if d < time.Millisecond {
+		d = time.Millisecond
+	}
+	sec := now.Truncate(time.Second).Add(time.Second).Sub(now)
+	if sec > 0 && sec < d {
+		d = sec
+	}
+	return d
 }
 
 func (st *pixelFaceState) rasterize(P pixelPalette, h float64) {

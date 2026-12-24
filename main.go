@@ -945,7 +945,9 @@ func (w *widget) view(c *ui.Context) {
 					pixel.winH = wSize
 				}
 				drawFace(p, fr, face, dark, w.hour12, drawNow, hands, faceAnim, w.lang, trans, handFamily, w.scriptColor, w.risoColor, inset, fillNow, pointer, pixel)
-				if animateRiso || animatePixel {
+				if animateRiso {
+					p.AnimationFrame()
+				} else if animatePixel && pixel != nil && (pixel.paintedHere || pixel.moving) {
 					p.AnimationFrame()
 				}
 			}
@@ -1028,8 +1030,20 @@ func (w *widget) view(c *ui.Context) {
 	if (w.face == faceIOS || w.face == faceIOS26) && !activeMotion && w.now == nil && !c.WindowHidden() {
 		c.AnimationFrame()
 	}
-	if (w.face == faceRiso || w.face == facePixel) && !activeMotion && w.now == nil && !c.WindowHidden() {
+	if w.face == faceRiso && !activeMotion && w.now == nil && !c.WindowHidden() {
 		return
+	}
+	if w.face == facePixel && !activeMotion && w.now == nil && !c.WindowHidden() {
+		px := w.pixel
+		switch {
+		case px == nil:
+			return
+		case px.moving:
+			return
+		case !px.reduced:
+			c.After(px.nextWakeDelay(now))
+			return
+		}
 	}
 	next := now.Truncate(time.Second).Add(time.Second)
 	delay := next.Sub(now)

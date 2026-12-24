@@ -407,3 +407,60 @@ func TestPixelUnitChangeRefetches(t *testing.T) {
 		t.Fatalf("unit switch calls = %+v, want second F fetch", calls)
 	}
 }
+
+func TestPixelFrameThrottle(t *testing.T) {
+	st := newPixelFaceState()
+	now := time.Date(2026, 12, 24, 10, 0, 0, 0, clock.Shanghai)
+	st.ensureDay(1, now)
+	st.tick(now)
+	if !st.paintedHere {
+		t.Fatal("first tick should paint")
+	}
+	st.tick(now)
+	if st.paintedHere {
+		t.Fatal("same-instant tick should not repaint")
+	}
+	if st.moving {
+		t.Fatal("settled state should not report moving")
+	}
+	st.tick(now.Add(50 * time.Millisecond))
+	if st.paintedHere {
+		t.Fatal("tick before the 1/12s step boundary should not repaint")
+	}
+	st.tick(now.Add(100 * time.Millisecond))
+	if !st.paintedHere {
+		t.Fatal("tick after the step boundary should repaint")
+	}
+	d := st.nextWakeDelay(now.Add(100 * time.Millisecond))
+	if d <= 0 || d > 84*time.Millisecond {
+		t.Fatalf("dry wake delay = %v, want within (0,84ms]", d)
+	}
+	st.travel(20, pxAnimFling)
+	st.tick(now.Add(110 * time.Millisecond))
+	if !st.moving {
+		t.Fatal("fling should report moving")
+	}
+	rain := newPixelFaceState()
+	rainNow := time.Date(2026, 12, 24, 15, 0, 0, 0, clock.Shanghai)
+	rain.ensureDay(1, rainNow)
+	rain.tick(rainNow)
+	rd := rain.nextWakeDelay(rainNow)
+	if rd <= 0 || rd > 42*time.Millisecond {
+		t.Fatalf("rain wake delay = %v, want within (0,42ms]", rd)
+	}
+}
+
+func TestPixelReducedWakeFallsBack(t *testing.T) {
+	st := newPixelFaceState()
+	st.reduced = true
+	now := time.Date(2026, 12, 24, 15, 0, 0, 0, clock.Shanghai)
+	st.ensureDay(1, now)
+	st.travel(18, pxAnimFling)
+	st.tick(now.Add(time.Second))
+	if st.h != 18 {
+		t.Fatalf("reduced h = %v, want snap to 18", st.h)
+	}
+	if st.moving {
+		t.Fatal("reduced state should not report moving after snap")
+	}
+}
