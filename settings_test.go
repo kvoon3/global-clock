@@ -2174,6 +2174,9 @@ func checkCapsuleAt(t *testing.T, img image.Image, height int, wantCenter float3
 }
 
 func TestSettingsSidebarCapsuleSlides(t *testing.T) {
+	if testing.Short() {
+		t.Skip("animated capsule slide frames; run without -short")
+	}
 	now := defaultSettingsNow()
 	w := &widget{pinned: defaultPinned, face: faceClassic, lang: langEN}
 	st := newSettingsTester(t, w, now)

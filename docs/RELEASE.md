@@ -137,6 +137,11 @@ the tag: the release's version says what it is.
 
 ## CI
 
+Pull-request checks (`ci.yml`) run on the maintainer's self-hosted
+Windows runners; see [CI](CI.md) for the setup and the branch
+protection that makes them mandatory. This release workflow stays on
+GitHub-hosted runners.
+
 `GLOBAL_CLOCK_SKIP_SIGN=1` makes `go tool mygo build` produce an unsigned
 installer with no certificate secret, which is how `.github/workflows/ci.yml`
 builds it. The release workflow needs the `MYGO_UPDATER_PRIVATE_KEY` secret to

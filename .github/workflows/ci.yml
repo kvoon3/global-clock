@@ -8,7 +8,7 @@ on:
 
 jobs:
   test:
-    runs-on: windows-latest
+    runs-on: [self-hosted, Windows, global-clock-ci]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -60,7 +60,7 @@ jobs:
           CGO_ENABLED: "0"
           GLOBAL_CLOCK_SKIP_SIGN: "1"
   lint:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Windows, global-clock-ci]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -72,7 +72,7 @@ jobs:
         env:
           CGO_ENABLED: "0"
       - name: Add the Go bin directory to PATH
-        run: echo "$(go env GOBIN)" >> "$GITHUB_PATH"
+        run: Add-Content -Path $env:GITHUB_PATH -Value "$(go env GOBIN)"
       - name: Verify golangci-lint config
         run: golangci-lint config verify
         env:
@@ -81,13 +81,14 @@ jobs:
         run: golangci-lint run ./...
         env:
           CGO_ENABLED: "0"
-      # screen_color_windows.go is invisible to the Linux build; darwin uses the same !windows stub this run already typechecks.
+      # screen_color_windows.go needs GOOS=windows; the plain run typechecks the !windows stub.
       - name: Lint Windows build
-        run: GOOS=windows golangci-lint run ./...
+        run: golangci-lint run ./...
         env:
           CGO_ENABLED: "0"
+          GOOS: windows
   race:
-    runs-on: windows-latest
+    runs-on: [self-hosted, Windows, global-clock-ci]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -95,7 +96,9 @@ jobs:
           go-version-file: go.mod
           cache: true
       # -short skips the six settings animation marathons; the plain test job runs them in full.
+      # GOMAXPROCS caps local contention with the parallel test job on the same machine.
       - name: Test with race detector
         run: go test -race -short -count=1 -timeout=60m ./...
         env:
           CGO_ENABLED: "1"
+          GOMAXPROCS: "6"
