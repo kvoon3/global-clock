@@ -96,7 +96,9 @@ jobs:
           go-version-file: go.mod
           cache: true
       # -short skips the six settings animation marathons; the plain test job runs them in full.
+      # GOMAXPROCS caps local contention with the parallel test job on the same machine.
       - name: Test with race detector
         run: go test -race -short -count=1 -timeout=60m ./...
         env:
           CGO_ENABLED: "1"
+          GOMAXPROCS: "6"
