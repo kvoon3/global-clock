@@ -33,9 +33,11 @@ func pxUnit(cell int) float64 {
 	return (float64(cell)+0.5)/pxK - 0.5
 }
 
-var pixelFarRidge = pxRidge([]float64{-10, 60, 8, 59, 20, 58, 28, 52.5, 35, 44, 41, 37.5, 47, 31, 54, 37, 61, 46, 70, 53, 82, 59, 94, 59, 106, 52, 119, 45, 130, 50, 150, 57})
-var pixelMidRidge = pxRidge([]float64{-10, 58, 6, 60.5, 20, 63.5, 36, 65, 52, 67.5, 70, 67.5, 88, 65, 104, 61, 120, 56, 150, 50})
-var pixelNearRidge = pxRidge([]float64{40, 90, 72, 72.5, 82, 70.6, 96, 69, 112, 66, 124, 62, 150, 53})
+var (
+	pixelFarRidge  = pxRidge([]float64{-10, 60, 8, 59, 20, 58, 28, 52.5, 35, 44, 41, 37.5, 47, 31, 54, 37, 61, 46, 70, 53, 82, 59, 94, 59, 106, 52, 119, 45, 130, 50, 150, 57})
+	pixelMidRidge  = pxRidge([]float64{-10, 58, 6, 60.5, 20, 63.5, 36, 65, 52, 67.5, 70, 67.5, 88, 65, 104, 61, 120, 56, 150, 50})
+	pixelNearRidge = pxRidge([]float64{40, 90, 72, 72.5, 82, 70.6, 96, 69, 112, 66, 124, 62, 150, 53})
+)
 
 const (
 	pxHouseX = 89
@@ -56,8 +58,10 @@ func pxSpires(x, pitch, lo, hi float64, seed int) float64 {
 	return best
 }
 
-var pixelBigPines = []float64{113, 68, 17, 4, 119, 67, 21, 5, 126, 67, 18, 4.4, 132, 66, 24, 5.6, 137, 67, 19, 5, 84, 70, 12, 3, 80, 71, 8, 2.4, 109, 69, 11, 2.8, 122, 69, 12, 3, 129, 70, 11, 3, 116, 70, 9, 2.6, 77.5, 71, 5, 1.7, 135, 71, 10, 3}
-var pixelSmallPines = []float64{1, 69, 7, 2, 5, 70, 5, 1.6, 8, 70, 3.5, 1.2, 23.5, 70, 4, 1.3, 26, 70, 6, 1.8, 30, 70, 9, 2.4, 35, 70, 7, 2, 39, 70, 4, 1.4, 41.5, 70, 3, 1, 58, 70, 4, 1.2, 60.5, 70, 3, 1}
+var (
+	pixelBigPines   = []float64{113, 68, 17, 4, 119, 67, 21, 5, 126, 67, 18, 4.4, 132, 66, 24, 5.6, 137, 67, 19, 5, 84, 70, 12, 3, 80, 71, 8, 2.4, 109, 69, 11, 2.8, 122, 69, 12, 3, 129, 70, 11, 3, 116, 70, 9, 2.6, 77.5, 71, 5, 1.7, 135, 71, 10, 3}
+	pixelSmallPines = []float64{1, 69, 7, 2, 5, 70, 5, 1.6, 8, 70, 3.5, 1.2, 23.5, 70, 4, 1.3, 26, 70, 6, 1.8, 30, 70, 9, 2.4, 35, 70, 7, 2, 39, 70, 4, 1.4, 41.5, 70, 3, 1, 58, 70, 4, 1.2, 60.5, 70, 3, 1}
+)
 
 type pixelLand struct {
 	mat  []uint8
@@ -154,7 +158,7 @@ func buildPixelLand() pixelLand {
 			l := int(math.Round(reach * (0.82 + r.next()*0.28)))
 			q := int(math.Round(reach * (0.82 + r.next()*0.28)))
 			for k := -l; k <= q; k++ {
-				e := float64(k)
+				var e float64
 				if k < 0 {
 					e = float64(k) / math.Max(1, float64(l))
 				} else {
@@ -398,9 +402,11 @@ func buildPixelClouds() []pixelCloud {
 	return out
 }
 
-var pixelBirds = []int{70, 34, 63, 31, 59, 36, 52, 33, 47, 38}
-var pixelWingsUp = []int{-4, -3, -3, -2, -2, -1, -1, -1, 0, 0, 1, -1, 2, -1, 3, -2, 4, -3, 0, 1}
-var pixelWingsDown = []int{-4, 2, -3, 1, -2, 0, -1, 0, 0, 0, 1, 0, 2, 0, 3, 1, 4, 2, 0, 1}
+var (
+	pixelBirds     = []int{70, 34, 63, 31, 59, 36, 52, 33, 47, 38}
+	pixelWingsUp   = []int{-4, -3, -3, -2, -2, -1, -1, -1, 0, 0, 1, -1, 2, -1, 3, -2, 4, -3, 0, 1}
+	pixelWingsDown = []int{-4, 2, -3, 1, -2, 0, -1, 0, 0, 0, 1, 0, 2, 0, 3, 1, 4, 2, 0, 1}
+)
 
 var pixelBolt = buildPixelBolt()
 
@@ -492,8 +498,10 @@ func pixelBuildGlyphs() [][][2]float64 {
 	return glyphs
 }
 
-var pixelDigitMasks = buildPixelDigits()
-var pixelDegreeMask = buildPixelDegree()
+var (
+	pixelDigitMasks = buildPixelDigits()
+	pixelDegreeMask = buildPixelDegree()
+)
 
 func buildPixelDigits() [10][]uint8 {
 	glyphs := pixelBuildGlyphs()
@@ -594,8 +602,10 @@ type pixelScene struct {
 	keptT     float64
 }
 
-var pixelLandOnce sync.Once
-var pixelSharedLand pixelLand
+var (
+	pixelLandOnce   sync.Once
+	pixelSharedLand pixelLand
+)
 
 func pixelShared() pixelLand {
 	pixelLandOnce.Do(func() {
@@ -649,23 +659,23 @@ func newPixelScene() *pixelScene {
 	return sc
 }
 
-func (sc *pixelScene) render(day *pixelDay, P pixelPalette, state pixelSceneState) {
+func (sc *pixelScene) render(day *pixelDay, pal pixelPalette, state pixelSceneState) {
 	h := state.Hour
 	t := state.T
 	rainT := state.RainT
 	flash := state.Flash
 	H := day.solar(h)
-	top := P.tone[0]
-	horizon := P.tone[1]
-	curve := P.tone[2]
-	gain := P.tone[3]
-	lift := P.tone[4]
-	haze := P.tone[5]
-	glow := P.tone[6]
-	halo := P.tone[7]
-	cloudTone := P.tone[8]
-	mistTone := P.tone[9]
-	glitter := P.tone[10]
+	top := pal.tone[0]
+	horizon := pal.tone[1]
+	curve := pal.tone[2]
+	gain := pal.tone[3]
+	lift := pal.tone[4]
+	haze := pal.tone[5]
+	glow := pal.tone[6]
+	halo := pal.tone[7]
+	cloudTone := pal.tone[8]
+	mistTone := pal.tone[9]
+	glitter := pal.tone[10]
 	lv := day.levelsAt(h)
 	sto := lv.Storm
 	rain := lv.Rain
@@ -735,7 +745,8 @@ func (sc *pixelScene) render(day *pixelDay, P pixelPalette, state pixelSceneStat
 					switch m {
 					case pxMatSky:
 						if night > 0.02 {
-							band := math.Exp(-math.Pow((ux*0.62+uy*1.1-78)/13, 2))
+							bandD := (ux*0.62 + uy*1.1 - 78) / 13
+							band := math.Exp(-bandD * bandD)
 							o += band * (pxFbm(ux/7, uy/5) - 0.28) * 1.15 * night * (1 - v*0.6)
 							if moon.Up {
 								dx := ux - moon.X
@@ -928,11 +939,12 @@ func (sc *pixelScene) render(day *pixelDay, P pixelPalette, state pixelSceneStat
 				}
 				twinkle := math.Mod(s.Ph+t/2.4, 1)
 				vv := 2.1
-				if s.M < 0.22 {
+				switch {
+				case s.M < 0.22:
 					vv = 3.2
-				} else if twinkle < 0.16 {
+				case twinkle < 0.16:
 					vv = 1.4
-				} else if s.M < 0.6 {
+				case s.M < 0.6:
 					vv = 2.9
 				}
 				sc.tone[i] = vv
@@ -1027,7 +1039,8 @@ func (sc *pixelScene) render(day *pixelDay, P pixelPalette, state pixelSceneStat
 						continue
 					}
 					ux := pxUnit(x)
-					shore := math.Exp(-math.Pow((uy-67)/3.2, 2)) * 0.85
+					shoreD := (uy - 67) / 3.2
+					shore := math.Exp(-shoreD*shoreD) * 0.85
 					above := math.Exp(-math.Pow((uy-60-math.Sin(ux/17)*1.5)/2, 2)) * 0.5
 					nv := 0.55 + 0.6*pxFbm((ux+h*5)/12, uy/2.5)
 					lie := (shore + above*pxSmooth(90, 40, ux)) * nv * mist

@@ -962,33 +962,35 @@ func (w *widget) view(c *ui.Context) {
 					return outer
 				}
 			}
-			if face == facePixel && face == w.face && !faceSwitching {
-				st := w.wirePixelFetch()
-				st.zoneIdx = w.zone
-				st.winW = wSize
-				st.winH = wSize
-				fr := ui.Rect{X: 0, Y: inset, W: wSize, H: wSize - inset - band}
-				card := pixelCardRect(fr)
-				strip := ui.Rect{X: card.X, Y: card.Y + card.H*0.76, W: card.W, H: card.H * 0.24}
-				st.cardRect = card
-				st.stripRect = strip
-				return outer.Children(func() {
-					ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Draw(faceDraw(face, faceAnim))
-					ui.Box(c).Key("pixel-strip").Label(w.lang.tr("weather_scrub")).Focusable().Absolute().Left(strip.X).Top(strip.Y).Width(strip.W).Height(strip.H).Cursor(ui.CursorGrab).HandleInput(w.pixelStripInput)
-					if st.mode == pxModeError {
-						bw, bh := float32(96), float32(28)
-						b := ui.ButtonBase(c.Key("pixel-retry")).Label(w.lang.tr("weather_retry")).Absolute().Left(card.X + card.W/2 - bw/2).Top(strip.Y + strip.H/2 - bh/2).Width(bw).Height(bh).Radius(radiusPill).Background(pillColor)
-						b.Children(func() {
-							centeredUI(c, w.lang.tr("weather_retry"), 11.5, 600, uiTextColor)
-						})
-						b.OnClick(func() {
-							st.retry()
-							if w.refresh != nil {
-								w.refresh()
-							}
-						})
-					}
-				})
+			if face == w.face && !faceSwitching {
+				if face == facePixel {
+					st := w.wirePixelFetch()
+					st.zoneIdx = w.zone
+					st.winW = wSize
+					st.winH = wSize
+					fr := ui.Rect{X: 0, Y: inset, W: wSize, H: wSize - inset - band}
+					card := pixelCardRect(fr)
+					strip := ui.Rect{X: card.X, Y: card.Y + card.H*0.76, W: card.W, H: card.H * 0.24}
+					st.cardRect = card
+					st.stripRect = strip
+					return outer.Children(func() {
+						ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Draw(faceDraw(face, faceAnim))
+						ui.Box(c).Key("pixel-strip").Label(w.lang.tr("weather_scrub")).Focusable().Absolute().Left(strip.X).Top(strip.Y).Width(strip.W).Height(strip.H).Cursor(ui.CursorGrab).HandleInput(w.pixelStripInput)
+						if st.mode == pxModeError {
+							bw, bh := float32(96), float32(28)
+							b := ui.ButtonBase(c.Key("pixel-retry")).Label(w.lang.tr("weather_retry")).Absolute().Left(card.X + card.W/2 - bw/2).Top(strip.Y + strip.H/2 - bh/2).Width(bw).Height(bh).Radius(radiusPill).Background(pillColor)
+							b.Children(func() {
+								centeredUI(c, w.lang.tr("weather_retry"), 11.5, 600, uiTextColor)
+							})
+							b.OnClick(func() {
+								st.retry()
+								if w.refresh != nil {
+									w.refresh()
+								}
+							})
+						}
+					})
+				}
 			}
 			return outer.Draw(faceDraw(face, faceAnim))
 		}

@@ -182,9 +182,12 @@ func pxHexToLab(x string) pixelRGB {
 
 func pxLabToRgb(c pixelRGB) pixelRGB {
 	L, a, b := c[0], c[1], c[2]
-	l := math.Pow(L+0.3963377774*a+0.2158037573*b, 3)
-	m := math.Pow(L-0.1055613458*a-0.0638541728*b, 3)
-	s := math.Pow(L-0.0894841775*a-1.291485548*b, 3)
+	lv := L + 0.3963377774*a + 0.2158037573*b
+	mv := L - 0.1055613458*a - 0.0638541728*b
+	sv := L - 0.0894841775*a - 1.291485548*b
+	l := lv * lv * lv
+	m := mv * mv * mv
+	s := sv * sv * sv
 	vals := [3]float64{
 		4.0767416621*l - 3.3077115913*m + 0.2309699292*s,
 		-1.2684380046*l + 2.6097574011*m - 0.3413193965*s,
@@ -257,11 +260,13 @@ var pixelCanonicalDay = []pixelCanonicalStop{
 	{24, pixelMakeInks(pixelNightHex, [11]float64{0.04, 1.95, 1.75, 0.62, 0, 0.06, 0, 10, 1.1, 1.4, 1})},
 }
 
-var pixelOvercastInks = pixelMakeInks("17394a 2b7293 86b9bb fbf0d4 d9d5b9", [11]float64{1, 2.3, 1.5, 0.92, 0.05, 0.2, 0.7, 10, 2.8, 2.5, 0.8})
-var pixelWetInks = pixelMakeInks("13222b 35575f 82a39b eae7c8 93a79c", [11]float64{0.8, 1.92, 1, 0.66, 0.05, 0.3, 0.3, 10, 1.9, 2, 0.3})
-var pixelDryingInks = pixelMakeInks("14272c 36625e 9bae86 f3eabd aeb78f", [11]float64{0.85, 2.3, 1, 0.72, 0.05, 0.25, 0.5, 12, 2, 2, 0.5})
-var pixelSnowyInks = pixelMakeInks("1a2c40 4b6d8c a9c4d3 fbf8ee cddae2", [11]float64{0.8, 2.1, 1.1, 0.8, 0.12, 0.3, 0.3, 10, 2.2, 2.4, 0.3})
-var pixelFoggyInks = pixelMakeInks("22313a 5a757f b3c1bd f4f0df c8cfc8", [11]float64{0.9, 2.2, 1.1, 0.7, 0.12, 0.4, 0.3, 12, 2.2, 2.4, 0.3})
+var (
+	pixelOvercastInks = pixelMakeInks("17394a 2b7293 86b9bb fbf0d4 d9d5b9", [11]float64{1, 2.3, 1.5, 0.92, 0.05, 0.2, 0.7, 10, 2.8, 2.5, 0.8})
+	pixelWetInks      = pixelMakeInks("13222b 35575f 82a39b eae7c8 93a79c", [11]float64{0.8, 1.92, 1, 0.66, 0.05, 0.3, 0.3, 10, 1.9, 2, 0.3})
+	pixelDryingInks   = pixelMakeInks("14272c 36625e 9bae86 f3eabd aeb78f", [11]float64{0.85, 2.3, 1, 0.72, 0.05, 0.25, 0.5, 12, 2, 2, 0.5})
+	pixelSnowyInks    = pixelMakeInks("1a2c40 4b6d8c a9c4d3 fbf8ee cddae2", [11]float64{0.8, 2.1, 1.1, 0.8, 0.12, 0.3, 0.3, 10, 2.2, 2.4, 0.3})
+	pixelFoggyInks    = pixelMakeInks("22313a 5a757f b3c1bd f4f0df c8cfc8", [11]float64{0.9, 2.2, 1.1, 0.7, 0.12, 0.4, 0.3, 12, 2.2, 2.4, 0.3})
+)
 
 type pixelLevels struct {
 	Storm float64
@@ -307,6 +312,7 @@ func pixelLevelsOf(hour pixelHour) pixelLevels {
 	case pixelWind:
 		v.Storm = 0.12 * i
 		v.Wind = i
+	case pixelClear:
 	}
 	return v
 }
@@ -696,16 +702,16 @@ type pixelBody struct {
 
 var pixelFairCurve = pxKeyed([]float64{0, 0, 6, 0.2, 8, 0.4, 10, 0.85, 12, 1, 14, 1, 17, 0.9, 19.5, 0.75, 21, 0.12, 24, 0})
 
-func pixelNightAt(H float64) float64 {
-	return 1 - pxSmooth(4.6, 6.4, H)*(1-pxSmooth(19.4, 21, H))
+func pixelNightAt(hour float64) float64 {
+	return 1 - pxSmooth(4.6, 6.4, hour)*(1-pxSmooth(19.4, 21, hour))
 }
 
-func pixelLampAt(H, gloom float64) float64 {
-	return pxClamp01(1 - pxSmooth(5.8, 6.6, H) + pxSmooth(0.05, 0.9, gloom) + pxSmooth(18.4, 19.2, H))
+func pixelLampAt(hour, gloom float64) float64 {
+	return pxClamp01(1 - pxSmooth(5.8, 6.6, hour) + pxSmooth(0.05, 0.9, gloom) + pxSmooth(18.4, 19.2, hour))
 }
 
-func pixelSunAt(H float64) pixelBody {
-	t := (H - 6) / 14
+func pixelSunAt(hour float64) pixelBody {
+	t := (hour - 6) / 14
 	return pixelBody{
 		X:  pxLerp(8, 90, t) + 10*math.Sin(math.Pi*pxClamp(t, 0, 1)),
 		Y:  62 - 43*math.Sin(math.Pi*pxClamp(t, -0.2, 1.2)),
@@ -713,8 +719,8 @@ func pixelSunAt(H float64) pixelBody {
 	}
 }
 
-func pixelMoonAt(H float64) pixelBody {
-	hh := H
+func pixelMoonAt(hour float64) pixelBody {
+	hh := hour
 	if hh < 12 {
 		hh += 24
 	}
@@ -726,11 +732,11 @@ func pixelMoonAt(H float64) pixelBody {
 	}
 }
 
-func pixelLightAt(H float64) pixelBody {
-	if H > 5 && H < 20.6 {
-		return pixelSunAt(H)
+func pixelLightAt(hour float64) pixelBody {
+	if hour > 5 && hour < 20.6 {
+		return pixelSunAt(hour)
 	}
-	return pixelMoonAt(H)
+	return pixelMoonAt(hour)
 }
 
 func pixelFromWeatherCode(code int) (pixelCondition, float64) {

@@ -49,11 +49,24 @@ func TestPixelFromWeatherCode(t *testing.T) {
 		code int
 		cond pixelCondition
 	}{
-		{0, pixelClear}, {1, pixelClear}, {2, pixelPartlyCloud}, {3, pixelCloudy},
-		{45, pixelFog}, {48, pixelFog},
-		{51, pixelRain}, {63, pixelRain}, {65, pixelRain}, {80, pixelRain}, {82, pixelRain},
-		{71, pixelSnow}, {73, pixelSnow}, {85, pixelSnow}, {86, pixelSnow},
-		{95, pixelStorm}, {96, pixelStorm}, {99, pixelStorm},
+		{0, pixelClear},
+		{1, pixelClear},
+		{2, pixelPartlyCloud},
+		{3, pixelCloudy},
+		{45, pixelFog},
+		{48, pixelFog},
+		{51, pixelRain},
+		{63, pixelRain},
+		{65, pixelRain},
+		{80, pixelRain},
+		{82, pixelRain},
+		{71, pixelSnow},
+		{73, pixelSnow},
+		{85, pixelSnow},
+		{86, pixelSnow},
+		{95, pixelStorm},
+		{96, pixelStorm},
+		{99, pixelStorm},
 	}
 	for _, c := range cases {
 		cond, _ := pixelFromWeatherCode(c.code)

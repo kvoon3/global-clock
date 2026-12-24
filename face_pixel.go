@@ -121,8 +121,10 @@ func newPixelFaceState() *pixelFaceState {
 	}
 }
 
-var pixelSampleOnce sync.Once
-var pixelSharedSample *pixelFaceState
+var (
+	pixelSampleOnce   sync.Once
+	pixelSharedSample *pixelFaceState
+)
 
 func sharedPixelSampleState() *pixelFaceState {
 	pixelSampleOnce.Do(func() {
@@ -395,25 +397,25 @@ func (st *pixelFaceState) nextWakeDelay(now time.Time) time.Duration {
 	return d
 }
 
-func (st *pixelFaceState) rasterize(P pixelPalette, h float64) {
+func (st *pixelFaceState) rasterize(pal pixelPalette, h float64) {
 	light := pixelLightAt(st.day.solar(h))
 	lx := light.X * pxK
 	ly := light.Y * pxK
-	reach := P.wave * 1.4
+	reach := pal.wave * 1.4
 	arrived := func(x, y int) bool {
 		return reach-math.Hypot(float64(x)-lx, (float64(y)-ly)*1.1)/(170*pxK) > pxScreen(x>>1, y>>1)*0.4
 	}
 	wholeIsA := true
 	hasWhole := false
-	if P.wave <= 0 {
+	if pal.wave <= 0 {
 		hasWhole = true
 		wholeIsA = true
-	} else if P.wave >= 1 {
+	} else if pal.wave >= 1 {
 		hasWhole = true
 		wholeIsA = false
 	}
 	if !hasWhole {
-		line := pxNum(P.wave) + "|" + pxNum(lx) + "|" + pxNum(ly)
+		line := pxNum(pal.wave) + "|" + pxNum(lx) + "|" + pxNum(ly)
 		if line != st.frontLine {
 			st.frontLine = line
 			for y := 0; y < pxCH; y++ {
@@ -431,11 +433,11 @@ func (st *pixelFaceState) rasterize(P pixelPalette, h float64) {
 		return uint32(math.Round(c[0])) | uint32(math.Round(c[1]))<<8 | uint32(math.Round(c[2]))<<16 | 255<<24
 	}
 	var aPacked, bPacked [6]uint32
-	for i := 0; i < 6 && i < len(P.a); i++ {
-		aPacked[i] = pack(P.a[i])
+	for i := 0; i < 6 && i < len(pal.a); i++ {
+		aPacked[i] = pack(pal.a[i])
 	}
-	for i := 0; i < 6 && i < len(P.b); i++ {
-		bPacked[i] = pack(P.b[i])
+	for i := 0; i < 6 && i < len(pal.b); i++ {
+		bPacked[i] = pack(pal.b[i])
 	}
 	idx := st.scene.idx
 	pix := st.img.Pix
@@ -445,15 +447,14 @@ func (st *pixelFaceState) rasterize(P pixelPalette, h float64) {
 			kk = 3 - kk
 		}
 		var c uint32
-		if hasWhole {
-			if wholeIsA {
-				c = aPacked[kk]
-			} else {
-				c = bPacked[kk]
-			}
-		} else if st.front[i] != 0 {
+		switch {
+		case hasWhole && wholeIsA:
+			c = aPacked[kk]
+		case hasWhole:
 			c = bPacked[kk]
-		} else {
+		case st.front[i] != 0:
+			c = bPacked[kk]
+		default:
 			c = aPacked[kk]
 		}
 		pix[i*4] = uint8(c)
@@ -815,6 +816,7 @@ func pixelConditionText(lang Lang, day *pixelDay, hRound int, hour12 bool) strin
 			return "有风"
 		}
 		return "Windy"
+	case pixelClear, pixelPartlyCloud:
 	}
 	if h <= day.sunset && h > day.sunset-1.6 {
 		if zh {
@@ -1052,6 +1054,7 @@ func (w *widget) pixelStripInput(ev ui.InputEvent) bool {
 		st.holding = false
 		st.release(ev.Time)
 		return true
+	default:
+		return false
 	}
-	return false
 }
