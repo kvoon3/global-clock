@@ -246,6 +246,8 @@ func (w *widget) facePreviewStateAt(now time.Time, animate bool) facePreviewStat
 		pixel:   w.pixelState(),
 	}
 	st.pixel.zoneIdx = w.zone
+	st.pixel.unitF = w.tempUnit == "F"
+	st.pixel.reduced = w.reduceMotion
 	if face == faceScript && w.wallpaper.Placement == wallpaperPlacementText && !bg.dynamic {
 		st.fill = scriptInkFill{bitmap: bg.bitmap}
 	}

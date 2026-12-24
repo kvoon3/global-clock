@@ -16,53 +16,59 @@ const (
 )
 
 type prefs struct {
-	Face        int            `json:"face"`
-	Theme       string         `json:"theme,omitempty"`
-	Hour12      bool           `json:"hour12"`
-	Zone        string         `json:"zone,omitempty"`
-	AlwaysOnTop *bool          `json:"alwaysOnTop,omitempty"`
-	Pinned      []string       `json:"pinned"`
-	Language    string         `json:"language,omitempty"`
-	Font        string         `json:"font,omitempty"`
-	ScriptColor string         `json:"scriptColor,omitempty"`
-	RisoColor   string         `json:"risoColor,omitempty"`
-	Edition     string         `json:"edition,omitempty"`
-	Wallpapers  faceWallpapers `json:"wallpapers"`
-	Previous    *prefs         `json:"-"`
+	Face         int            `json:"face"`
+	Theme        string         `json:"theme,omitempty"`
+	Hour12       bool           `json:"hour12"`
+	TempUnit     string         `json:"tempUnit,omitempty"`
+	ReduceMotion bool           `json:"reduceMotion,omitempty"`
+	Zone         string         `json:"zone,omitempty"`
+	AlwaysOnTop  *bool          `json:"alwaysOnTop,omitempty"`
+	Pinned       []string       `json:"pinned"`
+	Language     string         `json:"language,omitempty"`
+	Font         string         `json:"font,omitempty"`
+	ScriptColor  string         `json:"scriptColor,omitempty"`
+	RisoColor    string         `json:"risoColor,omitempty"`
+	Edition      string         `json:"edition,omitempty"`
+	Wallpapers   faceWallpapers `json:"wallpapers"`
+	Previous     *prefs         `json:"-"`
 }
 
 type storedLook struct {
-	Face        int              `json:"face"`
-	Theme       string           `json:"theme,omitempty"`
-	Hour12      bool             `json:"hour12"`
-	Zone        string           `json:"zone,omitempty"`
-	Pinned      []string         `json:"pinned"`
-	Language    string           `json:"language,omitempty"`
-	Font        string           `json:"font,omitempty"`
-	ScriptColor string           `json:"scriptColor,omitempty"`
-	RisoColor   string           `json:"risoColor,omitempty"`
-	Wallpapers  faceWallpapers   `json:"wallpapers,omitempty"`
-	Wallpaper   *wallpaperConfig `json:"wallpaper,omitempty"`
+	Face         int              `json:"face"`
+	Theme        string           `json:"theme,omitempty"`
+	Hour12       bool             `json:"hour12"`
+	TempUnit     string           `json:"tempUnit,omitempty"`
+	ReduceMotion bool             `json:"reduceMotion,omitempty"`
+	Zone         string           `json:"zone,omitempty"`
+	Pinned       []string         `json:"pinned"`
+	Language     string           `json:"language,omitempty"`
+	Font         string           `json:"font,omitempty"`
+	ScriptColor  string           `json:"scriptColor,omitempty"`
+	RisoColor    string           `json:"risoColor,omitempty"`
+	Wallpapers   faceWallpapers   `json:"wallpapers,omitempty"`
+	Wallpaper    *wallpaperConfig `json:"wallpaper,omitempty"`
 }
 
 type storedPrefs struct {
-	Version     int              `json:"version,omitempty"`
-	Face        int              `json:"face"`
-	Dark        *bool            `json:"dark,omitempty"`
-	Theme       string           `json:"theme,omitempty"`
-	Hour12      bool             `json:"hour12"`
-	Zone        string           `json:"zone,omitempty"`
-	AlwaysOnTop *bool            `json:"alwaysOnTop,omitempty"`
-	Pinned      []string         `json:"pinned"`
-	Language    string           `json:"language,omitempty"`
-	Font        string           `json:"font,omitempty"`
-	ScriptColor string           `json:"scriptColor,omitempty"`
-	RisoColor   string           `json:"risoColor,omitempty"`
-	Edition     string           `json:"edition,omitempty"`
-	Background  string           `json:"background,omitempty"`
-	Wallpaper   *wallpaperConfig `json:"wallpaper,omitempty"`
-	Wallpapers  faceWallpapers   `json:"wallpapers,omitempty"`
-	Previous    *storedLook      `json:"previous,omitempty"`
+	Version      int              `json:"version,omitempty"`
+	Face         int              `json:"face"`
+	Dark         *bool            `json:"dark,omitempty"`
+	Theme        string           `json:"theme,omitempty"`
+	Hour12       bool             `json:"hour12"`
+	TempUnit     string           `json:"tempUnit,omitempty"`
+	ReduceMotion bool             `json:"reduceMotion,omitempty"`
+	Zone         string           `json:"zone,omitempty"`
+	AlwaysOnTop  *bool            `json:"alwaysOnTop,omitempty"`
+	Pinned       []string         `json:"pinned"`
+	Language     string           `json:"language,omitempty"`
+	Font         string           `json:"font,omitempty"`
+	ScriptColor  string           `json:"scriptColor,omitempty"`
+	RisoColor    string           `json:"risoColor,omitempty"`
+	Edition      string           `json:"edition,omitempty"`
+	Background   string           `json:"background,omitempty"`
+	Wallpaper    *wallpaperConfig `json:"wallpaper,omitempty"`
+	Wallpapers   faceWallpapers   `json:"wallpapers,omitempty"`
+	Previous     *storedLook      `json:"previous,omitempty"`
 }
 
 func defaultPrefs() prefs {
@@ -95,6 +101,13 @@ func normalizeTheme(s string) string {
 	default:
 		return ""
 	}
+}
+
+func normalizeTempUnit(s string) string {
+	if strings.EqualFold(strings.TrimSpace(s), "f") {
+		return "F"
+	}
+	return ""
 }
 
 func normalizeLanguage(s string) string {
@@ -158,16 +171,18 @@ func cloneLookPtr(p *prefs) *prefs {
 
 func lookToStored(p prefs) storedLook {
 	return storedLook{
-		Face:        p.Face,
-		Theme:       p.Theme,
-		Hour12:      p.Hour12,
-		Zone:        p.Zone,
-		Pinned:      p.Pinned,
-		Language:    p.Language,
-		Font:        p.Font,
-		ScriptColor: p.ScriptColor,
-		RisoColor:   p.RisoColor,
-		Wallpapers:  cloneFaceWallpapers(p.Wallpapers),
+		Face:         p.Face,
+		Theme:        p.Theme,
+		Hour12:       p.Hour12,
+		TempUnit:     p.TempUnit,
+		ReduceMotion: p.ReduceMotion,
+		Zone:         p.Zone,
+		Pinned:       p.Pinned,
+		Language:     p.Language,
+		Font:         p.Font,
+		ScriptColor:  p.ScriptColor,
+		RisoColor:    p.RisoColor,
+		Wallpapers:   cloneFaceWallpapers(p.Wallpapers),
 	}
 }
 
@@ -181,16 +196,18 @@ func storedLookToPrefs(sl storedLook) prefs {
 		}
 	}
 	return normalizePrefs(prefs{
-		Face:        sl.Face,
-		Theme:       sl.Theme,
-		Hour12:      sl.Hour12,
-		Zone:        sl.Zone,
-		Pinned:      sl.Pinned,
-		Language:    sl.Language,
-		Font:        sl.Font,
-		ScriptColor: sl.ScriptColor,
-		RisoColor:   sl.RisoColor,
-		Wallpapers:  wps,
+		Face:         sl.Face,
+		Theme:        sl.Theme,
+		Hour12:       sl.Hour12,
+		TempUnit:     sl.TempUnit,
+		ReduceMotion: sl.ReduceMotion,
+		Zone:         sl.Zone,
+		Pinned:       sl.Pinned,
+		Language:     sl.Language,
+		Font:         sl.Font,
+		ScriptColor:  sl.ScriptColor,
+		RisoColor:    sl.RisoColor,
+		Wallpapers:   wps,
 	})
 }
 
@@ -214,18 +231,20 @@ func loadPrefs(path string) prefs {
 		wps = legacyFaceWallpapers(storedWallpaper(st))
 	}
 	p := prefs{
-		Face:        st.Face,
-		Theme:       theme,
-		Hour12:      st.Hour12,
-		Zone:        st.Zone,
-		AlwaysOnTop: st.AlwaysOnTop,
-		Pinned:      normalizePinned(st.Pinned),
-		Language:    normalizeLanguage(st.Language),
-		Font:        normalizeHandFont(st.Font),
-		ScriptColor: normalizeScriptColor(st.ScriptColor),
-		RisoColor:   normalizeStoredRisoColor(st.RisoColor),
-		Edition:     st.Edition,
-		Wallpapers:  wps,
+		Face:         st.Face,
+		Theme:        theme,
+		Hour12:       st.Hour12,
+		TempUnit:     normalizeTempUnit(st.TempUnit),
+		ReduceMotion: st.ReduceMotion,
+		Zone:         st.Zone,
+		AlwaysOnTop:  st.AlwaysOnTop,
+		Pinned:       normalizePinned(st.Pinned),
+		Language:     normalizeLanguage(st.Language),
+		Font:         normalizeHandFont(st.Font),
+		ScriptColor:  normalizeScriptColor(st.ScriptColor),
+		RisoColor:    normalizeStoredRisoColor(st.RisoColor),
+		Edition:      st.Edition,
+		Wallpapers:   wps,
 	}
 	if p.Face < 0 || p.Face >= faceCount {
 		p.Face = faceClassic
@@ -259,6 +278,7 @@ func normalizePrefs(p prefs) prefs {
 		}
 	}
 	p.Theme = normalizeTheme(p.Theme)
+	p.TempUnit = normalizeTempUnit(p.TempUnit)
 	p.Pinned = normalizePinned(p.Pinned)
 	p.Language = normalizeLanguage(p.Language)
 	p.Font = normalizeHandFont(p.Font)
@@ -335,6 +355,8 @@ func lookEqual(a, b prefs) bool {
 	return a.Face == b.Face &&
 		a.Theme == b.Theme &&
 		a.Hour12 == b.Hour12 &&
+		a.TempUnit == b.TempUnit &&
+		a.ReduceMotion == b.ReduceMotion &&
 		a.Zone == b.Zone &&
 		slices.Equal(a.Pinned, b.Pinned) &&
 		a.alwaysOnTopOrDefault() == b.alwaysOnTopOrDefault() &&
@@ -380,19 +402,21 @@ func writeFileAtomic(path string, data []byte) error {
 func savePrefs(path string, p prefs) error {
 	p = normalizePrefs(p)
 	st := storedPrefs{
-		Version:     prefsSchemaVersion,
-		Face:        p.Face,
-		Theme:       p.Theme,
-		Hour12:      p.Hour12,
-		Zone:        p.Zone,
-		AlwaysOnTop: p.AlwaysOnTop,
-		Pinned:      p.Pinned,
-		Language:    p.Language,
-		Font:        p.Font,
-		ScriptColor: p.ScriptColor,
-		RisoColor:   p.RisoColor,
-		Edition:     p.Edition,
-		Wallpapers:  cloneFaceWallpapers(p.Wallpapers),
+		Version:      prefsSchemaVersion,
+		Face:         p.Face,
+		Theme:        p.Theme,
+		Hour12:       p.Hour12,
+		TempUnit:     p.TempUnit,
+		ReduceMotion: p.ReduceMotion,
+		Zone:         p.Zone,
+		AlwaysOnTop:  p.AlwaysOnTop,
+		Pinned:       p.Pinned,
+		Language:     p.Language,
+		Font:         p.Font,
+		ScriptColor:  p.ScriptColor,
+		RisoColor:    p.RisoColor,
+		Edition:      p.Edition,
+		Wallpapers:   cloneFaceWallpapers(p.Wallpapers),
 	}
 	if p.Previous != nil {
 		prev := lookToStored(cloneLook(*p.Previous))

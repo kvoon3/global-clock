@@ -88,6 +88,8 @@ func (s *settingsWindow) syncGlobalsFromBase() {
 	}
 	d.theme = b.theme
 	d.hour12 = b.hour12
+	d.tempUnit = b.tempUnit
+	d.reduceMotion = b.reduceMotion
 	if d.zone != b.zone {
 		d.previewEpoch = time.Time{}
 	}

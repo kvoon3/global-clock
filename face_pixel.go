@@ -80,7 +80,9 @@ type pixelFaceState struct {
 	mode        int
 	zoneIdx     int
 	fixed       bool
-	fetch       func(zoneIdx int, key string)
+	unitF       bool
+	reduced     bool
+	fetch       func(zoneIdx int, key string, fahrenheit bool)
 	inFlightKey string
 	h           float64
 	v           float64
@@ -140,8 +142,8 @@ func (w *widget) pixelState() *pixelFaceState {
 func (w *widget) wirePixelFetch() *pixelFaceState {
 	st := w.pixelState()
 	if w.now == nil && w.onMain != nil && st.fetch == nil {
-		st.fetch = func(zoneIdx int, key string) {
-			w.startPixelWeatherFetch(st, zoneIdx, key)
+		st.fetch = func(zoneIdx int, key string, fahrenheit bool) {
+			w.startPixelWeatherFetch(st, zoneIdx, key, fahrenheit)
 		}
 	}
 	return st
@@ -152,7 +154,11 @@ func pixelHourNow(now time.Time) float64 {
 }
 
 func (st *pixelFaceState) ensureDay(zoneIdx int, now time.Time) {
-	key := strconv.Itoa(zoneIdx) + "|" + now.Format("2006-01-02")
+	unitTag := "C"
+	if st.unitF {
+		unitTag = "F"
+	}
+	key := strconv.Itoa(zoneIdx) + "|" + now.Format("2006-01-02") + "|" + unitTag
 	if key == st.dayKey && st.day != nil {
 		return
 	}
@@ -190,7 +196,7 @@ func (st *pixelFaceState) startFetch() {
 		return
 	}
 	st.inFlightKey = st.dayKey
-	st.fetch(st.zoneIdx, st.dayKey)
+	st.fetch(st.zoneIdx, st.dayKey, st.unitF)
 }
 
 func (st *pixelFaceState) finishFetch(key string, day *pixelDay, err error) {
@@ -258,6 +264,20 @@ func (st *pixelFaceState) advance(nowRaw time.Time) {
 	if st.fixed {
 		return
 	}
+	if st.reduced && st.day != nil {
+		st.h = pxClamp(st.target, 0, float64(st.day.last))
+		st.v = 0
+		st.press = 0
+		st.temp = math.Round(st.day.tempAt(st.h))
+		st.tempV = 0
+		st.owed = 0
+		if st.anim == pxAnimFling {
+			st.anim = pxAnimRest
+		}
+		st.lastTick = nowRaw
+		st.hasTick = true
+		return
+	}
 	if !st.hasTick {
 		st.lastTick = nowRaw
 		st.hasTick = true
@@ -300,7 +320,7 @@ func (st *pixelFaceState) tick(nowRaw time.Time) {
 	st.advance(nowRaw)
 	h := pxClamp(st.h, 0, 23.999)
 	lv := st.day.levelsAt(h)
-	if lv.Bolt < 0.8 || lv.Rain <= 0.5 || math.Abs(st.v) > 1.5 {
+	if st.reduced || lv.Bolt < 0.8 || lv.Rain <= 0.5 || math.Abs(st.v) > 1.5 {
 		st.calmSince = st.elapsed
 	} else if st.elapsed-st.calmSince > 0.38 && st.elapsed-st.struckAt > 4.6 {
 		st.struckAt = st.elapsed
@@ -316,7 +336,7 @@ func (st *pixelFaceState) tick(nowRaw time.Time) {
 	bolt := since < 0.4
 	t := 0.0
 	rainT := 0.0
-	if !st.fixed {
+	if !st.fixed && !st.reduced {
 		t = math.Floor(st.elapsed*12+0.001) / 12
 		if lv.Rain > 0.02 {
 			rainT = math.Floor(st.elapsed*24+0.001) / 24
@@ -963,6 +983,25 @@ func (w *widget) pixelStripInput(ev ui.InputEvent) bool {
 	}
 	if st.mode != pxModeReady || st.day == nil {
 		return false
+	}
+	if ev.Kind == ui.InputKeyDown {
+		switch ev.Key {
+		case ui.KeyRight, ui.KeyUp:
+			st.travel(st.target+1, pxAnimFling)
+		case ui.KeyLeft, ui.KeyDown:
+			st.travel(st.target-1, pxAnimFling)
+		case ui.KeyPageUp:
+			st.travel(st.target+3, pxAnimFling)
+		case ui.KeyPageDown:
+			st.travel(st.target-3, pxAnimFling)
+		case ui.KeyHome:
+			st.travel(0, pxAnimFling)
+		case ui.KeyEnd:
+			st.travel(float64(st.day.last), pxAnimFling)
+		default:
+			return false
+		}
+		return true
 	}
 	switch ev.Kind {
 	case ui.InputPointerDown:

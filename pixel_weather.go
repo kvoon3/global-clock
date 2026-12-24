@@ -7,26 +7,29 @@ import (
 	"global-clock/clock"
 )
 
-func (w *widget) startPixelWeatherFetch(st *pixelFaceState, zoneIdx int, key string) {
+func (w *widget) startPixelWeatherFetch(st *pixelFaceState, zoneIdx int, key string, fahrenheit bool) {
 	if zoneIdx < 0 || zoneIdx >= len(clock.Places) {
 		return
 	}
 	place := clock.Places[zoneIdx]
 	go func() {
-		day, err := fetchPixelDay(place)
+		day, err := fetchPixelDay(place, fahrenheit)
 		w.runOnMain(func() {
 			st.finishFetch(key, day, err)
 		})
 	}()
 }
 
-func fetchPixelDay(place clock.Place) (*pixelDay, error) {
+func fetchPixelDay(place clock.Place, fahrenheit bool) (*pixelDay, error) {
 	url := fmt.Sprintf("https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f&hourly=temperature_2m,weather_code&daily=sunrise,sunset&timezone=auto&forecast_days=1", place.Lat, place.Lon)
+	if fahrenheit {
+		url += "&temperature_unit=fahrenheit"
+	}
 	data, err := onlineGet(url)
 	if err != nil {
 		return nil, err
 	}
-	return parsePixelWeather(data)
+	return parsePixelWeather(data, fahrenheit)
 }
 
 type pixelOpenMeteo struct {
@@ -40,7 +43,7 @@ type pixelOpenMeteo struct {
 	} `json:"daily"`
 }
 
-func parsePixelWeather(data []byte) (*pixelDay, error) {
+func parsePixelWeather(data []byte, fahrenheit bool) (*pixelDay, error) {
 	var raw pixelOpenMeteo
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, err
@@ -73,7 +76,7 @@ func parsePixelWeather(data []byte) (*pixelDay, error) {
 	if len(raw.Daily.Sunset) > 0 {
 		sunset = raw.Daily.Sunset[0]
 	}
-	return createPixelDay(hours, sunrise, sunset, false), nil
+	return createPixelDay(hours, sunrise, sunset, fahrenheit), nil
 }
 
 func pixelLoadingDay() *pixelDay {

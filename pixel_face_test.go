@@ -153,7 +153,7 @@ func TestPixelTemperatureDrawing(t *testing.T) {
 
 func TestPixelParseWeather(t *testing.T) {
 	data := []byte(`{"hourly":{"temperature_2m":[1,2,3],"weather_code":[0,61,95]},"daily":{"sunrise":["2026-12-24T07:58"],"sunset":["2026-12-24T15:41"]}}`)
-	day, err := parsePixelWeather(data)
+	day, err := parsePixelWeather(data, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -288,5 +288,81 @@ func TestPixelFaceRendersDayAndNight(t *testing.T) {
 	}
 	if nonTransparent < 100 {
 		t.Errorf("pixel face drew too little: %d sample points opaque", nonTransparent)
+	}
+}
+
+func TestPixelKeyboardScrub(t *testing.T) {
+	w := &widget{face: facePixel, pinned: defaultPinned, zone: 1}
+	now := time.Date(2026, 6, 15, 4, 0, 0, 0, time.UTC)
+	tt := ui.NewTesterWith(w.view, 320, 320, ui.TesterOptions{Now: now})
+	tt.Frame()
+	st := w.pixelState()
+	card := st.cardRect
+	tt.Press(card.X+card.W/2, card.Y+card.H*0.88)
+	tt.Frame()
+	tt.Release(card.X+card.W/2, card.Y+card.H*0.88)
+	tt.Frame()
+	base := st.target
+	tt.Key(0, ui.KeyRight)
+	tt.Frame()
+	if st.target != base+1 {
+		t.Fatalf("target after Right = %v, want %v", st.target, base+1)
+	}
+	tt.Key(0, ui.KeyPageDown)
+	tt.Frame()
+	if st.target != base-2 {
+		t.Fatalf("target after PageDown = %v, want %v", st.target, base-2)
+	}
+	tt.Key(0, ui.KeyEnd)
+	tt.Frame()
+	if st.target != 23 {
+		t.Fatalf("target after End = %v, want 23", st.target)
+	}
+	tt.Key(0, ui.KeyHome)
+	tt.Frame()
+	if st.target != 0 {
+		t.Fatalf("target after Home = %v, want 0", st.target)
+	}
+}
+
+func TestPixelReducedMotionStill(t *testing.T) {
+	st := newPixelFaceState()
+	now := time.Date(2026, 12, 24, 15, 0, 0, 0, clock.Shanghai)
+	st.ensureDay(1, now)
+	st.reduced = true
+	st.travel(18, pxAnimFling)
+	st.advance(now.Add(2 * time.Second))
+	if st.h != 18 || st.anim != pxAnimRest {
+		t.Fatalf("reduced advance h=%v anim=%d, want 18/rest", st.h, st.anim)
+	}
+	if st.press != 0 {
+		t.Fatalf("reduced press = %v, want 0", st.press)
+	}
+	wantTemp := math.Round(st.day.tempAt(18))
+	if st.temp != wantTemp {
+		t.Fatalf("reduced temp = %v, want %v", st.temp, wantTemp)
+	}
+}
+
+func TestPixelUnitChangeRefetches(t *testing.T) {
+	st := newPixelFaceState()
+	type call struct {
+		zone int
+		key  string
+		f    bool
+	}
+	var calls []call
+	st.fetch = func(zoneIdx int, key string, fahrenheit bool) {
+		calls = append(calls, call{zoneIdx, key, fahrenheit})
+	}
+	now := time.Date(2026, 12, 24, 10, 0, 0, 0, clock.Shanghai)
+	st.ensureDay(1, now)
+	if len(calls) != 1 || calls[0].f {
+		t.Fatalf("first fetch calls = %+v, want one C fetch", calls)
+	}
+	st.unitF = true
+	st.ensureDay(1, now)
+	if len(calls) != 2 || !calls[1].f {
+		t.Fatalf("unit switch calls = %+v, want second F fetch", calls)
 	}
 }

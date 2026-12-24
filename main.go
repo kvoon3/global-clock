@@ -24,6 +24,8 @@ type widget struct {
 	theme                 string
 	systemDark            bool
 	hour12                bool
+	tempUnit              string
+	reduceMotion          bool
 	handFont              string
 	settingsTab           int
 	pinned                bool
@@ -313,6 +315,36 @@ func (w *widget) setHour12(v bool) {
 	w.notifyChanged()
 }
 
+func (w *widget) setTempUnitF(f bool) {
+	unit := ""
+	if f {
+		unit = "F"
+	}
+	if w.delegatedBase() != nil {
+		w.applyImmediate(func(b *widget) { b.setTempUnitF(f) })
+		return
+	}
+	if w.tempUnit == unit {
+		return
+	}
+	w.tempUnit = unit
+	w.rememberLook()
+	w.notifyChanged()
+}
+
+func (w *widget) setReduceMotion(v bool) {
+	if w.delegatedBase() != nil {
+		w.applyImmediate(func(b *widget) { b.setReduceMotion(v) })
+		return
+	}
+	if w.reduceMotion == v {
+		return
+	}
+	w.reduceMotion = v
+	w.rememberLook()
+	w.notifyChanged()
+}
+
 func (w *widget) setZonePreference(idx int) {
 	if idx < 0 || idx >= len(clock.Places) {
 		return
@@ -429,7 +461,7 @@ func (w *widget) lookPrefs() prefs {
 	pins := make([]string, len(w.pinnedPlaces))
 	copy(pins, w.pinnedPlaces)
 	ap := w.pinned
-	return prefs{Face: w.face, Theme: w.theme, Hour12: w.hour12, Zone: w.place().ID, AlwaysOnTop: &ap, Pinned: pins, Language: w.langPref, Font: w.handFont, ScriptColor: w.scriptColor, RisoColor: w.risoColor, Wallpapers: w.snapshotWallpapers()}
+	return prefs{Face: w.face, Theme: w.theme, Hour12: w.hour12, TempUnit: w.tempUnit, ReduceMotion: w.reduceMotion, Zone: w.place().ID, AlwaysOnTop: &ap, Pinned: pins, Language: w.langPref, Font: w.handFont, ScriptColor: w.scriptColor, RisoColor: w.risoColor, Wallpapers: w.snapshotWallpapers()}
 }
 
 func (w *widget) currentPrefs() prefs {
@@ -907,6 +939,8 @@ func (w *widget) view(c *ui.Context) {
 				if face == facePixel {
 					pixel = w.wirePixelFetch()
 					pixel.zoneIdx = w.zone
+					pixel.unitF = w.tempUnit == "F"
+					pixel.reduced = w.reduceMotion
 					pixel.winW = wSize
 					pixel.winH = wSize
 				}
@@ -938,7 +972,7 @@ func (w *widget) view(c *ui.Context) {
 				st.stripRect = strip
 				return outer.Children(func() {
 					ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Draw(faceDraw(face, faceAnim))
-					ui.Box(c).Key("pixel-strip").Label(w.lang.tr("weather_scrub")).Absolute().Left(strip.X).Top(strip.Y).Width(strip.W).Height(strip.H).Cursor(ui.CursorGrab).HandleInput(w.pixelStripInput)
+					ui.Box(c).Key("pixel-strip").Label(w.lang.tr("weather_scrub")).Focusable().Absolute().Left(strip.X).Top(strip.Y).Width(strip.W).Height(strip.H).Cursor(ui.CursorGrab).HandleInput(w.pixelStripInput)
 					if st.mode == pxModeError {
 						bw, bh := float32(96), float32(28)
 						b := ui.ButtonBase(c.Key("pixel-retry")).Label(w.lang.tr("weather_retry")).Absolute().Left(card.X + card.W/2 - bw/2).Top(strip.Y + strip.H/2 - bh/2).Width(bw).Height(bh).Radius(radiusPill).Background(pillColor)
@@ -1606,6 +1640,8 @@ func main() {
 			p.Hour12 = true
 		}
 		w.face, w.hour12, w.handFont = p.Face, p.Hour12, p.Font
+		w.tempUnit = normalizeTempUnit(p.TempUnit)
+		w.reduceMotion = p.ReduceMotion
 		w.scriptColor = p.ScriptColor
 		w.risoColor = p.RisoColor
 		w.previousLook = cloneLookPtr(p.Previous)
