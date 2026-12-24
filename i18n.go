@@ -610,6 +610,8 @@ var placeTexts = map[Lang]map[string]placeText{
 		"ho-chi-minh":  {"Vietnam", "Ho Chi Minh City"},
 		"lagos":        {"Nigeria", "Lagos"},
 		"lima":         {"Peru", "Lima"},
+		"shenzhen":     {"China", "Shenzhen"},
+		"huizhou":      {"China", "Huizhou"},
 	},
 	langZH: {
 		"belgrade":     {"塞尔维亚", "贝尔格莱德"},
@@ -666,6 +668,8 @@ var placeTexts = map[Lang]map[string]placeText{
 		"ho-chi-minh":  {"越南", "胡志明市"},
 		"lagos":        {"尼日利亚", "拉各斯"},
 		"lima":         {"秘鲁", "利马"},
+		"shenzhen":     {"中国", "深圳"},
+		"huizhou":      {"中国", "惠州"},
 	},
 }
 

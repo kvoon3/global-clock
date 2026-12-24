@@ -1772,9 +1772,6 @@ func placeByName(name string) (clock.Place, error) {
 		return clock.Places[0], nil
 	}
 	q := strings.ToLower(strings.TrimSpace(name))
-	if q == "shenzhen" || q == "huizhou" || q == "深圳" || q == "惠州" {
-		return clock.Places[1], nil
-	}
 	if i, ok := clock.FindPlace(q); ok {
 		return clock.Places[i], nil
 	}

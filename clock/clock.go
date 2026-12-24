@@ -70,6 +70,8 @@ var Places = []Place{
 	mustPlace("ho-chi-minh", "Asia/Ho_Chi_Minh", 10.82, 106.63),
 	mustPlace("lagos", "Africa/Lagos", 6.52, 3.37),
 	mustPlace("lima", "America/Lima", -12.05, -77.04),
+	mustPlace("shenzhen", "Asia/Shanghai", 22.54, 114.06),
+	mustPlace("huizhou", "Asia/Shanghai", 23.11, 114.42),
 }
 
 var Belgrade = Places[0].Zone
