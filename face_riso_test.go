@@ -72,8 +72,8 @@ func TestRisoFaceRegistrationAndCopy(t *testing.T) {
 	if !ok || idx != faceRiso {
 		t.Fatalf("faceByName(riso) = %d, %v; want %d, true", idx, ok, faceRiso)
 	}
-	if faceRiso != faceCount-1 {
-		t.Errorf("faceRiso = %d, want last face index %d", faceRiso, faceCount-1)
+	if faceRiso != 6 {
+		t.Errorf("faceRiso = %d, want persisted index 6", faceRiso)
 	}
 	if faceSupportsBackground(faceRiso) {
 		t.Error("riso face should not support wallpaper backgrounds")

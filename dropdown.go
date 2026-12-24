@@ -39,7 +39,7 @@ func (w *widget) dropdownPanelSize(kind dropdownKind) (int, int) {
 	case dropdownPlace:
 		return 248, 340
 	case dropdownFace:
-		return 176, 208 + int(devFaceMenuExtraHeight())
+		return 176, 8 + faceCount*28 + int(devFaceMenuExtraHeight())
 	default:
 		return 0, 0
 	}

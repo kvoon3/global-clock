@@ -62,6 +62,7 @@ type facePreviewState struct {
 	placement        string
 	ensureFillCanvas func(wPx, hPx int, key canvasFillKey) (*ui.Canvas, bool)
 	animate          bool
+	pixel            *pixelFaceState
 }
 
 func facePreviewInkLuminance(c ui.Color) float32 {
@@ -242,7 +243,11 @@ func (w *widget) facePreviewStateAt(now time.Time, animate bool) facePreviewStat
 			return cv, redraw
 		},
 		animate: animate && bg.dynamic,
+		pixel:   w.pixelState(),
 	}
+	st.pixel.zoneIdx = w.zone
+	st.pixel.unitF = w.tempUnit == "F"
+	st.pixel.reduced = w.reduceMotion
 	if face == faceScript && w.wallpaper.Placement == wallpaperPlacementText && !bg.dynamic {
 		st.fill = scriptInkFill{bitmap: bg.bitmap}
 	}
@@ -258,7 +263,7 @@ func (st facePreviewState) paintFace(p *ui.Painter, r ui.Rect, face int, inset f
 		fill.origin = [2]float32{r.X, r.Y}
 		fill.full = [2]float32{r.W, r.H}
 	}
-	drawFace(p, r, face, st.dark, st.hour12, st.now, st.hands, faceAnim{}, st.lang, faceTransition{}, st.handFamily, st.scriptColor, st.risoColor, inset, fill, risoPointer{})
+	drawFace(p, r, face, st.dark, st.hour12, st.now, st.hands, faceAnim{}, st.lang, faceTransition{}, st.handFamily, st.scriptColor, st.risoColor, inset, fill, risoPointer{}, st.pixel)
 }
 
 func (w *widget) setFaceDraft(face int) {

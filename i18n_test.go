@@ -155,6 +155,8 @@ func TestUserCanPinAndUnpinPlaces(t *testing.T) {
 	if len(saved) == 0 || !reflect.DeepEqual(saved[len(saved)-1].Pinned, []string{"shanghai", "belgrade", "buenos-aires"}) {
 		t.Errorf("saved pins = %+v, want defaults + buenos-aires", saved)
 	}
+	panel.Advance(200 * time.Millisecond)
+	panel.Frame()
 	buenos, okT := panel.Find("Argentina · Buenos Aires")
 	all, okA := panel.Find("All places")
 	if !okT || !okA || buenos.Y >= all.Y {
@@ -167,6 +169,8 @@ func TestUserCanPinAndUnpinPlaces(t *testing.T) {
 	if w.isPinned("shanghai") || !w.isPinned("belgrade") || !w.isPinned("buenos-aires") {
 		t.Errorf("pins after unpinning Shanghai = %v, want belgrade+buenos-aires", w.pinnedPlaces)
 	}
+	panel.Advance(200 * time.Millisecond)
+	panel.Frame()
 	serbia, okS := panel.Find("Serbia · Belgrade")
 	buenos, okT = panel.Find("Argentina · Buenos Aires")
 	if !okS || !okT || serbia.Y >= buenos.Y {
@@ -175,6 +179,8 @@ func TestUserCanPinAndUnpinPlaces(t *testing.T) {
 	if err := panel.Click("Unpin Serbia · Belgrade"); err != nil {
 		t.Fatalf("unpin Serbia: %v", err)
 	}
+	panel.Frame()
+	panel.Advance(200 * time.Millisecond)
 	panel.Frame()
 	if err := panel.Click("Unpin Argentina · Buenos Aires"); err != nil {
 		t.Fatalf("unpin Argentina · Buenos Aires: %v", err)
@@ -215,8 +221,10 @@ func TestPlaceByNameAliases(t *testing.T) {
 		"Belgrade":         "belgrade",
 		"Serbia":           "belgrade",
 		"Shanghai":         "shanghai",
-		"Shenzhen":         "shanghai",
-		"Huizhou":          "shanghai",
+		"Shenzhen":         "shenzhen",
+		"Huizhou":          "huizhou",
+		"深圳":               "shenzhen",
+		"惠州":               "huizhou",
 		"China":            "shanghai",
 		"Tokyo":            "tokyo",
 		"东京":               "tokyo",

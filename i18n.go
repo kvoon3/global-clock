@@ -60,6 +60,17 @@ var translations = map[Lang]map[string]string{
 		"face_ios":                                  "iOS clock",
 		"face_ios26":                                "iOS 26 clock",
 		"face_riso":                                 "Riso Christmas",
+		"face_pixel":                                "Pixel Weather",
+		"weather_retry":                             "Try again",
+		"weather_loading":                           "Loading the forecast…",
+		"weather_no_forecast":                       "No forecast for this place.",
+		"weather_scrub":                             "Hour of the day",
+		"settings_weather":                          "Weather",
+		"unit_celsius":                              "Celsius °C",
+		"unit_fahrenheit":                           "Fahrenheit °F",
+		"settings_reduce_motion":                    "Reduce motion",
+		"settings_reduce_motion_on":                 "On",
+		"settings_reduce_motion_off":                "Off",
 		"christmas_countdown":                       "Christmas countdown",
 		"settings_riso_colorway":                    "Colorway",
 		"settings_riso_color_classic":               "Original",
@@ -300,6 +311,17 @@ var translations = map[Lang]map[string]string{
 		"face_ios":                                  "iOS 时钟",
 		"face_ios26":                                "iOS 26 时钟",
 		"face_riso":                                 "新波普 RISO",
+		"face_pixel":                                "像素天气",
+		"weather_retry":                             "重试",
+		"weather_loading":                           "正在加载天气…",
+		"weather_no_forecast":                       "该地暂无预报。",
+		"weather_scrub":                             "时刻滑杆",
+		"settings_weather":                          "天气",
+		"unit_celsius":                              "摄氏 °C",
+		"unit_fahrenheit":                           "华氏 °F",
+		"settings_reduce_motion":                    "减少动态效果",
+		"settings_reduce_motion_on":                 "开",
+		"settings_reduce_motion_off":                "关",
 		"christmas_countdown":                       "圣诞倒计时",
 		"settings_riso_colorway":                    "配色",
 		"settings_riso_color_classic":               "原版",
@@ -588,6 +610,8 @@ var placeTexts = map[Lang]map[string]placeText{
 		"ho-chi-minh":  {"Vietnam", "Ho Chi Minh City"},
 		"lagos":        {"Nigeria", "Lagos"},
 		"lima":         {"Peru", "Lima"},
+		"shenzhen":     {"China", "Shenzhen"},
+		"huizhou":      {"China", "Huizhou"},
 	},
 	langZH: {
 		"belgrade":     {"塞尔维亚", "贝尔格莱德"},
@@ -644,6 +668,8 @@ var placeTexts = map[Lang]map[string]placeText{
 		"ho-chi-minh":  {"越南", "胡志明市"},
 		"lagos":        {"尼日利亚", "拉各斯"},
 		"lima":         {"秘鲁", "利马"},
+		"shenzhen":     {"中国", "深圳"},
+		"huizhou":      {"中国", "惠州"},
 	},
 }
 
@@ -684,6 +710,8 @@ func (l Lang) faceLabel(face int) string {
 		return l.tr("face_ios26")
 	case faceRiso:
 		return l.tr("face_riso")
+	case facePixel:
+		return l.tr("face_pixel")
 	}
 	return l.tr("face_classic")
 }

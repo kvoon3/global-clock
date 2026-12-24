@@ -143,8 +143,8 @@ func TestPlaces(t *testing.T) {
 			t.Errorf("place id %q repeats", p.ID)
 		}
 		seen[p.ID] = true
-		if zones[p.ZoneName] {
-			t.Errorf("zone %q repeats", p.ZoneName)
+		if p.Lat < -90 || p.Lat > 90 || p.Lon < -180 || p.Lon > 180 {
+			t.Errorf("place %q lat/lon out of range: %.2f,%.2f", p.ID, p.Lat, p.Lon)
 		}
 		zones[p.ZoneName] = true
 	}
@@ -181,6 +181,33 @@ func TestPlaces(t *testing.T) {
 	}
 	if _, ok := FindPlace("atlantis"); ok {
 		t.Error("FindPlace(atlantis) succeeded")
+	}
+}
+
+func TestChinaPlaces(t *testing.T) {
+	type bound struct {
+		lo, hi float64
+	}
+	cases := []struct {
+		id  string
+		lat bound
+		lon bound
+	}{
+		{"shenzhen", bound{22, 23}, bound{113, 115}},
+		{"huizhou", bound{22, 24}, bound{113, 116}},
+	}
+	for _, tc := range cases {
+		idx, ok := FindPlace(tc.id)
+		if !ok {
+			t.Fatalf("FindPlace(%q) missing", tc.id)
+		}
+		p := Places[idx]
+		if p.ZoneName != "Asia/Shanghai" {
+			t.Errorf("%s zone = %q, want Asia/Shanghai", tc.id, p.ZoneName)
+		}
+		if p.Lat < tc.lat.lo || p.Lat > tc.lat.hi || p.Lon < tc.lon.lo || p.Lon > tc.lon.hi {
+			t.Errorf("%s coords = %.2f,%.2f, want lat %.0f..%.0f lon %.0f..%.0f", tc.id, p.Lat, p.Lon, tc.lat.lo, tc.lat.hi, tc.lon.lo, tc.lon.hi)
+		}
 	}
 }
 

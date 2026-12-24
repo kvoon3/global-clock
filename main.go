@@ -24,6 +24,8 @@ type widget struct {
 	theme                 string
 	systemDark            bool
 	hour12                bool
+	tempUnit              string
+	reduceMotion          bool
 	handFont              string
 	settingsTab           int
 	pinned                bool
@@ -120,6 +122,7 @@ type widget struct {
 	risoPtrY              float32
 	risoPtrAt             time.Time
 	risoPtrReady          bool
+	pixel                 *pixelFaceState
 }
 
 var (
@@ -312,6 +315,36 @@ func (w *widget) setHour12(v bool) {
 	w.notifyChanged()
 }
 
+func (w *widget) setTempUnitF(f bool) {
+	unit := ""
+	if f {
+		unit = "F"
+	}
+	if w.delegatedBase() != nil {
+		w.applyImmediate(func(b *widget) { b.setTempUnitF(f) })
+		return
+	}
+	if w.tempUnit == unit {
+		return
+	}
+	w.tempUnit = unit
+	w.rememberLook()
+	w.notifyChanged()
+}
+
+func (w *widget) setReduceMotion(v bool) {
+	if w.delegatedBase() != nil {
+		w.applyImmediate(func(b *widget) { b.setReduceMotion(v) })
+		return
+	}
+	if w.reduceMotion == v {
+		return
+	}
+	w.reduceMotion = v
+	w.rememberLook()
+	w.notifyChanged()
+}
+
 func (w *widget) setZonePreference(idx int) {
 	if idx < 0 || idx >= len(clock.Places) {
 		return
@@ -428,7 +461,7 @@ func (w *widget) lookPrefs() prefs {
 	pins := make([]string, len(w.pinnedPlaces))
 	copy(pins, w.pinnedPlaces)
 	ap := w.pinned
-	return prefs{Face: w.face, Theme: w.theme, Hour12: w.hour12, Zone: w.place().ID, AlwaysOnTop: &ap, Pinned: pins, Language: w.langPref, Font: w.handFont, ScriptColor: w.scriptColor, RisoColor: w.risoColor, Wallpapers: w.snapshotWallpapers()}
+	return prefs{Face: w.face, Theme: w.theme, Hour12: w.hour12, TempUnit: w.tempUnit, ReduceMotion: w.reduceMotion, Zone: w.place().ID, AlwaysOnTop: &ap, Pinned: pins, Language: w.langPref, Font: w.handFont, ScriptColor: w.scriptColor, RisoColor: w.risoColor, Wallpapers: w.snapshotWallpapers()}
 }
 
 func (w *widget) currentPrefs() prefs {
@@ -893,7 +926,9 @@ func (w *widget) view(c *ui.Context) {
 				fr := ui.Rect{X: r.X, Y: r.Y + inset, W: r.W, H: r.H - inset - band}
 				drawNow := now
 				var pointer risoPointer
+				var pixel *pixelFaceState
 				animateRiso := face == faceRiso && w.now == nil && !faceSwitching && !c.WindowHidden()
+				animatePixel := face == facePixel && w.now == nil && !faceSwitching && !c.WindowHidden()
 				if face == faceRiso && w.now == nil {
 					raw := p.Now()
 					drawNow = raw.In(w.place().Zone)
@@ -901,8 +936,18 @@ func (w *widget) view(c *ui.Context) {
 						pointer = w.risoPointer(fr, raw)
 					}
 				}
-				drawFace(p, fr, face, dark, w.hour12, drawNow, hands, faceAnim, w.lang, trans, handFamily, w.scriptColor, w.risoColor, inset, fillNow, pointer)
+				if face == facePixel {
+					pixel = w.wirePixelFetch()
+					pixel.zoneIdx = w.zone
+					pixel.unitF = w.tempUnit == "F"
+					pixel.reduced = w.reduceMotion
+					pixel.winW = wSize
+					pixel.winH = wSize
+				}
+				drawFace(p, fr, face, dark, w.hour12, drawNow, hands, faceAnim, w.lang, trans, handFamily, w.scriptColor, w.risoColor, inset, fillNow, pointer, pixel)
 				if animateRiso {
+					p.AnimationFrame()
+				} else if animatePixel && pixel != nil && (pixel.paintedHere || pixel.moving) {
 					p.AnimationFrame()
 				}
 			}
@@ -915,6 +960,36 @@ func (w *widget) view(c *ui.Context) {
 						ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Draw(faceDraw(face, faceAnim)).Effect(fx)
 					})
 					return outer
+				}
+			}
+			if face == w.face && !faceSwitching {
+				if face == facePixel {
+					st := w.wirePixelFetch()
+					st.zoneIdx = w.zone
+					st.winW = wSize
+					st.winH = wSize
+					fr := ui.Rect{X: 0, Y: inset, W: wSize, H: wSize - inset - band}
+					card := pixelCardRect(fr)
+					strip := ui.Rect{X: card.X, Y: card.Y + card.H*0.76, W: card.W, H: card.H * 0.24}
+					st.cardRect = card
+					st.stripRect = strip
+					return outer.Children(func() {
+						ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Draw(faceDraw(face, faceAnim))
+						ui.Box(c).Key("pixel-strip").Label(w.lang.tr("weather_scrub")).Focusable().Absolute().Left(strip.X).Top(strip.Y).Width(strip.W).Height(strip.H).Cursor(ui.CursorGrab).HandleInput(w.pixelStripInput)
+						if st.mode == pxModeError {
+							bw, bh := float32(96), float32(28)
+							b := ui.ButtonBase(c.Key("pixel-retry")).Label(w.lang.tr("weather_retry")).Absolute().Left(card.X + card.W/2 - bw/2).Top(strip.Y + strip.H/2 - bh/2).Width(bw).Height(bh).Radius(radiusPill).Background(pillColor)
+							b.Children(func() {
+								centeredUI(c, w.lang.tr("weather_retry"), 11.5, 600, uiTextColor)
+							})
+							b.OnClick(func() {
+								st.retry()
+								if w.refresh != nil {
+									w.refresh()
+								}
+							})
+						}
+					})
 				}
 			}
 			return outer.Draw(faceDraw(face, faceAnim))
@@ -959,6 +1034,18 @@ func (w *widget) view(c *ui.Context) {
 	}
 	if w.face == faceRiso && !activeMotion && w.now == nil && !c.WindowHidden() {
 		return
+	}
+	if w.face == facePixel && !activeMotion && w.now == nil && !c.WindowHidden() {
+		px := w.pixel
+		switch {
+		case px == nil:
+			return
+		case px.moving:
+			return
+		case !px.reduced:
+			c.After(px.nextWakeDelay(now))
+			return
+		}
 	}
 	next := now.Truncate(time.Second).Add(time.Second)
 	delay := next.Sub(now)
@@ -1396,6 +1483,17 @@ func drawFaceIcon(p *ui.Painter, face int, cx, cy, size float32, color ui.Color,
 		r := size * 0.27
 		p.FillPath(risoStar4Path(cx+r*0.2, cy+r*0.2, r, r*0.3, 0), risoRed)
 		p.FillPath(risoStar4Path(cx, cy, r, r*0.3, 0), color)
+	case facePixel:
+		r := size * 0.27
+		rr := ui.Rect{X: cx - r, Y: cy - r, W: 2 * r, H: 2 * r}
+		p.Stroke(rr, color, r*0.55, 1.4)
+		var sunPath ui.Path
+		sunPath.Circle(cx+r*0.38, cy-r*0.38, r*0.24)
+		p.FillPath(&sunPath, color)
+		for i, bh := range []float32{0.42, 0.62, 0.5} {
+			bx := cx - r*0.55 + float32(i)*r*0.55
+			p.StrokePolyline([][2]float32{{bx, cy + r*0.78}, {bx, cy + r*0.78 - bh*r}}, 1.6, color)
+		}
 	default:
 		rad := size * 0.27
 		var dial ui.Path
@@ -1456,7 +1554,7 @@ func main() {
 	utc := flag.String("utc", "", "render RFC3339 instant in the chosen place, write a PNG, and exit")
 	zone := flag.String("zone", "", "place to show: Shanghai, Belgrade, or a place id/name")
 	out := flag.String("out", "clock.png", "PNG path written by --shot or --utc")
-	faceFlag := flag.String("face", "", "face drawn by --shot or --utc: classic, handwritten, flip, script, ios, ios26, or riso")
+	faceFlag := flag.String("face", "", "face drawn by --shot or --utc: classic, handwritten, flip, script, ios, ios26, riso, or pixel")
 	darkFlag := flag.Bool("dark", false, "draw the dark face with --shot or --utc")
 	hour12Flag := flag.Bool("hour12", false, "use 12-hour time with --shot or --utc, or start live in 12-hour mode")
 	langFlag := flag.String("lang", "", "UI language: en or zh-Hans (default follows the system)")
@@ -1558,6 +1656,8 @@ func main() {
 			p.Hour12 = true
 		}
 		w.face, w.hour12, w.handFont = p.Face, p.Hour12, p.Font
+		w.tempUnit = normalizeTempUnit(p.TempUnit)
+		w.reduceMotion = p.ReduceMotion
 		w.scriptColor = p.ScriptColor
 		w.risoColor = p.RisoColor
 		w.previousLook = cloneLookPtr(p.Previous)
@@ -1688,9 +1788,6 @@ func placeByName(name string) (clock.Place, error) {
 		return clock.Places[0], nil
 	}
 	q := strings.ToLower(strings.TrimSpace(name))
-	if q == "shenzhen" || q == "huizhou" || q == "深圳" || q == "惠州" {
-		return clock.Places[1], nil
-	}
 	if i, ok := clock.FindPlace(q); ok {
 		return clock.Places[i], nil
 	}

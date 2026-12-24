@@ -1,0 +1,14 @@
+Global Clock
+
+The Pixel Weather face (face_pixel, pixel_day.go, pixel_scene.go,
+face_pixel.go, pixel_weather.go) is a Go reimplementation of the
+"Pixel Weather" component from chatcn (https://chatcn.dev), adapted
+and modified for use inside this application under the chatcn license
+(https://chatcn.dev/docs/license), which permits copying and modifying
+components inside your own products, including commercial ones. It is
+not open source from chatcn and is not redistributed here as a
+standalone component library; all authorship of the original design
+and code remains with chatcn.
+
+Weather data comes from Open-Meteo (https://open-meteo.com), used
+under CC BY 4.0 with attribution.

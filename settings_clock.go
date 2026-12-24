@@ -7,6 +7,7 @@ import (
 func (w *widget) settingsClockSection(c *ui.Context, cardW float32) {
 	w.settingsZoneSection(c, cardW)
 	w.settingsTimeFormatSection(c, cardW)
+	w.settingsWeatherSection(c, cardW)
 	w.settingsWindowSection(c, cardW)
 }
 
@@ -31,6 +32,23 @@ func (w *widget) settingsTimeFormatSection(c *ui.Context, cardW float32) {
 		ui.Row(c).Width(innerW).AlignItems(ui.Center).Gap(10).Children(func() {
 			settingsChoice(c, "settings-format-24", w.lang.tr("format_24"), !w.hour12, func() { w.setHour12(false) })
 			settingsChoice(c, "settings-format-12", w.lang.tr("format_12"), w.hour12, func() { w.setHour12(true) })
+		})
+	})
+}
+
+func (w *widget) settingsWeatherSection(c *ui.Context, cardW float32) {
+	settingsSection(c, w.lang.tr("settings_weather"), cardW, func(innerW float32) {
+		ui.Row(c).Width(innerW).AlignItems(ui.Center).Gap(10).Children(func() {
+			settingsChoice(c, "settings-temp-c", w.lang.tr("unit_celsius"), w.tempUnit != "F", func() { w.setTempUnitF(false) })
+			settingsChoice(c, "settings-temp-f", w.lang.tr("unit_fahrenheit"), w.tempUnit == "F", func() { w.setTempUnitF(true) })
+		})
+		ui.Row(c).Width(innerW).Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, w.lang.tr("settings_reduce_motion")).FontSize(12.5).FontWeight(600).TextColor(uiTextColor).SingleLine()
+			motionLabelKey := "settings_reduce_motion_off"
+			if w.reduceMotion {
+				motionLabelKey = "settings_reduce_motion_on"
+			}
+			settingsSwitch(c, "settings-reduce-motion", w.lang.tr(motionLabelKey), w.reduceMotion, func() { w.setReduceMotion(!w.reduceMotion) })
 		})
 	})
 }
