@@ -8,7 +8,7 @@ on:
 
 jobs:
   test:
-    runs-on: windows-latest
+    runs-on: [self-hosted, Windows, global-clock-ci]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -60,7 +60,10 @@ jobs:
           CGO_ENABLED: "0"
           GLOBAL_CLOCK_SKIP_SIGN: "1"
   lint:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Windows, global-clock-ci]
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -87,7 +90,7 @@ jobs:
         env:
           CGO_ENABLED: "0"
   race:
-    runs-on: windows-latest
+    runs-on: [self-hosted, Windows, global-clock-ci]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5

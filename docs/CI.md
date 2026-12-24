@@ -1,0 +1,79 @@
+# CI
+
+Pull-request checks run on the maintainer's own Windows machine via two
+GitHub Actions self-hosted runners, instead of GitHub-hosted runners.
+The release workflow (`release.yml`) stays on GitHub-hosted macOS
+runners: signing and notarization need that environment, and release
+secrets must never be reachable from PR jobs.
+
+## Runners
+
+- Two persistent (non-ephemeral) runner instances registered to this
+  repository only, labelled `global-clock-ci` (plus the default
+  `self-hosted`/`Windows`/`X64` labels).
+- Install dirs: `C:\actions-runner\ci-1` and `C:\actions-runner\ci-2`.
+  Two instances let the `test` and `race` jobs overlap instead of
+  queueing behind each other on one machine.
+- Autostart: scheduled tasks `GlobalClockCI-ci-1` / `GlobalClockCI-ci-2`
+  launch `run.cmd` at logon. Restart the tasks (or re-run `run.cmd` in
+  the runner dir) if a runner dies; check state with
+  `gh api repos/kvoon3/global-clock/actions/runners`.
+- First run on a fresh runner downloads Go and NSIS (mygo fetches NSIS
+  itself on Windows); later runs reuse the warm caches under the user
+  profile, which is where most of the time saving comes from.
+
+## Enforcement (no check, no merge)
+
+`main` is protected:
+
+- Pull requests required (approving reviews: 0 — solo maintainer).
+- Required status checks, strict (branch must be up to date):
+  `test`, `lint`, `race`.
+- `enforce_admins`: the rule binds administrators too.
+- Force pushes and deletions disabled.
+
+Because the checks only run on the local runners, they fail closed:
+if both runners are offline (machine asleep/off), checks never pass
+and nothing can merge. That is intentional — a skipped check must
+never look like a passed one.
+
+Break-glass (machine down, urgent fix): an admin can temporarily
+delete the protection, merge, then re-apply it with the payload below.
+Prefer fixing the runner; use glass only when the machine itself is
+the outage.
+
+```sh
+gh api -X DELETE repos/kvoon3/global-clock/branches/main/protection
+gh api -X PUT repos/kvoon3/global-clock/branches/main/protection --input protection.json
+```
+
+with `protection.json`:
+
+```json
+{
+  "required_status_checks": { "strict": true, "contexts": ["test", "lint", "race"] },
+  "enforce_admins": true,
+  "required_pull_request_reviews": { "required_approving_review_count": 0 },
+  "restrictions": null,
+  "allow_force_pushes": false,
+  "allow_deletions": false
+}
+```
+
+## Security notes
+
+- Runners are scoped to this repository, not the owner/user account.
+- GitHub does not auto-run self-hosted jobs for fork pull requests;
+  they need manual approval. Only approve branches you trust — job code
+  executes as the logged-in user on this machine.
+- CI jobs receive no release secrets; the update signing key and the
+  code-signing certificate are used only by the manually run release
+  steps, never by `ci.yml`.
+
+## Removing a runner
+
+```powershell
+cd C:\actions-runner\ci-1
+.\config.cmd remove --token <remove-token>   # from repo Settings > Actions > Runners
+Unregister-ScheduledTask -TaskName GlobalClockCI-ci-1 -Confirm:$false
+```
