@@ -180,6 +180,8 @@ func TestUserCanPinAndUnpinPlaces(t *testing.T) {
 		t.Fatalf("unpin Serbia: %v", err)
 	}
 	panel.Frame()
+	panel.Advance(200 * time.Millisecond)
+	panel.Frame()
 	if err := panel.Click("Unpin Argentina · Buenos Aires"); err != nil {
 		t.Fatalf("unpin Argentina · Buenos Aires: %v", err)
 	}
