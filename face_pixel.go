@@ -6,7 +6,6 @@ import (
 	"image"
 	"math"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -72,9 +71,6 @@ type pixelFaceState struct {
 	scene       *pixelScene
 	img         *image.RGBA
 	bmp         *ui.Bitmap
-	gImg        *image.RGBA
-	gBmp        *ui.Bitmap
-	gSign       string
 	front       []uint8
 	frontLine   string
 	day         *pixelDay
@@ -839,104 +835,6 @@ func drawPixelHaloText(p *ui.Painter, x, y float32, span ui.Span, halo ui.Color)
 	drawCenteredSpan(p, cx, cy, span)
 }
 
-func (st *pixelFaceState) drawGround(p *ui.Painter, r, card ui.Rect, P pixelPalette, h float64) {
-	cellPx := float64(card.W) / float64(pxCW)
-	gw := int(math.Ceil(float64(r.W) / cellPx))
-	gh := int(math.Ceil(float64(r.H) / cellPx))
-	if gw < 1 {
-		gw = 1
-	}
-	if gh < 1 {
-		gh = 1
-	}
-	left := int(math.Round(float64(card.X-r.X) / cellPx))
-	top := int(math.Round(float64(card.Y-r.Y) / cellPx))
-	light := pixelLightAt(st.day.solar(h))
-	lx := light.X * pxK
-	ly := light.Y * pxK
-	reach := P.wave * 1.4
-	arrived := func(x, y int) bool {
-		return reach-math.Hypot(float64(x)-lx, (float64(y)-ly)*1.1)/(170*pxK) > pxScreen(x>>1, y>>1)*0.4
-	}
-	pack := func(c pixelRGB) uint32 {
-		return uint32(math.Round(c[0])) | uint32(math.Round(c[1]))<<8 | uint32(math.Round(c[2]))<<16 | 255<<24
-	}
-	packSet := func(set []pixelRGB) (uint32, uint32) {
-		ink := 0
-		if st.invert {
-			ink = 3
-		}
-		s := (pack(set[ink]) & 0x00ffffff) | (70 << 24)
-		return 0, s
-	}
-	aG, aS := packSet(P.a)
-	bG, bS := packSet(P.b)
-	night := pixelNightAt(st.day.solar(h))
-	shade := pxLerp(0.98, 0.8, night) * (1 - st.day.levelsAt(h).Storm*0.3)
-	mx := float64(left) + float64(pxCW)/2 + pxClamp((62-light.X)/50, -1, 1)*4*pxK
-	my := float64(top) + float64(pxCH)/2 + (4+pxClamp01((light.Y-19)/43)*2)*pxK
-	sign := strings.Join([]string{
-		strconv.Itoa(st.dayVersion), pxNum(P.wave), pxNum(lx), pxNum(ly),
-		strconv.FormatBool(st.invert), pxNum(shade),
-		strconv.Itoa(gw), strconv.Itoa(gh), strconv.Itoa(left), strconv.Itoa(top),
-		strconv.FormatUint(uint64(aG), 10), strconv.FormatUint(uint64(aS), 10),
-		strconv.FormatUint(uint64(bG), 10), strconv.FormatUint(uint64(bS), 10),
-	}, "|")
-	sizeChanged := st.gImg == nil || st.gImg.Bounds().Dx() != gw || st.gImg.Bounds().Dy() != gh
-	if sign != st.gSign || sizeChanged {
-		if sizeChanged {
-			st.gImg = image.NewRGBA(image.Rect(0, 0, gw, gh))
-			st.gBmp = nil
-		}
-		pix := st.gImg.Pix
-		for gy := 0; gy < gh; gy++ {
-			for gx := 0; gx < gw; gx++ {
-				hasWhole := false
-				wholeIsA := true
-				if P.wave <= 0 {
-					hasWhole = true
-					wholeIsA = true
-				} else if P.wave >= 1 {
-					hasWhole = true
-					wholeIsA = false
-				}
-				ground, shadow := aG, aS
-				if hasWhole {
-					if !wholeIsA {
-						ground, shadow = bG, bS
-					}
-				} else if arrived(gx-left, gy-top) {
-					ground, shadow = bG, bS
-				}
-				c := ground
-				qx := math.Abs(float64(gx)+0.5-mx) - float64(pxCW)/2 + 9*pxK
-				qy := math.Abs(float64(gy)+0.5-my) - float64(pxCH)/2 + 9*pxK
-				if qx < 14*pxK && qy < 14*pxK {
-					far := math.Hypot(math.Max(qx, 0), math.Max(qy, 0)) + math.Min(math.Max(qx, qy), 0) - 9*pxK
-					if pxClamp01((4.5*pxK-far)/(10*pxK))*shade > pxScreen(gx, gy) {
-						c = shadow
-					}
-				}
-				i := (gy*gw + gx) * 4
-				pix[i] = uint8(c)
-				pix[i+1] = uint8(c >> 8)
-				pix[i+2] = uint8(c >> 16)
-				pix[i+3] = 255
-			}
-		}
-		if st.gBmp == nil {
-			st.gBmp = ui.NewBitmap(st.gImg).Pixelated()
-		} else {
-			st.gBmp.Update(st.gImg)
-		}
-		st.gSign = sign
-	}
-	if st.gBmp == nil {
-		return
-	}
-	p.ImageRegion(st.gBmp, ui.Rect{}, r, ui.ImageOptions{})
-}
-
 func drawPixelFace(p *ui.Painter, r ui.Rect, now time.Time, hour12 bool, lang Lang, st *pixelFaceState) {
 	if r.W <= 0 || r.H <= 0 {
 		return
@@ -954,7 +852,6 @@ func drawPixelFace(p *ui.Painter, r ui.Rect, now time.Time, hour12 bool, lang La
 	P := pixelPaletteAt(day, h)
 	card := pixelCardRect(r)
 	st.cardRect = card
-	st.drawGround(p, r, card, P, h)
 	radius := card.W * 0.058
 	p.Clip(card, radius, func() {
 		p.ImageRegion(st.bmp, ui.Rect{}, card, ui.ImageOptions{})
