@@ -18,6 +18,8 @@ type Place struct {
 var Places = []Place{
 	mustPlace("belgrade", "Europe/Belgrade", 44.82, 20.46),
 	mustPlace("shanghai", "Asia/Shanghai", 31.23, 121.47),
+	mustPlace("shenzhen", "Asia/Shanghai", 22.54, 114.06),
+	mustPlace("huizhou", "Asia/Shanghai", 23.11, 114.42),
 	mustPlace("buenos-aires", "America/Argentina/Buenos_Aires", -34.60, -58.38),
 	mustPlace("sydney", "Australia/Sydney", -33.87, 151.21),
 	mustPlace("vienna", "Europe/Vienna", 48.21, 16.37),
@@ -70,8 +72,6 @@ var Places = []Place{
 	mustPlace("ho-chi-minh", "Asia/Ho_Chi_Minh", 10.82, 106.63),
 	mustPlace("lagos", "Africa/Lagos", 6.52, 3.37),
 	mustPlace("lima", "America/Lima", -12.05, -77.04),
-	mustPlace("shenzhen", "Asia/Shanghai", 22.54, 114.06),
-	mustPlace("huizhou", "Asia/Shanghai", 23.11, 114.42),
 }
 
 var Belgrade = Places[0].Zone
