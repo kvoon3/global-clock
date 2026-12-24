@@ -68,11 +68,11 @@ func gitBranchName() string {
 
 func gitRoots() []string {
 	roots := []string{}
-	if exe, err := os.Executable(); err == nil {
-		roots = append(roots, filepath.Dir(exe))
-	}
 	if cwd, err := os.Getwd(); err == nil {
 		roots = append(roots, cwd)
+	}
+	if exe, err := os.Executable(); err == nil {
+		roots = append(roots, filepath.Dir(exe))
 	}
 	return roots
 }
