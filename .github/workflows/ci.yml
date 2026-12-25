@@ -16,13 +16,42 @@ jobs:
           go-version-file: go.mod
           cache: true
       - name: Test
-        run: go test -count=1 ./...
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/test-shards.ps1
         env:
           CGO_ENABLED: "0"
       - name: Test devbadge tag
         run: go test -count=1 -tags devbadge -run '^(TestDev|TestShortDirHash)' ./...
         env:
           CGO_ENABLED: "0"
+  lint:
+    runs-on: [self-hosted, Windows, global-clock-ci]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Install golangci-lint
+        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+        env:
+          CGO_ENABLED: "0"
+      - name: Add the Go bin directory to PATH
+        run: Add-Content -Path $env:GITHUB_PATH -Value "$(go env GOBIN)"
+      - name: Verify golangci-lint config
+        run: golangci-lint config verify
+        env:
+          CGO_ENABLED: "0"
+      - name: Lint
+        run: golangci-lint run --concurrency=2 ./...
+        env:
+          CGO_ENABLED: "0"
+      # screen_color_windows.go needs GOOS=windows; the plain run typechecks the !windows stub.
+      - name: Lint Windows build
+        run: golangci-lint run --concurrency=2 ./...
+        env:
+          CGO_ENABLED: "0"
+          GOOS: windows
       - name: No-comment policy
         run: go run ./tools/nocomment
         env:
@@ -59,34 +88,6 @@ jobs:
         env:
           CGO_ENABLED: "0"
           GLOBAL_CLOCK_SKIP_SIGN: "1"
-  lint:
-    runs-on: [self-hosted, Windows, global-clock-ci]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache: true
-      - name: Install golangci-lint
-        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
-        env:
-          CGO_ENABLED: "0"
-      - name: Add the Go bin directory to PATH
-        run: Add-Content -Path $env:GITHUB_PATH -Value "$(go env GOBIN)"
-      - name: Verify golangci-lint config
-        run: golangci-lint config verify
-        env:
-          CGO_ENABLED: "0"
-      - name: Lint
-        run: golangci-lint run ./...
-        env:
-          CGO_ENABLED: "0"
-      # screen_color_windows.go needs GOOS=windows; the plain run typechecks the !windows stub.
-      - name: Lint Windows build
-        run: golangci-lint run ./...
-        env:
-          CGO_ENABLED: "0"
-          GOOS: windows
   race:
     runs-on: [self-hosted, Windows, global-clock-ci]
     steps:
