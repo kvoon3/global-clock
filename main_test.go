@@ -4,9 +4,43 @@ import (
 	"global-clock/clock"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
+
+func TestCoalesceAppliesLatestInOrder(t *testing.T) {
+	var mu sync.Mutex
+	var got []int
+	done := make(chan struct{})
+	apply := coalesce(func(v int) {
+		mu.Lock()
+		got = append(got, v)
+		mu.Unlock()
+		if v == 199 {
+			close(done)
+		}
+	})
+	for i := range 100 {
+		apply(i)
+	}
+	apply(199)
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("coalesce did not apply the final value")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(got) == 0 || got[len(got)-1] != 199 {
+		t.Fatalf("coalesce applied %v, want the final value 199", got)
+	}
+	for i := 1; i < len(got); i++ {
+		if got[i] <= got[i-1] {
+			t.Fatalf("coalesce applied values out of order: %v", got)
+		}
+	}
+}
 
 func TestDataDirOverride(t *testing.T) {
 	if dir, err := dataDirOverride(""); err != nil || dir != "" {

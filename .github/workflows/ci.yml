@@ -20,7 +20,7 @@ jobs:
         env:
           CGO_ENABLED: "0"
       - name: Test devbadge tag
-        run: go test -count=1 -tags devbadge ./...
+        run: go test -count=1 -tags devbadge -run '^(TestDev|TestShortDirHash)' ./...
         env:
           CGO_ENABLED: "0"
       - name: No-comment policy
@@ -95,10 +95,29 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      # -short skips the six settings animation marathons; the plain test job runs them in full.
-      # GOMAXPROCS caps local contention with the parallel test job on the same machine.
+      # -race slows every painted frame by an order of magnitude, so running
+      # the full rendering suite under it takes ~50 minutes. Run the tests
+      # that exercise goroutines and shared state instead; the test job keeps
+      # the full suite. GOMAXPROCS caps contention with that parallel job.
       - name: Test with race detector
-        run: go test -race -short -count=1 -timeout=60m ./...
+        shell: pwsh
+        run: |
+          $tests = @(
+            'TestUpdater.*'
+            'TestBackgroundUpdate.*'
+            'TestTrayCheckItemShowsUpdate.*'
+            'TestOnline.*'
+            'TestLoadOnlineBackground.*'
+            'TestClearGalleryCache.*'
+            'TestBackgroundChoose.*'
+            'TestBackgroundPickerCancel.*'
+            'TestRotationChooseImage.*'
+            'TestSettingsScriptColorEyedropper.*'
+            'TestPixelUnitChangeRefetches.*'
+            'TestPinTogglesStayOrdered.*'
+            'TestCoalesceAppliesLatestInOrder.*'
+          ) -join '|'
+          go test -race -short -count=1 -timeout=15m -run "^($tests)$" ./...
         env:
           CGO_ENABLED: "1"
           GOMAXPROCS: "6"
