@@ -34,6 +34,16 @@ secrets must never be reachable from PR jobs.
 - The repository allows only rebase merging; merge commits and squash
   merging are disabled, so `main` keeps linear history.
 
+`test` runs the full suite once without tags, then only the `devbadge`
+tests (`TestDev*`, `TestShortDirHash*`) under the tag instead of repeating
+the whole paint suite. `race` runs the concurrency tests listed in
+`ci.yml` (updater background checks and installs, online-gallery fetches,
+background picker and eyedropper goroutines, pixel weather refetch, pin
+ordering, coalescing) with the race detector. Race instrumentation slows
+every painted UI frame by an order of magnitude and the full rendering
+suite took ~50 minutes under it, while the non-race `test` job still runs
+every test. Add new concurrency tests to that list.
+
 Because the checks only run on the local runners, they fail closed:
 if both runners are offline (machine asleep/off), checks never pass
 and nothing can merge. That is intentional — a skipped check must
