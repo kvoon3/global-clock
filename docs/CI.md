@@ -1,6 +1,6 @@
 # CI
 
-Pull-request checks run on the maintainer's own Windows machine via two
+Pull-request checks run on the maintainer's own Windows machine via three
 GitHub Actions self-hosted runners, instead of GitHub-hosted runners.
 The release workflow (`release.yml`) stays on GitHub-hosted macOS
 runners: signing and notarization need that environment, and release
@@ -8,15 +8,16 @@ secrets must never be reachable from PR jobs.
 
 ## Runners
 
-- Two persistent (non-ephemeral) runner instances registered to this
+- Three persistent (non-ephemeral) runner instances registered to this
   repository only, labelled `global-clock-ci` (plus the default
   `self-hosted`/`Windows`/`X64` labels).
-- Install dirs: `C:\actions-runner\ci-1` and `C:\actions-runner\ci-2`.
-  Two instances let the `test` and `race` jobs overlap instead of
-  queueing behind each other on one machine.
+- Install dirs: `C:\actions-runner\ci-1`, `C:\actions-runner\ci-2` and
+  `C:\actions-runner\ci-3`. Three instances let the `test`, `lint` and
+  `race` jobs start together instead of queueing, while `test` spreads
+  the suite across four shards on the machine's cores.
 - Autostart: scheduled tasks `GlobalClockCI-ci-1` / `GlobalClockCI-ci-2`
-  launch `run.cmd` at logon. Restart the tasks (or re-run `run.cmd` in
-  the runner dir) if a runner dies; check state with
+  / `GlobalClockCI-ci-3` launch `run.cmd` at logon. Restart the tasks (or
+  re-run `run.cmd` in the runner dir) if a runner dies; check state with
   `gh api repos/kvoon3/global-clock/actions/runners`.
 - First run on a fresh runner downloads Go and NSIS (mygo fetches NSIS
   itself on Windows); later runs reuse the warm caches under the user
@@ -34,18 +35,25 @@ secrets must never be reachable from PR jobs.
 - The repository allows only rebase merging; merge commits and squash
   merging are disabled, so `main` keeps linear history.
 
-`test` runs the full suite once without tags, then only the `devbadge`
-tests (`TestDev*`, `TestShortDirHash*`) under the tag instead of repeating
-the whole paint suite. `race` runs the concurrency tests listed in
-`ci.yml` (updater background checks and installs, online-gallery fetches,
-background picker and eyedropper goroutines, pixel weather refetch, pin
-ordering, coalescing) with the race detector. Race instrumentation slows
-every painted UI frame by an order of magnitude and the full rendering
-suite took ~50 minutes under it, while the non-race `test` job still runs
-every test. Add new concurrency tests to that list.
+`test` runs the full suite through `scripts/test-shards.ps1`: it compiles
+the test binary once and runs four `-run` shards in parallel, balanced by
+the duration weights in the script (tests absent from the table get
+0.16s), runs the `clock` and `tools/nocomment` packages, then runs the
+`devbadge` tests (`TestDev*`, `TestShortDirHash*`) under the tag instead of
+repeating the whole paint suite. Refresh the weight table from
+`go test -count=1 -json .` when slow tests are added or move. `lint` also
+runs vet, the no-comment policy and the cross-compile/installer builds;
+its lint runs cap `--concurrency=2` so the test shards keep their CPU.
+`race` runs the concurrency tests listed in `ci.yml` (updater background
+checks and installs, online-gallery fetches, background picker and
+eyedropper goroutines, pixel weather refetch, pin ordering, coalescing)
+with the race detector. Race instrumentation slows every painted UI frame
+by an order of magnitude and the full rendering suite took ~50 minutes
+under it, while the non-race `test` job still runs every test. Add new
+concurrency tests to that list.
 
 Because the checks only run on the local runners, they fail closed:
-if both runners are offline (machine asleep/off), checks never pass
+if all runners are offline (machine asleep/off), checks never pass
 and nothing can merge. That is intentional — a skipped check must
 never look like a passed one.
 
