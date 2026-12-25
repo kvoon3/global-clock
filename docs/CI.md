@@ -38,19 +38,19 @@ secrets must never be reachable from PR jobs.
 `test` runs the full suite through `scripts/test-shards.ps1`: it compiles
 the test binary once and runs four `-run` shards in parallel, balanced by
 the duration weights in the script (tests absent from the table get
-0.16s), runs the `clock` and `tools/nocomment` packages, then runs the
-`devbadge` tests (`TestDev*`, `TestShortDirHash*`) under the tag instead of
-repeating the whole paint suite. Refresh the weight table from
-`go test -count=1 -json .` when slow tests are added or move. `lint` also
-runs vet, the no-comment policy and the cross-compile/installer builds;
-its lint runs cap `--concurrency=2` so the test shards keep their CPU.
-`race` runs the concurrency tests listed in `ci.yml` (updater background
-checks and installs, online-gallery fetches, background picker and
-eyedropper goroutines, pixel weather refetch, pin ordering, coalescing)
-with the race detector. Race instrumentation slows every painted UI frame
-by an order of magnitude and the full rendering suite took ~50 minutes
-under it, while the non-race `test` job still runs every test. Add new
-concurrency tests to that list.
+0.16s), and runs the `clock` and `tools/nocomment` packages. Refresh the
+weight table from `go test -count=1 -json .` when slow tests are added or
+move. `lint` also runs vet, the no-comment policy, the `devbadge` tests
+(`TestDev*`, `TestShortDirHash*`) under the tag, and the cross-compile and
+installer builds; its lint runs cap `--concurrency=2` so the test shards
+keep their CPU. `race` runs the same script with `-Shards 2 -Race -Short
+-SkipExtraPackages` over the concurrency tests in `$racePatterns`
+(updater background checks and installs, online-gallery fetches,
+background picker and eyedropper goroutines, pixel weather refetch, pin
+ordering, coalescing) under the race detector. Race instrumentation slows
+every painted UI frame by an order of magnitude and the full rendering
+suite took ~50 minutes under it, while the non-race `test` job still runs
+every test. Add new concurrency tests to `$racePatterns`.
 
 Because the checks only run on the local runners, they fail closed:
 if all runners are offline (machine asleep/off), checks never pass
