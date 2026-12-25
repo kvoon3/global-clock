@@ -1,7 +1,10 @@
 param(
     [int]$Shards = 4,
     [double]$DefaultWeight = 0.16,
-    [string]$Timeout = '20m'
+    [string]$Timeout = '20m',
+    [switch]$Race,
+    [switch]$Short,
+    [switch]$SkipExtraPackages
 )
 $ErrorActionPreference = 'Stop'
 $weights = @{
@@ -48,6 +51,21 @@ $weights = @{
     'TestPreviousFaceControlOpensFromOtherTab' = 1
     'TestFlipRapidStressNoDroppedFrames' = 1
 }
+$racePatterns = @(
+    'TestUpdater.*'
+    'TestBackgroundUpdate.*'
+    'TestTrayCheckItemShowsUpdate.*'
+    'TestOnline.*'
+    'TestLoadOnlineBackground.*'
+    'TestClearGalleryCache.*'
+    'TestBackgroundChoose.*'
+    'TestBackgroundPickerCancel.*'
+    'TestRotationChooseImage.*'
+    'TestSettingsScriptColorEyedropper.*'
+    'TestPixelUnitChangeRefetches.*'
+    'TestPinTogglesStayOrdered.*'
+    'TestCoalesceAppliesLatestInOrder.*'
+)
 $root = Split-Path -Parent $PSScriptRoot
 $go = (Get-Command go).Source
 $temp = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
@@ -55,18 +73,26 @@ $cleanup = @()
 $exitCode = 0
 Push-Location $root
 try {
-    $names = @(& $go test -list '^Test' . | Where-Object { $_ -match '^Test' } | Sort-Object -Unique)
+    $allNames = @(& $go test -list '^Test' . | Where-Object { $_ -match '^Test' } | Sort-Object -Unique)
     if ($LASTEXITCODE -ne 0) {
         throw "go test -list failed with exit code $LASTEXITCODE"
     }
-    if ($names.Count -eq 0) {
+    if ($allNames.Count -eq 0) {
         throw 'go test -list returned no tests'
+    }
+    $names = $allNames
+    if ($Race) {
+        $select = '^(' + ($racePatterns -join '|') + ')$'
+        $names = @($allNames | Where-Object { $_ -match $select })
+        if ($names.Count -eq 0) {
+            throw 'race test selection matched no tests'
+        }
     }
     $buckets = @(for ($i = 0; $i -lt $Shards; $i++) {
         [pscustomobject]@{ Index = $i; Weight = 0.0; Names = [System.Collections.Generic.List[string]]::new() }
     })
     $items = foreach ($name in $names) {
-        $weight = if ($weights.ContainsKey($name)) { [double]$weights[$name] } else { $DefaultWeight }
+        $weight = if (-not $Race -and $weights.ContainsKey($name)) { [double]$weights[$name] } else { $DefaultWeight }
         [pscustomobject]@{ Name = $name; Weight = $weight }
     }
     foreach ($item in ($items | Sort-Object @{ Expression = 'Weight'; Descending = $true }, @{ Expression = 'Name'; Descending = $false })) {
@@ -81,13 +107,20 @@ try {
     foreach ($bucket in $buckets) {
         Write-Host ("shard {0}: {1} tests, budget {2:n1}s" -f $bucket.Index, $bucket.Names.Count, $bucket.Weight)
     }
-    & $go test -count=1 ./clock ./tools/nocomment
-    if ($LASTEXITCODE -ne 0) {
-        throw "extra package tests failed with exit code $LASTEXITCODE"
+    if (-not $SkipExtraPackages) {
+        & $go test -count=1 ./clock ./tools/nocomment
+        if ($LASTEXITCODE -ne 0) {
+            throw "extra package tests failed with exit code $LASTEXITCODE"
+        }
     }
     $exe = Join-Path $temp "global-clock-test-$PID.exe"
     $cleanup += $exe
-    & $go test -c -o $exe .
+    $compile = @('test', '-c')
+    if ($Race) {
+        $compile += '-race'
+    }
+    $compile += @('-o', $exe, '.')
+    & $go @compile
     if ($LASTEXITCODE -ne 0) {
         throw "go test -c failed with exit code $LASTEXITCODE"
     }
@@ -98,8 +131,12 @@ try {
         $err = Join-Path $temp "global-clock-shard-$PID-$($bucket.Index).err"
         $cleanup += $out
         $cleanup += $err
+        $binaryArgs = @("-test.run=$pattern", "-test.timeout=$Timeout")
+        if ($Short) {
+            $binaryArgs += '-test.short'
+        }
         $watch = [System.Diagnostics.Stopwatch]::StartNew()
-        $proc = Start-Process -FilePath $exe -ArgumentList @("-test.run=$pattern", "-test.timeout=$Timeout") -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+        $proc = Start-Process -FilePath $exe -ArgumentList $binaryArgs -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
         $runs += [pscustomobject]@{ Bucket = $bucket; Process = $proc; Out = $out; Err = $err; Watch = $watch }
     }
     $failed = $false
