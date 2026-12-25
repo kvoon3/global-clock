@@ -7,9 +7,10 @@ A small desktop clock widget for macOS and Windows, written in pure Go with
 
 ## Features
 
-- 54 time zones. China · Shanghai and Serbia · Belgrade are pinned on top; pin
+- 56 time zones. China · Shanghai and Serbia · Belgrade are pinned on top, with
+  Shenzhen and Huizhou right after Shanghai at the front of the picker; pin
   or unpin any place from the menu.
-- Seven faces: classic analogue, handwritten, flip clock, handwritten text
+- Eight faces: classic analogue, handwritten, flip clock, handwritten text
   (`HH:mm` in the script font, sized to fill the window), an iOS clock
   face replicating the Apple Clock app icon from iOS 11 through 18 (black
   rounded-square tile, white dial with 12 SF-style numerals and no tick
@@ -55,7 +56,14 @@ A small desktop clock widget for macOS and Windows, written in pure Go with
   12-hour or 24-hour clock. Small analogue dials
   simplify their ticks and numerals as they shrink; handwritten text keeps its
   visible ink horizontally centered at small sizes. Switching faces crossfades
-  with blur and scale instead of sliding vertically.
+  with blur and scale instead of sliding vertically. Pixel Weather is a live
+  pixel-art forecast poster: a lake, mountain and cottage scene in four
+  dithered inks follows the selected place's local time of day through sun,
+  moon, stars, clouds, rain, snow, fog and storms, with rolling pixel
+  temperature numerals and an hourly temperature bar strip scrubbed by drag,
+  fling, or arrow, Page, Home and End keys. Forecasts come from Open-Meteo
+  using each place's coordinates, with loading and Try again states, and the
+  Clock settings add °C/°F and Reduce motion options.
 - Six bundled handwriting fonts (Caveat, Shadows Into Light, Indie Flower,
   Sacramento, Dancing Script, Pacifico) plus the system script stack,
   selectable for the handwritten faces. Handwritten text also offers a text
@@ -178,10 +186,10 @@ Render a fixed time:
 ./global-clock --shot=10:08:42 --face=script --lang=zh-Hans --out=script.png
 ```
 
-`--face` takes `classic`, `handwritten`, `flip`, `script`, `ios`, `ios26` or
-`riso`; add `--dark` or `--hour12`. `--zone` takes a place id (`tokyo`,
-`belgrade`), a city or country name in English or Chinese, or the legacy
-aliases `Shenzhen` / `Huizhou`. Set `GLOBAL_CLOCK_DATA_DIR` to give an
+`--face` takes `classic`, `handwritten`, `flip`, `script`, `ios`, `ios26`,
+`riso` or `pixel`; add `--dark` or `--hour12`. `--zone` takes a place id
+(`tokyo`, `belgrade`), a city or country name in English or Chinese. Set
+`GLOBAL_CLOCK_DATA_DIR` to give an
 instance its own settings.json.
 
 Signed builds, the Windows installer and the macOS package come from

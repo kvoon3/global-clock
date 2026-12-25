@@ -31,6 +31,8 @@ secrets must never be reachable from PR jobs.
   `test`, `lint`, `race`.
 - `enforce_admins`: the rule binds administrators too.
 - Force pushes and deletions disabled.
+- The repository allows only rebase merging; merge commits and squash
+  merging are disabled, so `main` keeps linear history.
 
 Because the checks only run on the local runners, they fail closed:
 if both runners are offline (machine asleep/off), checks never pass

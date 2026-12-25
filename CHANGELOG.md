@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0
+
+- New Pixel Weather face: a pixel-art forecast poster with a lake, mountain and cottage scene rendered on a 276×284 grid in four dithered inks whose palette follows the selected place's local time of day, with sun, moon, stars, clouds, rain, snow, fog and storms, rolling pixel temperature numerals and an hourly temperature bar strip. The bottom strip scrubs the day with a spring and fling on drag and with arrow, Page, Home and End keys when focused; the rest of the window still drags and the bottom-right corner still resizes.
+- Pixel Weather forecasts come from Open-Meteo using each place's coordinates, opening at the current hour with a fog loading scene and a No forecast state with Try again on failure. The Clock settings gain Weather temperature units (°C/°F, refetching the forecast when switched) and a Reduce motion option that freezes the spring and stepped animations. Frame requests run only when the painted scene changes or a spring is moving, waking at the next 1/12 s (1/24 s in rain) step capped by the next second to lower idle GPU and CPU load.
+- Shenzhen and Huizhou join the time zone picker right after Shanghai at the front of the list, bringing it to 56 places and giving Pixel Weather their own coordinates.
+- CI: pull-request checks run on the maintainer's self-hosted Windows runners; the race job runs with `-short` skipping the capsule-slide marathon and caps parallelism at 6. The repository allows only rebase merging, with merge commits and squash merging disabled, keeping `main` linear.
+- Dev badge builds launched outside the repository prefer the working directory's git root for the branch name instead of walking up from the executable to an unrelated repository.
+
 ## 0.7.0
 
 - New Riso Christmas face: a risograph poster with fixed MERRY CHRISTMAS copy, a countdown to Christmas Day at midnight in Shanghai, a breathing red misregistration layer, offset pills, a cut-paper tree, snow, confetti, paper grain, halftone dots and a cobalt marquee band. Outside the last 12 hours the countdown shows the number of days remaining; during the final 12 hours it switches to a larger hh:mm:ss countdown. Christmas Day becomes a Midnight Overprint edition with a stacked MERRY CHRISTMAS headline, star rays, heavier snow and extra confetti; December 26 shows a SEE YOU IN N DAYS afterglow card before the next year's countdown resumes.
